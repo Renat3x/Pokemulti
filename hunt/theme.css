@@ -1,0 +1,139 @@
+/* Tema do app para a extensão /hunt (src/ui.css fica intacto; este arquivo vem depois).
+   Preto com azul e laranja, vidro neutro nos botões e destaque só no que está em uso.
+   Fundo estático: sem animações. */
+
+.pih-btn, .pih-painel, .pih-aviso {
+  --mad: #070b18; --mad-esc: #070b18; --mad-base: #070b18;
+  --mad-linha: rgba(255, 255, 255, .16); --mad-luz: transparent; --mad-luz2: transparent;
+  --vao: rgba(255, 255, 255, .045); --vao2: rgba(255, 255, 255, .07); --vao-dim: #8f9bbd;
+  --sobre-mad: #eef3ff; --sobre-mad-dim: #98a6c7;
+  --verde: #2fd27a; --laranja: #ffa940; --vermelho-luz: #ff8d98;
+  --rx-clr: #1a4fd6; --rx-esc: #2f8cf0; --rx-luz: #fff; --seta: #8cc8ff;
+  --hl: linear-gradient(120deg, #b04d2b 0%, #cc6a42 52%, #e08a5c 100%);
+}
+
+/* ---------- botões: neutros em vidro; destaque só no botão em uso ---------- */
+.pih-btn {
+  background: rgba(12, 18, 40, .7); color: #e8eeff; border: 1px solid rgba(255, 255, 255, .16);
+  border-radius: 10px; box-shadow: 0 2px 8px rgba(0, 0, 0, .22); text-shadow: none;
+  font: 800 12px/1.2 "Segoe UI", system-ui, sans-serif; letter-spacing: .2px;
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+}
+.pih-btn:hover { background: rgba(30, 44, 92, .85); filter: none; }
+.pih-btn.pih-barra { width: 100%; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; font-size: 13px; }
+/* em uso: janela aberta (botão da barra e o do cabeçalho) */
+body:has(.pih-painel) .pih-btn.pih-barra,
+.pih-cab .pih-btn {
+  background: var(--hl); color: #fff; border-color: transparent; text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
+  box-shadow: 0 6px 18px -6px rgba(224, 133, 90, .5), inset 0 1px 0 rgba(255, 255, 255, .3);
+}
+
+/* ---------- janela ---------- */
+.pih-painel {
+  font: 500 13px/1.4 "Segoe UI", system-ui, sans-serif; color: #eef3ff;
+  border: 1px solid rgba(255, 255, 255, .16); border-radius: 16px; padding: 18px 20px;
+  background:
+    radial-gradient(520px 260px at 0% 0%, rgba(47, 91, 255, .30), transparent 62%),
+    radial-gradient(460px 260px at 100% 100%, rgba(255, 150, 60, .22), transparent 62%),
+    linear-gradient(180deg, rgba(8, 11, 24, .92), rgba(2, 3, 9, .96));
+  backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%);
+  box-shadow: 0 18px 50px -14px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+.pih-cab { gap: 12px; margin-bottom: 14px; }
+.pih-titulo h3 { font-size: 16px; font-weight: 800; letter-spacing: -.2px; text-transform: none; }
+.pih-titulo small { color: #8f9bbd; font-weight: 500; }
+.pih-credito { opacity: .5; }
+.pih-fechar {
+  width: 30px; height: 30px; border-radius: 10px; box-shadow: none; color: #eef3ff;
+  background: rgba(12, 18, 40, .7); border: 1px solid rgba(255, 255, 255, .16);
+}
+.pih-fechar:hover { background: rgba(255, 92, 108, .25); }
+
+/* blocos (stats, bônus, melhor hunt) */
+.pih-vao {
+  background: rgba(255, 255, 255, .045); border: 1px solid rgba(255, 255, 255, .12); border-radius: 12px;
+  padding: 12px 14px; box-shadow: none;
+}
+.pih-stats { gap: 8px 12px; margin-bottom: 12px; }
+.pih-stat b { font-size: 10px; letter-spacing: .7px; text-transform: uppercase; color: #8f9bbd; }
+.pih-bonus { margin-bottom: 12px; gap: 6px 10px; }
+.pih-ctrl { gap: 10px 14px; margin-bottom: 12px; }
+.pih-melhor { margin-bottom: 12px; }
+.pih-dica { margin: 0 0 12px; }
+
+/* controles */
+.pih-seg { gap: 0; border-radius: 10px; box-shadow: none; border: 1px solid rgba(255, 255, 255, .16); }
+.pih-seg button { font: 700 12px/1 "Segoe UI", system-ui, sans-serif; padding: 7px 14px; background: rgba(12, 18, 40, .7); color: #cdd6ee; }
+.pih-seg button:hover { background: rgba(30, 44, 92, .85); color: #fff; }
+.pih-seg button.on { background: var(--hl); color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .45); }
+.pih-ctrl label { color: #d6def2; }
+.pih-ctrl input[type=checkbox] { accent-color: #2f8cf0; }
+.pih-ajuda {
+  width: 26px; height: 26px; border-radius: 50%; box-shadow: none;
+  background: rgba(12, 18, 40, .7); color: #e8eeff; border: 1px solid rgba(255, 255, 255, .16);
+}
+.pih-ajuda[aria-expanded="true"] { background: var(--hl); color: #fff; filter: none; border-color: transparent; }
+
+/* tabela de hunts */
+.pih-lista { border: 1px solid rgba(255, 255, 255, .12); border-radius: 12px; background: rgba(0, 0, 0, .22); }
+.pih-tab th { background: #0b1120; color: #8f9bbd; font-size: 10px; letter-spacing: .8px; padding: 9px 10px; }
+.pih-tab td { padding: 9px 10px; border-top: 1px solid rgba(255, 255, 255, .06); }
+.pih-tab tr:hover td { background: rgba(47, 140, 240, .1); }
+.pih-tab tr.pih-top td { background: rgba(47, 210, 122, .1); }
+.pih-mais { margin-top: 10px; padding: 9px; border-radius: 10px; background: rgba(12, 18, 40, .7); border: 1px solid rgba(255, 255, 255, .16); }
+.pih-mais:hover { background: rgba(30, 44, 92, .85); }
+.pih-rodape { margin-top: 12px; color: #8f9bbd; }
+.pih-carga::before { border-color: rgba(255, 255, 255, .08); border-top-color: #4aa8ff; }
+
+/* aviso */
+.pih-aviso {
+  background: rgba(8, 12, 26, .94); border: 1px solid rgba(255, 255, 255, .2); border-radius: 12px; padding: 12px 14px;
+  box-shadow: 0 16px 40px -10px #000; font-family: "Segoe UI", system-ui, sans-serif;
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+}
+
+/* ---------- janela solta (ver hunt/float.js): arrastar + redimensionar ---------- */
+.pih-painel[data-flut] {
+  left: var(--fx) !important; top: var(--fy) !important;
+  width: var(--fw) !important; height: var(--fh) !important; max-height: none !important;
+  overflow: hidden; box-sizing: border-box;
+}
+.pih-painel[data-flut] .pih-cab { cursor: grab; user-select: none; }
+.pih-painel[data-flut] .pih-lista { flex: 1 1 auto; min-height: 60px; }
+.pih-painel[data-flut]::after {
+  content: ""; position: absolute; right: 6px; bottom: 6px; width: 12px; height: 12px; pointer-events: none;
+  border-right: 2px solid rgba(140, 200, 255, .75); border-bottom: 2px solid rgba(140, 200, 255, .75); border-radius: 0 0 5px 0;
+}
+
+/* ---------- tema Pixel art (<html data-pih-tema="pixel">, definido pelo app) ---------- */
+html[data-pih-tema="pixel"] .pih-btn, html[data-pih-tema="pixel"] .pih-seg button, html[data-pih-tema="pixel"] .pih-fechar,
+html[data-pih-tema="pixel"] .pih-ajuda, html[data-pih-tema="pixel"] .pih-mais {
+  border-radius: 0; background: #3a56b0; color: #fff1e8; border: 3px solid #000; text-shadow: none; backdrop-filter: none;
+  font-family: "Segoe UI", system-ui, sans-serif; font-weight: 800; letter-spacing: 0;
+  box-shadow: inset -3px -3px 0 #24367a, inset 3px 3px 0 #6f8bff, 0 4px 12px rgba(0, 0, 0, .38);
+}
+html[data-pih-tema="pixel"] .pih-btn:hover, html[data-pih-tema="pixel"] .pih-seg button:hover, html[data-pih-tema="pixel"] .pih-mais:hover { background: #4a68d0; }
+html[data-pih-tema="pixel"] body:has(.pih-painel) .pih-btn.pih-barra,
+html[data-pih-tema="pixel"] .pih-cab .pih-btn,
+html[data-pih-tema="pixel"] .pih-seg button.on,
+html[data-pih-tema="pixel"] .pih-ajuda[aria-expanded="true"] {
+  background: #cc6a42; color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .35); border-color: #000;
+  box-shadow: inset -3px -3px 0 #94472c, inset 3px 3px 0 #e8946a, 0 4px 12px rgba(0, 0, 0, .38);
+}
+html[data-pih-tema="pixel"] .pih-seg { border: 0; box-shadow: none; gap: 4px; }
+html[data-pih-tema="pixel"] .pih-painel, html[data-pih-tema="pixel"] .pih-aviso {
+  border-radius: 0; background: #1d2b53; border: 4px solid #000; backdrop-filter: none;
+  box-shadow: 0 14px 34px -6px rgba(0, 0, 0, .6), inset 0 0 0 3px #29408a; font-family: "Segoe UI", system-ui, sans-serif;
+}
+html[data-pih-tema="pixel"] .pih-titulo h3 { text-transform: uppercase; letter-spacing: 1px; color: #ffec27; font-size: 14px; }
+html[data-pih-tema="pixel"] .pih-vao, html[data-pih-tema="pixel"] .pih-lista {
+  border-radius: 0; background: #141a3a; border: 3px solid #000; box-shadow: inset 0 0 0 2px #1d2b53; backdrop-filter: none;
+}
+html[data-pih-tema="pixel"] .pih-tab th { background: #29408a; color: #fff1e8; border-bottom: 3px solid #000; }
+html[data-pih-tema="pixel"] .pih-tab td { border-top: 2px solid #000; }
+html[data-pih-tema="pixel"] .pih-tab tr:hover td { background: #29408a; }
+html[data-pih-tema="pixel"] .pih-tab tr.pih-top td { background: #0b3b24; }
+html[data-pih-tema="pixel"] .pih-painel[data-flut]::after { border-color: #ffec27; border-radius: 0; }
+/* hierarquia dos números: rótulo pequeno em caixa alta > valor em negrito */
+.pih-stat b { display: block; margin-bottom: 3px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #8f9bbd; }
+.pih-stat span { font-size: 17px; font-weight: 700; line-height: 1.15; color: #fff; }

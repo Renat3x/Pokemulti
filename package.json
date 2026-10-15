@@ -1,0 +1,60 @@
+{
+    "name":  "pokeidle-multi",
+    "version":  "1.0.0",
+    "description":  "Multi-conta (1 a 4) para o Pokemon Idle IO",
+    "author":  "Renatex",
+    "main":  "main.js",
+    "scripts":  {
+                    "start":  "electron .",
+                    "dist":  "electron-builder --win portable"
+                },
+    "devDependencies":  {
+                            "electron":  "^33.0.0",
+                            "electron-builder":  "^25.0.0"
+                        },
+    "build":  {
+                  "appId":  "com.local.pokeidlemulti",
+                  "productName":  "Pokemon Idle IO - Multi",
+                  "files":  [
+                                "main.js",
+                                "preload.js",
+                                "webview-preload.js",
+                                "index.html",
+                                "renderer.js",
+                                "panels.js",
+                                "status.js",
+                                "brand.js",
+                                "styles.css",
+                                "aurora.css",
+      "theme-pixel.css",
+                                "splash.html",
+                                "splash.js",
+                                "splash.css",
+                                "calculator.html",
+                                "calculator.js",
+                                "calculator-extras.js",
+      "calculator-acervo.js",
+                                "calculator.css",
+                                "data/species.js",
+                                "data/evolution.js",
+                                "assets/head.png",
+                                "assets/head-mask.png",
+                                "assets/turtle.png",
+                                "assets/turtle-mask.png",
+                                "assets/ball-original.png",
+                                "assets/icon-binoculos.png",
+                                "assets/icon-calc.png",
+                                "assets/icon-ficha.png",
+                                "assets/icon-lupa.png",
+                                "assets/icon-setas.png",
+                                "assets/sprites/**/*",
+                                "hunt/**/*",
+                                "build/icon.ico",
+                                "PRIVACIDADE.md"
+                            ],
+                  "win":  {
+                              "target":  "portable",
+                              "icon":  "build/icon.ico"
+                          }
+              }
+}

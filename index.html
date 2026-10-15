@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-src 'self' https://pokeidle.io; img-src 'self' data:;" />
+  <title>Pokemon Idle IO - Multi</title>
+  <link rel="stylesheet" href="aurora.css" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="theme-pixel.css" />
+</head>
+<body>
+  <div class="aurora" aria-hidden="true"><i class="a1"></i><i class="a2"></i><i class="a3"></i><i class="a4"></i><i class="a5"></i></div>
+
+  <div class="toolbar">
+    <div class="brand" id="brand" title="Pokemon Idle IO - Multi">
+      <span class="head" aria-hidden="true"><img src="assets/head.png" alt="" /><canvas id="head-shine" width="256" height="256"></canvas></span>
+      <span class="brand-name" id="brand-name">Pokemon Idle IO - Multi</span>
+    </div>
+    <div class="contas">
+      <button id="btn-contas" class="calc-toggle" type="button" aria-haspopup="true" title="Passe o mouse para escolher quantas contas abrir">Contas ▾</button>
+      <div class="seg contas-menu" role="group" aria-label="Quantidade de contas">
+        <button type="button" data-n="1">1 conta</button>
+        <button type="button" data-n="2">2 contas</button>
+        <button type="button" data-n="3">3 contas</button>
+        <button type="button" data-n="4">4 contas</button>
+      </div>
+    </div>
+    <button id="btn-status" class="calc-toggle" type="button" title="Uso de memória do app">Status</button>
+    <button id="btn-streams" class="calc-toggle" type="button" title="Buffs de XP de stream nas contas (Twitch e Kick)">Streams</button>
+    <button id="btn-tema"class="calc-toggle" type="button" title="Trocar o visual do app: Moderno (atual) ou Pixel art">Tema</button>
+    <button id="btn-config" class="calc-toggle" type="button" title="Bandeja e início com o Windows">⚙ Opções</button>
+    <button id="btn-calc" class="calc-toggle" type="button" title="Abrir/fechar a calculadora de pokémon"><img class="ico" src="assets/icon-calc.png" alt="" /> Calculadora</button>
+  </div>
+
+  <!-- janelinha do botão Opções -->
+  <div id="pop-config" class="pop" hidden>
+    <h4>Opções do app</h4>
+    <label class="pop-chk"><input id="cfg-tray" type="checkbox" /> <span>Fechar a janela só esconde o app na bandeja<br><small>As contas continuam jogando. Para sair de verdade: ícone da bandeja, Sair.</small></span></label>
+    <label class="pop-chk"><input id="cfg-auto" type="checkbox" /> <span>Iniciar com o Windows<br><small id="cfg-auto-nota">Disponível só no executável (não no npm start).</small></span></label>
+    <label class="pop-chk"><input id="cfg-hidden" type="checkbox" /> <span>Iniciar já na bandeja, sem abrir a janela<br><small>Precisa da bandeja ligada.</small></span></label>
+  </div>
+
+  <!-- janelinha Status: uso de memória do app -->
+  <div id="pop-status" class="pop pop-status" hidden>
+    <h4>Uso de memória do app</h4>
+    <div id="st-gauges" class="st-gauges"></div>
+    <div id="st-chart" class="st-chart"></div>
+    <div id="st-mem" class="st-bloco"></div>
+  </div>
+  <!-- janelinha Streams: buffs de XP de stream (Twitch e Kick) em cada conta -->
+  <div id="pop-streams" class="pop pop-status" hidden>
+    <h4>Buffs de XP de stream</h4>
+    <div class="st-tabs st-subtabs" role="tablist">
+      <button type="button" class="st-sub on" data-sub="twitch" id="st-sub-twitch" role="tab">Twitch</button>
+      <button type="button" class="st-sub" data-sub="kick" id="st-sub-kick" role="tab">Kick</button>
+    </div>
+    <p id="st-nota" class="pop-note"></p>
+    <div id="st-buffs" class="st-bloco"></div>
+    <small class="pop-note">Lido só dos bônus de XP do jogo, neste computador (o chat não é lido). Para ver o tempo restante da Kick, abra uma vez a janela "Bônus de XP" no jogo (clique em XP +N%). O app avisa quando um buff cair.</small>
+  </div>  <div id="aviso-buff" class="aviso-buff" role="alert" hidden></div>
+
+  <div class="main">
+    <div id="grid" class="grid" data-layout="2" data-focus=""></div>
+    <div id="calc-resizer" class="resizer" title="Arraste para ajustar a largura da calculadora (duplo clique alterna 480 / 760)"></div>
+    <aside id="calc" class="calc" hidden>
+      <iframe id="calc-frame" src="calculator.html" title="Calculadora de pokémon"></iframe>
+    </aside>
+  </div>
+
+  <footer class="credits-bar">
+    Aplicação desenvolvida por <b>Renatex</b> <i>·</i> Extensão /hunt desenvolvida por <b>Liang</b> <i>·</i> Modelo de calculadora desenvolvido pelo <b>Guia PokeIdle</b> da guild <b>HardToCapture</b> <i>·</i>
+    Jogo: <b>PokeIdle.io</b> <i>·</i> Pokémon © Nintendo / Game Freak / Creatures / The Pokémon Company <i>·</i> Projeto de fã, sem vínculo oficial
+  </footer>
+
+  <script src="brand.js"></script>
+  <script src="renderer.js"></script>
+  <script src="panels.js"></script>
+  <script src="status.js"></script>
+</body>
+</html>
