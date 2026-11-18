@@ -1,0 +1,106 @@
+// Regras da Wiki do PokeIdle usadas por mais de uma tela (Mercado e calculadora), com os números do servidor em 25/10/2026:
+// estágio na cadeia de evolução, captura por estágio, pedra que cai, ouro de cada abate, tabela de tipos e a lista de lendários e míticos.
+// Só contas locais, sem rede. Precisa de data/species.js e data/evolution.js carregados antes.
+(() => {
+  'use strict';
+  const DE = new Map((window.POKE_EVO || []).map((r) => [r[0], r[1]]));
+  const PROX = new Map();
+  for (const [id, de] of DE) if (de && DE.has(de)) { if (!PROX.has(de)) PROX.set(de, []); PROX.get(de).push(id); }
+  const MEGAS = new Set((window.POKE_EVO || []).flatMap((r) => r[2] || []));
+  const NOME = new Map((window.POKE_DATA || []).map((r) => [r[0], r[1]]));
+
+  // pedra de cada tipo (tabela "Evolução e pedras"); DARK e GHOST usam a mesma Darkness Stone
+  const PEDRA = {
+    normal: 'Sun Stone', fire: 'Fire Stone', water: 'Water Stone', grass: 'Leaf Stone', electric: 'Thunder Stone', ice: 'Ice Stone', fighting: 'Punch Stone',
+    poison: 'Venom Stone', ground: 'Earth Stone', flying: 'Feather Stone', psychic: 'Enigma Stone', bug: 'Cocoon Stone', rock: 'Rock Stone',
+    ghost: 'Darkness Stone', dragon: 'Ancient Stone', dark: 'Darkness Stone', steel: 'Metal Stone', fairy: 'Heart Stone',
+  };
+  const pedrasDosTipos = (tipos) => [...new Set((tipos || []).map((t) => PEDRA[String(t).toLowerCase()]).filter(Boolean))];
+
+  // posição na cadeia (1, 2, 3) e tamanho dela. Variantes de Outland (#2001+), Megas e quem não está na base contam como "não evolui".
+  function cadeia(id) {
+    if (!DE.has(id) || (id >= 2001 && id < 10000) || MEGAS.has(id)) return { pos: 1, total: 1 };
+    let pos = 1;
+    for (let i = id; DE.get(i) && DE.has(DE.get(i)) && pos < 5; i = DE.get(i)) pos++;
+    const fundo = (i, d) => { const n = PROX.get(i) || []; return n.length ? Math.max(...n.map((x) => fundo(x, d + 1))) : d; };
+    return { pos, total: fundo(id, pos) };
+  }
+  // degrau de captura: 1º de três · meio (ou 1º de dois) · última (ou não evolui)
+  function degrauCaptura(id) {
+    const { pos, total } = cadeia(id);
+    if (pos === total) return 'ultima';
+    return pos === 1 && total >= 3 ? 'primeiro' : 'meio';
+  }
+  // Captura: chance = 0,0075 × (eficiência ÷ fator do degrau) × (1,4 − HP atual/máx), entre 0,30% e 10%
+  const FATOR = { primeiro: 2.87, meio: 3.57, ultima: 4.47 };
+  const NOME_DEGRAU = { primeiro: '1º de uma cadeia de três', meio: 'meio da cadeia (ou 1º de dois)', ultima: 'última evolução (ou não evolui)' };
+  const BOLAS = [['Poké Ball', 1, '5 Coins'], ['Great Ball', 2, '20 Coins'], ['Super Ball', 3, '50 Coins'], ['Ultra Ball', 4, '130 Coins'], ['Beast Ball', 8, 'só com diamante']];
+  function chanceCaptura(degrau, eficiencia, hpFracao = 0, mult = 1) {
+    const bruta = 0.0075 * (eficiencia / FATOR[degrau]) * (1.4 - hpFracao) * mult;
+    return Math.min(0.10, Math.max(0.003, bruta));
+  }
+  // Drop: cada pokémon solta a pedra de cada tipo dele, com a chance do estágio (1ª evolução 0,2% · 2ª 0,35% · 3ª ou não evolui 0,5%)
+  function chancePedra(id) {
+    const { pos, total } = cadeia(id);
+    if (pos === total) return 0.005;
+    return pos === 1 ? 0.002 : 0.0035;
+  }
+
+  // Ouro de cada abate (desde 15/10/2026): curva + bônus de loot, os dois pelo nível do selvagem. A curva para no Nv 25.000;
+  // o bônus é 15% da curva até lá e cresce acima disso até igualar a curva no topo (Nv 160.300). A Wiki publica a tabela, não a fórmula:
+  // 36 × nível^0,600666 reproduz os cinco pontos dela (36 · 572 · 2.282 · 6.000 · 15.776); entre 25.000 e 160.300 o bônus é interpolado.
+  // O Loot Boost (×1,4) e os bônus de guild e de evento multiplicam só o bônus de loot.
+  const TOPO_NIVEL = 160300, BONUS_TOPO = 15905 / 15776;
+  function ouroPorAbate(nivel, multLoot = 1) {
+    const L = Math.max(1, nivel);
+    const curva = Math.round(36 * Math.min(L, 25000) ** 0.600666);
+    const fracao = L <= 25000 ? 0.15 : 0.15 + (BONUS_TOPO - 0.15) * Math.min(1, (L - 25000) / (TOPO_NIVEL - 25000));
+    const bonus = Math.round(curva * fracao);
+    return { curva, bonus, total: Math.round(curva + bonus * multLoot), estimado: L > 25000 && L < TOPO_NIVEL };
+  }
+
+  // Tabela de tipos (linha = golpe, coluna = defensor; o que falta é neutro). Na hunt e no boss a vantagem é amplificada; no PvP, não.
+  const TABELA = {
+    normal: { rock: 0.5, ghost: 0, steel: 0.5 },
+    fire: { fire: 0.5, water: 0.5, grass: 2, ice: 2, bug: 2, rock: 0.5, dragon: 0.5, steel: 2 },
+    water: { fire: 2, water: 0.5, grass: 0.5, ground: 2, rock: 2, dragon: 0.5 },
+    grass: { fire: 0.5, water: 2, grass: 0.5, poison: 0.5, ground: 2, flying: 0.5, bug: 0.5, rock: 2, dragon: 0.5, steel: 0.5 },
+    electric: { water: 2, grass: 0.5, electric: 0.5, ground: 0, flying: 2, dragon: 0.5 },
+    ice: { fire: 0.5, water: 0.5, grass: 2, ice: 0.5, ground: 2, flying: 2, dragon: 2, steel: 0.5 },
+    fighting: { normal: 2, ice: 2, poison: 0.5, flying: 0.5, psychic: 0.5, bug: 0.5, rock: 2, ghost: 0, dark: 2, steel: 2, fairy: 0.5 },
+    poison: { grass: 2, poison: 0.5, ground: 0.5, rock: 0.5, ghost: 0.5, steel: 0, fairy: 2 },
+    ground: { fire: 2, grass: 0.5, electric: 2, poison: 2, flying: 0, bug: 0.5, rock: 2, steel: 2 },
+    flying: { grass: 2, electric: 0.5, fighting: 2, bug: 2, rock: 0.5, steel: 0.5 },
+    psychic: { fighting: 2, poison: 2, psychic: 0.5, dark: 0, steel: 0.5 },
+    bug: { fire: 0.5, grass: 2, fighting: 0.5, poison: 0.5, flying: 0.5, psychic: 2, ghost: 0.5, dark: 2, steel: 0.5, fairy: 0.5 },
+    rock: { fire: 2, ice: 2, fighting: 0.5, ground: 0.5, flying: 2, bug: 2, steel: 0.5 },
+    ghost: { normal: 0, psychic: 2, ghost: 2, dark: 0.5 },
+    dragon: { dragon: 2, steel: 0.5, fairy: 0 },
+    dark: { fighting: 0.5, psychic: 2, ghost: 2, dark: 0.5, fairy: 0.5 },
+    steel: { fire: 0.5, water: 0.5, electric: 0.5, ice: 2, rock: 2, steel: 0.5, fairy: 2 },
+    fairy: { fire: 0.5, fighting: 2, poison: 0.5, dragon: 2, dark: 2, steel: 0.5 },
+  };
+  const TIPOS = Object.keys(TABELA);
+  const efetividade = (golpe, defensor) => (defensor || []).reduce((m, d) => m * (TABELA[String(golpe).toLowerCase()][String(d).toLowerCase()] ?? 1), 1);
+  const AMPLIFICADA = { 0: 0, 0.25: 1 / 6, 0.5: 1 / 3, 1: 1, 2: 2.5, 4: 5.5 };
+  const amplificar = (e) => (e in AMPLIFICADA ? AMPLIFICADA[e] : e);
+
+  // Lendários e míticos (×4): os 110 da Arena Mística (nomes da PokeAPI; as formas, como "giratina-origin", entram pelo prefixo)
+  const LENDARIOS = ('articuno zapdos moltres mewtwo raikou entei suicune lugia ho-oh regirock regice registeel latias latios kyogre groudon rayquaza uxie mesprit azelf '
+    + 'dialga palkia heatran regigigas giratina cresselia cobalion terrakion virizion tornadus thundurus reshiram zekrom landorus kyurem xerneas yveltal zygarde '
+    + 'type-null silvally tapu-koko tapu-lele tapu-bulu tapu-fini cosmog cosmoem solgaleo lunala nihilego buzzwole pheromosa xurkitree celesteela kartana guzzlord '
+    + 'necrozma poipole naganadel stakataka blacephalon zacian zamazenta eternatus kubfu urshifu regieleki regidrago glastrier spectrier calyrex wo-chien chien-pao '
+    + 'ting-lu chi-yu koraidon miraidon walking-wake iron-leaves okidogi munkidori fezandipiti ogerpon gouging-fire raging-bolt iron-boulder iron-crown terapagos').split(' ');
+  const MITICOS = 'mew celebi jirachi deoxys phione manaphy darkrai shaymin arceus victini keldeo meloetta genesect diancie hoopa volcanion magearna marshadow zeraora meltan melmetal zarude pecharunt'.split(' ');
+  const casa = (lista, nome) => !!nome && lista.some((x) => nome === x || nome.startsWith(`${x}-`));
+  const ehLendario = (nomeOuId) => { const n = typeof nomeOuId === 'number' ? NOME.get(nomeOuId) : nomeOuId; return casa(LENDARIOS, n) || casa(MITICOS, n); };
+  const ehMitico = (nomeOuId) => casa(MITICOS, typeof nomeOuId === 'number' ? NOME.get(nomeOuId) : nomeOuId);
+
+  // régua de nível das arenas: inteiro até 150, comprimido acima (ginásio, PvP Ranqueado, campeonatos 0,45; Guerra de Guilds 0,2)
+  const nivelArena = (L, k) => (L <= 150 ? L : Math.round(150 * ((L / 150) ** k)));
+
+  window.PokeWiki = {
+    PEDRA, pedrasDosTipos, cadeia, degrauCaptura, FATOR, NOME_DEGRAU, BOLAS, chanceCaptura, chancePedra, ouroPorAbate,
+    TABELA, TIPOS, efetividade, amplificar, ehLendario, ehMitico, nivelArena,
+  };
+})();

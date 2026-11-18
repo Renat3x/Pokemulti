@@ -1,0 +1,83 @@
+/* Base visual única do Pokemulti, tirada da arte da paisagem (assets/arte/paisagem.webp): céu cobalto à noite,
+   ouro do sol, laranja do poente e azul do mar. Usada pelo app, pela calculadora e pela abertura.
+   As telas usam só estas variáveis; os nomes antigos (--vinho, --salmao, --hl...) ficam como apelidos até cada
+   tela ser refeita. */
+:root {
+  /* chão e superfícies */
+  --chao: #0c1233;           /* fundo das telas: o céu da arte já escuro */
+  --trilho: #142673;         /* barra lateral: cobalto do céu */
+  --sup-1: #131b45;          /* painel */
+  --sup-2: #1b2558;          /* controle, item em destaque leve */
+  --sup-3: #24306a;          /* hover */
+  --sup-campo: #0a0f2b;      /* fundo de campos de texto e listas */
+  --filete: rgba(150, 172, 255, .16);
+  --filete-forte: rgba(150, 172, 255, .3);
+
+  /* tinta */
+  --tinta: #eef2ff;
+  --tinta-2: #aeb8de;        /* texto secundário (contraste > 7:1 sobre --sup-1) */
+  --tinta-3: #8591c2;        /* só ícones e marcas, nunca texto corrido */
+
+  /* cores com função */
+  --sol: #ffc24d;            /* selecionado e ação principal */
+  --sol-hover: #ffd47a;
+  --sol-tinta: #2a1605;      /* texto sobre o sol */
+  --mar: #5cc8ff;            /* foco do teclado e informação */
+  --poente: #ff9a4d;         /* alerta */
+  --ok: #4ad991;
+  --perigo: #ff5f6d;
+  --perigo-fundo: #c42f3d;
+  --twitch: #6b3fd6;        /* etiqueta da Twitch (texto branco por cima) */
+  --kick: #2d7d12;          /* etiqueta da Kick (texto branco por cima) */
+
+  /* forma */
+  --r-1: 6px;
+  --r-2: 8px;
+  --r-3: 12px;
+  --fs-1: 12px;
+  --fs-2: 13px;
+  --fs-3: 14px;
+  --fs-4: 16px;
+  --fs-5: 20px;
+  --fs-6: 28px;
+  --sombra-menu: 0 16px 40px -12px rgba(2, 4, 20, .8);
+  --fonte: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+
+  /* a paisagem (fundo do Jogo e faixas das telas) */
+  --paisagem: url("assets/arte/paisagem.webp");
+
+  /* apelidos dos nomes antigos: as telas ainda não refeitas herdam a base nova */
+  --bg: var(--chao);
+  --xadrez: var(--chao);
+  --vinho: var(--sup-1);
+  --vinho-2: var(--sup-2);
+  --vinho-3: var(--sup-3);
+  --salmao: var(--filete-forte);
+  --salmao-claro: var(--tinta-2);
+  --ouro: var(--sol);
+  --hl: var(--sol);
+  --hl-txt: var(--sol-tinta);
+  --hl-glow: transparent;
+  --foco: var(--mar);
+  --glass: var(--sup-2);
+  --glass-line: var(--filete-forte);
+  --panel: var(--sup-1);
+  --line: var(--filete);
+  --txt: var(--tinta);
+  --mut: var(--tinta-2);
+  --fundo-jogo: var(--chao);
+}
+
+html { background: var(--chao); color-scheme: dark; }
+
+/* superfícies do navegador na mesma paleta */
+::selection { background: rgba(255, 194, 77, .35); color: #fff; }
+:focus-visible { outline: 2px solid var(--mar); outline-offset: 2px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 0; }
+::placeholder { color: var(--tinta-3); opacity: 1; }
+::-webkit-scrollbar { width: 11px; height: 11px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(150, 172, 255, .2); border-radius: 8px; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: rgba(150, 172, 255, .36); }
+::-webkit-scrollbar-corner { background: transparent; }
+select option { background: var(--sup-1); color: var(--tinta); }

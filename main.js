@@ -1,11 +1,16 @@
-const { app, BrowserWindow, ipcMain, session, shell, powerSaveBlocker, Tray, Menu, Notification, webContents } = require('electron');
+const { app, BrowserWindow, ipcMain, session, shell, powerSaveBlocker, Tray, Menu, Notification, webContents, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const { createLiveStatusService } = require('./live-status');
 
 // Dados locais (logins, preferências) numa pasta fixa, independente do nome do app:
 // o executável e o "npm start" usam os mesmos dados e renomear o app não apaga nada.
 app.setPath('userData', path.join(app.getPath('appData'), 'pokeidle-multi'));
+
+// Uma instância só. Abrir o app de novo traz a janela que já existe para a frente, e esta segunda cópia sai NA HORA,
+// antes de criar janela, abertura ou ícone na bandeja (senão sobravam ícones duplicados/fantasmas na bandeja).
+if (!app.requestSingleInstanceLock()) app.exit(0);
 
 // ---------------------------------------------------------------------------
 // Configuração de segurança
@@ -27,6 +32,51 @@ const ALLOWED_PERMISSIONS = ['fullscreen', 'clipboard-sanitized-write'];
 
 const ACCOUNT_IDS = [0, 1, 2, 3];
 const partitionName = (id) => `persist:conta${id}`;
+
+// Aba Lives (Twitch e Kick): todos os blocos e janelas de login usam a mesma sessão, então o login
+// de cada site vale para tudo. É separada das contas do jogo.
+// Até 4 contas de lives, cada uma com a própria sessão (login separado da Twitch e da Kick).
+// A primeira mantém o nome antigo, então quem já tinha entrado não perde o login.
+const LIVES_PARTITIONS = ['persist:lives', 'persist:lives-b', 'persist:lives-c', 'persist:lives-d'];
+const LIVE_HOSTS = ['twitch.tv', 'kick.com', 'google.com'];   // google.com: "Entrar com o Google"
+
+function isLiveUrl(rawUrl) {
+  try {
+    const { protocol, hostname } = new URL(rawUrl);
+    if (protocol !== 'https:') return false;
+    if (ALLOWED_EXACT_HOSTS.includes(hostname)) return true;
+    return LIVE_HOSTS.some((h) => hostname === h || hostname.endsWith('.' + h));
+  } catch (_) {
+    return false;
+  }
+}
+
+// Caminhos da Twitch/Kick que não são canais
+const RESERVED_PATHS = new Set([
+  'directory', 'videos', 'settings', 'login', 'signup', 'p', 'downloads', 'jobs', 'subscriptions',
+  'inventory', 'wallet', 'drops', 'search', 'friends', 'messages', 'payments', 'prime', 'turbo',
+  'store', 'popout', 'embed', 'moderator', 'categories', 'browse', 'following', 'dashboard',
+  'terms-of-service', 'privacy-policy', 'community-guidelines', 'about', 'help', 'privacy', 'terms',
+]);
+
+/** Se a URL for de um canal da Kick/Twitch, devolve o link limpo (ex.: https://twitch.tv/rodil). */
+function channelURL(raw) {
+  let u;
+  try { u = new URL(raw); } catch (_) { return null; }
+  const host = u.hostname.toLowerCase();
+  const twitch = host === 'twitch.tv' || host.endsWith('.twitch.tv');
+  const kick = host === 'kick.com' || host.endsWith('.kick.com');
+  if (u.protocol !== 'https:' || !(twitch || kick) || /^(player|dashboard|id)\./.test(host)) return null;
+  const parts = u.pathname.split('/').filter(Boolean);
+  if (parts.length !== 1) return null;
+  const name = parts[0].toLowerCase();
+  if (!/^[a-z0-9_-]{2,40}$/.test(name) || RESERVED_PATHS.has(name)) return null;
+  return `https://${twitch ? 'twitch.tv' : 'kick.com'}/${name}`;
+}
+
+function addLive(link) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('add-live', link);
+}
 
 function isAllowedUrl(rawUrl) {
   try {
@@ -51,6 +101,40 @@ app.userAgentFallback = app.userAgentFallback
   .replace(/\sElectron\/\S+/, '')
   .replace(/\spokeidle-multi\/\S+/, '');
 
+// O Google recusa login em apps embutidos ("Esse navegador ou app pode não ser seguro"). Um Chrome de verdade envia a
+// marca "Google Chrome" nos client hints (cabeçalho Sec-CH-UA e navigator.userAgentData); o navegador embutido do
+// Electron só traz "Chromium". Acrescenta a marca nos dois lugares (o segundo é o ua-preload.js).
+const CHROME_FULL = process.versions.chrome;
+const CHROME_MAJOR = CHROME_FULL.split('.')[0];
+const BRANDS_HEADER = `"Chromium";v="${CHROME_MAJOR}", "Google Chrome";v="${CHROME_MAJOR}", "Not?A_Brand";v="99"`;
+const BRANDS_FULL_HEADER = `"Chromium";v="${CHROME_FULL}", "Google Chrome";v="${CHROME_FULL}", "Not?A_Brand";v="99.0.0.0"`;
+function applyChromeHints(ses) {
+  ses.webRequest.onBeforeSendHeaders({ urls: ['https://*/*'] }, (details, callback) => {
+    const headers = details.requestHeaders;
+    for (const name of Object.keys(headers)) {
+      const low = name.toLowerCase();
+      if (low === 'sec-ch-ua-full-version-list') headers[name] = BRANDS_FULL_HEADER;
+      else if (low === 'sec-ch-ua' || low === 'sec-ch-ua-mobile' || low === 'sec-ch-ua-platform') delete headers[name];
+    }
+    // o Electron nem sempre manda estes cabeçalhos; um Chrome de verdade manda sempre
+    headers['Sec-CH-UA'] = BRANDS_HEADER;
+    headers['Sec-CH-UA-Mobile'] = '?0';
+    headers['Sec-CH-UA-Platform'] = '"Windows"';
+    callback({ requestHeaders: headers });
+  });
+  ses.setPreloads([path.join(__dirname, 'ua-preload.js')]);
+}
+
+// Lives rodando por muito tempo: vídeo e chat atrás de outra aba/janela não são pausados nem desacelerados
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,IntensiveWakeUpThrottling');
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// As páginas do mesmo site numa sessão dividem um processo: as lives de uma conta não carregam o site inteiro uma vez por live.
+// Cada conta (do jogo e das lives) é uma sessão, e sessões nunca dividem processo: uma conta do jogo não fica junto de outra nem das lives.
+app.commandLine.appendSwitch('process-per-site');
+
 let blockerId = null;
 let mainWindow = null;
 let mainContentsId = null;
@@ -60,13 +144,24 @@ let mainContentsId = null;
 // de dados do usuário; nada disso sai do computador.
 // ---------------------------------------------------------------------------
 const SETTINGS_FILE = path.join(app.getPath('userData'), 'settings.json');
-const SETTINGS_PADRAO = { trayOnClose: false, autoStart: false, startHidden: false, tema: 'moderno' };
+const SETTINGS_PADRAO = { trayOnClose: false, autoStart: false, startHidden: false, menosAnimacoes: true, limpezaHoras: 6, tema: 'moderno', navegador: 'edge', quadrosMapa: 15, spritesMs: 660 };
+// quantas vezes por segundo o mapa da caça é desenhado (60 = sem limite) e de quanto em quanto tempo os sprites trocam de quadro
+// (220 = o do jogo). A caça roda no servidor: só a pintura fica mais lenta. Ideia e valores de fábrica do PokeIdle Deck (MIT).
+const QUADROS_OK = [60, 30, 20, 15, 10];
+const SPRITES_OK = [220, 440, 660, 1000, 1500];
+const NAVEGADORES = ['edge', 'chrome', 'padrao'];   // onde abrem os links de fora do app (canal da live, voto no TopIdle)
 const TEMAS_OK = ['moderno', 'pixel'];
+const LIMPEZA_OK = [0, 3, 6, 12];   // horas entre as limpezas automáticas do cache (0 = não limpar sozinho)
 let settings = { ...SETTINGS_PADRAO };
 try {
   const lido = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
   for (const k of Object.keys(SETTINGS_PADRAO)) if (typeof lido[k] === 'boolean') settings[k] = lido[k];
   if (TEMAS_OK.includes(lido.tema)) settings.tema = lido.tema;
+  if (NAVEGADORES.includes(lido.navegador)) settings.navegador = lido.navegador;
+  if (QUADROS_OK.includes(lido.quadrosMapa)) settings.quadrosMapa = lido.quadrosMapa;
+  if (SPRITES_OK.includes(lido.spritesMs)) settings.spritesMs = lido.spritesMs;
+  if (LIMPEZA_OK.includes(lido.limpezaHoras)) settings.limpezaHoras = lido.limpezaHoras;
+  else if (lido.autoClean === false) settings.limpezaHoras = 0;   // versão anterior: "limpar automaticamente" desligado
 } catch (_) {}
 function saveSettings() {
   try { fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true }); fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2)); } catch (_) {}
@@ -77,8 +172,9 @@ const LAUNCHED_HIDDEN = process.argv.includes('--hidden');
 let quitting = false;
 let tray = null;
 
+// (antes de a janela estar pronta, não mostra: abriria uma janela vazia por baixo da abertura)
 function showMainWindow() {
-  if (!mainWindow) return;
+  if (!mainWindow || !mainReady || !splashDone) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
@@ -86,15 +182,31 @@ function showMainWindow() {
 function ensureTray() {
   if (tray) return;
   tray = new Tray(path.join(__dirname, 'build', 'icon.ico'));
-  tray.setToolTip('Pokemon Idle IO - Multi (as contas continuam jogando)');
+  tray.setToolTip('Pokemulti (as contas continuam jogando)');
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Abrir', click: showMainWindow },
+    { label: 'Abrir o Pokemulti', click: showMainWindow },
     { type: 'separator' },
-    { label: 'Sair (para de jogar)', click: () => { quitting = true; app.quit(); } }
+    { label: 'Sair do Pokemulti (as contas param de jogar)', click: () => { quitting = true; app.quit(); } }
   ]));
   tray.on('click', showMainWindow);
+  tray.on('balloon-click', showMainWindow);   // clicar no aviso "continua aberto" também abre
 }
 function removeTray() { if (tray) { tray.destroy(); tray = null; } }
+
+// Na primeira vez em cada execução que a janela vai para a bandeja, avisa que o app continua aberto
+// (sem isso parece que ele fechou, e as contas seguem jogando sem a pessoa saber)
+let avisouBandeja = false;
+function avisarBandeja() {
+  if (avisouBandeja || !tray) return;
+  avisouBandeja = true;
+  tray.displayBalloon({
+    title: 'O Pokemulti continua aberto',
+    content: 'As contas seguem jogando. Para sair de verdade: botão direito neste ícone, Sair.',
+    iconType: 'info',
+    noSound: true,
+    respectQuietTime: true
+  });
+}
 
 // "Iniciar com o Windows": só no executável gerado (o app instalado/portátil), nunca no "npm start"
 function applyAutoStart() {
@@ -109,17 +221,20 @@ function applyAutoStart() {
   } catch (_) { return false; }
 }
 
-// Uma instância só: abrir de novo traz a janela de volta
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) app.quit();
+// (a trava da instância única fica no topo do arquivo)
 app.on('second-instance', showMainWindow);
+// Ao sair, o ícone da bandeja é removido junto (o Windows deixa o ícone "fantasma" quando o app fecha sem destruí-lo)
 app.on('before-quit', () => { quitting = true; });
+app.on('will-quit', removeTray);
 
 // ---------------------------------------------------------------------------
-// Tela de abertura (Pokemon Idle IO - Multi): aparece enquanto a janela principal carrega.
+// Tela de abertura (Pokemulti): aparece enquanto a janela principal carrega.
 // A principal só é mostrada quando está pronta E a abertura rodou por um tempo mínimo.
 // ---------------------------------------------------------------------------
 const SPLASH_MIN_MS = 2800;
+// a abertura fica por cima de tudo e fora da barra de tarefas: se a janela principal travar antes de ficar pronta,
+// depois deste tempo ela aparece assim mesmo (dá para fechar o app) em vez de a abertura ficar presa na tela
+const SPLASH_MAX_MS = 20000;
 let splash = null;
 let splashDone = true;
 let mainReady = false;
@@ -135,14 +250,14 @@ function showSplash() {
   splashDone = false;
   splash = new BrowserWindow({
     width: 460,
-    height: 480,
+    height: 520,
     frame: false,
     transparent: true,
     resizable: false,
     alwaysOnTop: true,
     skipTaskbar: true,
     show: false,
-    title: 'Pokemon Idle IO - Multi',
+    title: 'Pokemulti',
     icon: path.join(__dirname, 'build', 'icon.ico'),
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
@@ -152,16 +267,25 @@ function showSplash() {
   splash.on('closed', () => { splash = null; });
   splash.loadFile('splash.html');
   setTimeout(() => { splashDone = true; maybeShowMain(); }, SPLASH_MIN_MS);
+  setTimeout(() => {
+    if (mainReady) return;
+    if (!mainWindow) { if (splash) splash.close(); return; }
+    mainReady = true;
+    maybeShowMain();
+  }, SPLASH_MAX_MS);
 }
 
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1600,
     height: 950,
+    // menor que isso, a barra lateral corta o Ajustes e as telas não cabem mais
+    minWidth: 520,
+    minHeight: 500,
     backgroundColor: '#03040a',
     autoHideMenuBar: true,
     show: false,
-    title: 'Pokemon Idle IO - Multi',
+    title: 'Pokemulti',
     icon: path.join(__dirname, 'build', 'icon.ico'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -176,17 +300,20 @@ function createWindow() {
 
   // Antes de criar cada webview: força opções seguras e valida origem/partição
   mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
-    // Só o preload do próprio app (injeta a extensão /hunt); qualquer outro é descartado
+    // Só os preloads do próprio app (o do jogo injeta a extensão /hunt; o das lives mexe no player/chat);
+    // qualquer outro é descartado
     delete webPreferences.preloadURL;
-    webPreferences.preload = path.join(__dirname, 'webview-preload.js');
+    const lives = LIVES_PARTITIONS.includes(params.partition);
+    webPreferences.preload = path.join(__dirname, lives ? 'lives-preload.js' : 'webview-preload.js');
     webPreferences.nodeIntegration = false;
     webPreferences.nodeIntegrationInSubFrames = false;
     webPreferences.contextIsolation = true;
     webPreferences.webSecurity = true;
     webPreferences.allowRunningInsecureContent = false;
+    if (lives) webPreferences.sandbox = true;
 
-    const partitionOk = ACCOUNT_IDS.some((id) => params.partition === partitionName(id));
-    if (!isAllowedUrl(params.src) || !partitionOk) {
+    const partitionOk = lives || ACCOUNT_IDS.some((id) => params.partition === partitionName(id));
+    if (!(lives ? isLiveUrl(params.src) : isAllowedUrl(params.src)) || !partitionOk) {
       event.preventDefault();
     }
   });
@@ -196,22 +323,53 @@ function createWindow() {
 
   // com a opcao ligada, fechar a janela so esconde o app (as contas continuam jogando)
   mainWindow.on('close', (e) => {
-    if (!quitting && settings.trayOnClose) { e.preventDefault(); ensureTray(); mainWindow.hide(); }
+    if (!quitting && settings.trayOnClose) { e.preventDefault(); ensureTray(); mainWindow.hide(); avisarBandeja(); }
   });
-  mainWindow.once('ready-to-show', () => { mainReady = true; maybeShowMain(); });
+  // desligar/sair da sessão do Windows não passa por before-quit: sem isto o "fechar para a bandeja" bloquearia o desligamento
+  mainWindow.on('session-end', () => { quitting = true; });
+  // (se a abertura já mostrou a janela por tempo esgotado, não mostra de novo: ela pode ter ido para a bandeja)
+  mainWindow.once('ready-to-show', () => { if (mainReady) return; mainReady = true; maybeShowMain(); });
   mainWindow.on('closed', () => { mainWindow = null; });
 
   mainWindow.loadFile('index.html');
 }
 
+// Menos animações: a página vê o "reduzir movimento" do sistema ligado, e o próprio site desliga as animações que rodam sem parar (o jogo tem
+// centenas). Vale para o jogo (opção em Ajustes) e sempre para as lives, onde ninguém fica olhando. Não muda nada na conta. Ideia do PokeIdle Deck.
+function aplicarMovimento(contents) {
+  if (contents.isDestroyed() || contents.getType() !== 'webview') return;
+  const lives = LIVES_PARTITIONS.some((part) => contents.session === session.fromPartition(part));
+  const reduzir = lives || settings.menosAnimacoes;
+  try {
+    if (!contents.debugger.isAttached()) { contents.debugger.attach('1.3'); contents.__movimento = undefined; }
+    if (contents.__movimento === reduzir) return;
+    contents.__movimento = reduzir;
+    contents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: reduzir ? [{ name: 'prefers-reduced-motion', value: 'reduce' }] : [] }).catch(() => {});
+  } catch (_) { /* página fechando: a próxima carga aplica de novo */ }
+}
+
 // Regras para todo conteúdo web criado pelo app
 app.on('web-contents-created', (_e, contents) => {
+  const isWebview = contents.getType() === 'webview';
+  if (isWebview) {
+    contents.on('did-start-loading', () => aplicarMovimento(contents));
+    // com o depurador ligado, recarregar uma página que morreu derruba o app inteiro: ele sai junto, e a próxima carga liga de novo
+    contents.on('render-process-gone', () => { try { contents.debugger.detach(); } catch (_) { /* já desligado */ } });
+  }
+  const inLives = () => LIVES_PARTITIONS.some((part) => contents.session === session.fromPartition(part));
+
   // Novas janelas (popups):
+  //  - link de canal da Kick/Twitch clicado no jogo vira bloco na aba Lives (a página do jogo não sai do lugar)
   //  - domínios permitidos (ex.: login do Google) abrem numa janelinha dentro do
-  //    app, que compartilha a sessão/partição da conta que a abriu
+  //    app, que compartilha a sessão/partição da conta que a abriu; nas lives, qualquer https
+  //    (os logins da Twitch/Kick passam por outros provedores)
   //  - qualquer outro link vai para o navegador padrão (somente https)
   contents.setWindowOpenHandler(({ url }) => {
-    if (isAllowedUrl(url)) {
+    if (isWebview && !inLives()) {
+      const link = channelURL(url);
+      if (link) { addLive(link); return { action: 'deny' }; }
+    }
+    if (inLives() ? /^https:\/\//.test(url) : isAllowedUrl(url)) {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
@@ -238,13 +396,38 @@ app.on('web-contents-created', (_e, contents) => {
   if (type === 'webview' || type === 'window') {
     const guard = (event, url) => {
       if (contents.id === mainContentsId) return;
-      if (!isAllowedUrl(url)) {
-        event.preventDefault();
-        openExternalSafe(url);
-      }
+      const lives = inLives();
+      // janelas de login das lives seguem o fluxo do provedor (Google, Twitch, Kick...), mas só por https
+      if (lives && type === 'window') { if (!/^https:\/\//.test(url)) event.preventDefault(); return; }
+      if (lives ? isLiveUrl(url) : isAllowedUrl(url)) return;
+      event.preventDefault();
+      const link = !lives && isWebview ? channelURL(url) : null;
+      if (link) addLive(link); else openExternalSafe(url);
     };
     contents.on('will-navigate', guard);
     contents.on('will-redirect', guard);
+  }
+
+  // No boss, na Arena Mística e no Safari o jogo pede confirmação antes de sair da página (Wiki: "o navegador pergunta antes de
+  // fechar ou recarregar a aba"). Sem resposta, o Electron cancelaria calado o Recarregar, a Tela inicial, o Sair e a troca do
+  // Modo Economia; aqui a pergunta aparece como num navegador. Saindo do app, não pergunta (o jogo guarda a luta para a volta).
+  if (isWebview && !inLives()) {
+    contents.on('will-prevent-unload', (event) => {
+      if (quitting) { event.preventDefault(); return; }
+      const id = ACCOUNT_IDS.find((n) => contents.session === session.fromPartition(partitionName(n)));
+      const opcoes = {
+        type: 'question',
+        buttons: ['Sair da página mesmo assim', 'Ficar na luta'],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+        title: 'Pokemulti',
+        message: `${id === undefined ? 'A conta' : `A Conta ${id + 1}`} está numa luta (boss, Arena Mística ou Safari)`,
+        detail: 'A Arena Mística guarda a luta por até 10 minutos, e o Safari só até o tempo acabar (o relógio não para). Recarregar ou sair da página agora?',
+      };
+      const escolha = mainWindow && mainWindow.isVisible() ? dialog.showMessageBoxSync(mainWindow, opcoes) : dialog.showMessageBoxSync(opcoes);
+      if (escolha === 0) event.preventDefault();
+    });
   }
 });
 
@@ -270,28 +453,44 @@ function loadHuntSources() {
 ipcMain.on('hunt-sources', (event) => {
   let host = '';
   try { host = new URL(event.senderFrame.url).hostname; } catch (_) {}
-  event.returnValue = host === 'pokeidle.io' ? { ...loadHuntSources(), tema: settings.tema } : { js: '', css: '' };
+  event.returnValue = host === 'pokeidle.io' ? { ...loadHuntSources(), tema: settings.tema, ritmo: { fps: settings.quadrosMapa, spriteMs: settings.spritesMs } } : { js: '', css: '' };
 });
 
 // Configurações (só a interface do próprio app pode ler/alterar)
 ipcMain.handle('get-settings', (event) => {
-  if (!mainWindow || event.sender !== mainWindow.webContents) return null;
-  return { ...settings, packaged: app.isPackaged };
+  if (!fromMain(event)) return null;
+  return { ...settings, packaged: app.isPackaged, ultimaLimpeza, temChrome: !!caminhoChrome() };
 });
 ipcMain.handle('set-settings', (event, novo) => {
-  if (!mainWindow || event.sender !== mainWindow.webContents || !novo || typeof novo !== 'object') return null;
+  if (!fromMain(event) || !novo || typeof novo !== 'object') return null;
   for (const k of Object.keys(SETTINGS_PADRAO)) if (typeof novo[k] === 'boolean') settings[k] = novo[k];
   if (TEMAS_OK.includes(novo.tema)) settings.tema = novo.tema;
+  if (NAVEGADORES.includes(novo.navegador)) settings.navegador = novo.navegador;
+  if (LIMPEZA_OK.includes(novo.limpezaHoras)) { settings.limpezaHoras = novo.limpezaHoras; agendarLimpeza(); }
+  if (QUADROS_OK.includes(novo.quadrosMapa)) settings.quadrosMapa = novo.quadrosMapa;
+  if (SPRITES_OK.includes(novo.spritesMs)) settings.spritesMs = novo.spritesMs;
   saveSettings();
+  aplicarRitmo();
   if (settings.trayOnClose) ensureTray(); else removeTray();
   applyAutoStart();
-  return { ...settings, packaged: app.isPackaged };
+  webContents.getAllWebContents().forEach(aplicarMovimento);
+  return { ...settings, packaged: app.isPackaged, ultimaLimpeza, temChrome: !!caminhoChrome() };
 });
+
+// Quadros do mapa e sprites: as contas abertas pegam o valor novo na hora (o limitador fica no webview-preload)
+function aplicarRitmo() {
+  const js = `window.__pimFps = ${settings.quadrosMapa}; window.__pimSpriteMs = ${settings.spritesMs}; 1`;
+  const contas = ACCOUNT_IDS.map((id) => session.fromPartition(partitionName(id)));
+  for (const w of webContents.getAllWebContents()) {
+    if (w.isDestroyed() || w.getType() !== 'webview' || !contas.includes(w.session)) continue;
+    w.executeJavaScript(js).catch(() => { /* conta carregando: a próxima carga já vem com o valor novo */ });
+  }
+}
 
 // Apaga cookies/storage de uma conta (equivale a "sair e esquecer login")
 ipcMain.handle('clear-account', async (event, id) => {
   // Só aceita chamadas vindas da interface do próprio app
-  if (!mainWindow || event.sender !== mainWindow.webContents) return false;
+  if (!fromMain(event)) return false;
   // Só aceita ids válidos (0 a 3)
   if (!Number.isInteger(id) || !ACCOUNT_IDS.includes(id)) return false;
 
@@ -304,33 +503,221 @@ ipcMain.handle('clear-account', async (event, id) => {
 // Uso de memória do app (aba "Status"): só lê as métricas dos processos do próprio app e a RAM do
 // sistema. Nada é gravado nem enviado. Valores em bytes.
 ipcMain.handle('get-memory', (event) => {
-  if (!mainWindow || event.sender !== mainWindow.webContents) return null;
-  const porPid = new Map();
-  for (const m of app.getAppMetrics()) porPid.set(m.pid, (m.memory && m.memory.workingSetSize ? m.memory.workingSetSize : 0) * 1024);
+  if (!fromMain(event)) return null;
+  const porPid = new Map(), cpuPid = new Map();
+  // CPU: % de um núcleo desde a leitura anterior; dividida pelos núcleos, fica como no Gerenciador de Tarefas
+  const nucleos = Math.max(1, os.cpus().length);
+  for (const m of app.getAppMetrics()) {
+    porPid.set(m.pid, (m.memory && m.memory.workingSetSize ? m.memory.workingSetSize : 0) * 1024);
+    cpuPid.set(m.pid, (m.cpu && m.cpu.percentCPUUsage ? m.cpu.percentCPUUsage : 0) / nucleos);
+  }
   const soma = (pids) => [...new Set(pids)].reduce((t, pid) => t + (porPid.get(pid) || 0), 0);
+  const cpu = (pids) => [...new Set(pids)].reduce((t, pid) => t + (cpuPid.get(pid) || 0), 0);
   const todos = webContents.getAllWebContents();
+  const pidsDaSessao = (part) => {
+    const ses = session.fromPartition(part);
+    return todos.filter((w) => !w.isDestroyed() && w.getType() === 'webview' && w.session === ses).map((w) => w.getOSProcessId());
+  };
   const contas = ACCOUNT_IDS.map((id) => {
-    const ses = session.fromPartition(partitionName(id));
-    const pids = todos.filter((w) => !w.isDestroyed() && w.getType() === 'webview' && w.session === ses).map((w) => w.getOSProcessId());
-    return { id, aberta: pids.length > 0, bytes: soma(pids) };
+    const pids = pidsDaSessao(partitionName(id));
+    return { id, aberta: pids.length > 0, bytes: soma(pids), cpu: cpu(pids) };
+  });
+  // lives: as páginas da Twitch/Kick de cada conta das lives
+  const lives = LIVES_PARTITIONS.map((part, id) => {
+    const pids = pidsDaSessao(part);
+    return { id, aberta: pids.length > 0, paginas: pids.length, bytes: soma(pids), cpu: cpu(pids) };
   });
   const interfaceBytes = soma([mainWindow.webContents.getOSProcessId()]);
+  const interfaceCpu = cpu([mainWindow.webContents.getOSProcessId()]);
+  const cpuTotal = [...cpuPid.values()].reduce((t, c) => t + c, 0);
   const total = [...porPid.values()].reduce((t, b) => t + b, 0);
   const usadoContas = contas.reduce((t, c) => t + c.bytes, 0);
+  const usadoLives = lives.reduce((t, c) => t + c.bytes, 0);
   return {
-    total, contas, interface: interfaceBytes,
-    outros: Math.max(0, total - usadoContas - interfaceBytes),
+    total, contas, lives, interface: interfaceBytes,
+    outros: Math.max(0, total - usadoContas - usadoLives - interfaceBytes),
+    cpu: { total: cpuTotal, interface: interfaceCpu,
+      outros: Math.max(0, cpuTotal - interfaceCpu - [...contas, ...lives].reduce((t, c) => t + c.cpu, 0)) },
     processos: porPid.size,
     sistema: { total: os.totalmem(), livre: os.freemem() }
   };
 });
 
+// ---------------------------------------------------------------------------
+// Aba Lives: status online/offline dos canais, login da Twitch/Kick e abrir no Edge.
+// ---------------------------------------------------------------------------
+const livesSession = (index = 0) => session.fromPartition(LIVES_PARTITIONS[index] || LIVES_PARTITIONS[0]);
+const accountIndex = (n) => (Number.isInteger(n) && n >= 0 && n < LIVES_PARTITIONS.length ? n : null);
+// Consultas só de leitura aos sites (API pública da Kick e GraphQL da Twitch), na sessão da primeira conta das lives
+const liveStatus = createLiveStatusService((url, options) => livesSession(0).fetch(url, options));
+const fromMain = (e) => !!mainWindow && e.sender === mainWindow.webContents && e.senderFrame === mainWindow.webContents.mainFrame;
+
+ipcMain.handle('live-status', (e, platform, channels) => (fromMain(e) ? liveStatus.check(platform, channels) : {}));
+ipcMain.handle('live-status-diag', (e) => (fromMain(e) ? liveStatus.diag() : null));
+
+// Só abre no Edge endereços destes sites, e só com caracteres seguros
+const SAFE_EDGE_URL = /^https:\/\/([a-z0-9-]+\.)*(kick\.com|twitch\.tv|pokeidle\.io)(\/[A-Za-z0-9_\-/]*)?$/;
+// a página de voto do TopIdle que o próprio jogo informa (com o nick da conta na consulta)
+const SAFE_TOPIDLE_URL = /^https:\/\/(www\.)?topidle\.com\/[A-Za-z0-9_\-/]*(\?[A-Za-z0-9_\-=&%.]*)?$/;
+/** O chrome.exe instalado (para todos os usuários ou só para este), ou null. */
+function caminhoChrome() {
+  for (const base of [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA]) {
+    if (!base) continue;
+    const exe = path.join(base, 'Google', 'Chrome', 'Application', 'chrome.exe');
+    try { if (fs.existsSync(exe)) return exe; } catch (_) { /* sem acesso: tenta o próximo */ }
+  }
+  return null;
+}
+/** Abre um link no navegador escolhido (Ajustes da tela Lives): Edge, Chrome ou o padrão do Windows. Sem o escolhido, vai no padrão. */
+function abrirNoNavegador(url) {
+  const padrao = () => shell.openExternal(url).catch(() => {});
+  if (settings.navegador === 'chrome') {
+    const exe = caminhoChrome();
+    if (exe) {
+      try { require('child_process').spawn(exe, [url], { detached: true, stdio: 'ignore' }).unref(); return; } catch (_) { /* cai no padrão */ }
+    }
+    padrao();
+    return;
+  }
+  // O Windows registra o protocolo microsoft-edge: para abrir direto no Edge (com a sessão própria dele)
+  if (settings.navegador === 'edge') { shell.openExternal(`microsoft-edge:${url}`).catch(padrao); return; }
+  padrao();
+}
+ipcMain.on('abrir-navegador', (e, url) => {
+  if (!fromMain(e) || typeof url !== 'string' || !(SAFE_EDGE_URL.test(url) || SAFE_TOPIDLE_URL.test(url))) return;
+  abrirNoNavegador(url);
+});
+
+// Login numa janela própria (o Google recusa login dentro de webview): pop-ups do OAuth viram janelas-filhas
+// na mesma sessão das lives, então o login vale para todos os blocos.
+const LIVE_LOGIN_URLS = { twitch: 'https://www.twitch.tv/login', kick: 'https://kick.com/' };
+ipcMain.on('open-live-login', (e, platform, account) => {
+  const url = LIVE_LOGIN_URLS[platform];
+  const idx = accountIndex(account);
+  if (!fromMain(e) || !url || idx === null) return;
+  const w = new BrowserWindow({
+    width: 540, height: 760, autoHideMenuBar: true,
+    title: `${platform === 'twitch' ? 'Entrar na Twitch' : 'Entrar na Kick'} — conta ${idx + 1} das lives`,
+    webPreferences: { partition: LIVES_PARTITIONS[idx], contextIsolation: true, sandbox: true, nodeIntegration: false },
+  });
+  // ao fechar a janela de login, a interface confere de novo quem está logado
+  w.on('closed', () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('lives-login-changed'); });
+  w.loadURL(url);
+});
+
+// Quem está logado em cada conta das lives. Só lê a existência dos cookies de login (a Twitch guarda o nome de
+// usuário num cookie próprio); os valores dos tokens nunca saem do processo principal.
+ipcMain.handle('lives-login-status', async (e) => {
+  if (!fromMain(e)) return null;
+  const out = [];
+  for (let idx = 0; idx < LIVES_PARTITIONS.length; idx++) {
+    const ses = livesSession(idx);
+    let twitch = null; let kick = false;
+    try {
+      const auth = await ses.cookies.get({ url: 'https://www.twitch.tv', name: 'auth-token' });
+      const twilight = await ses.cookies.get({ url: 'https://www.twitch.tv', name: 'twilight-user' });
+      if (auth.length || twilight.length) {
+        let name = '';
+        const login = await ses.cookies.get({ url: 'https://www.twitch.tv', name: 'login' });
+        if (login[0]) name = decodeURIComponent(login[0].value);
+        if (!name && twilight[0]) { try { name = String(JSON.parse(decodeURIComponent(twilight[0].value)).login || ''); } catch (_) { /* formato diferente */ } }
+        twitch = /^[A-Za-z0-9_]{2,25}$/.test(name) ? name : 'conectada';
+      }
+      kick = (await ses.cookies.get({ url: 'https://kick.com', name: 'session_token' })).length > 0;
+    } catch (_) { /* sessão ainda não criada */ }
+    out.push({ twitch, kick });
+  }
+  return out;
+});
+
+// Opções de economia das lives (ligadas pela interface): bloquear imagens e rastreadores nas páginas da Twitch/Kick
+// Propaganda e rastreadores que as páginas das lives abrem (vários em iframes com processo próprio). O vídeo, a Twitch, a Kick e a checagem do
+// Cloudflare passam normal. Lista adaptada do AdBlock.cs do PokeIdle Deck (MIT, © 2026 Artur Bruno — ver PokeIdleDeck-LICENSE.txt).
+const LIVE_BLOQUEADOS = new Set([
+  'googlesyndication.com', 'doubleclick.net', 'googleadservices.com', 'adtrafficquality.google', 'imasdk.googleapis.com', 'openx.net', 'openxcdn.net',
+  'criteo.com', 'criteo.net', 'dnacdn.net', 'creativecdn.com', 'id5-sync.com', 'amazon-adsystem.com',
+  'googletagmanager.com', 'google-analytics.com', 'tiktok.com', 'tiktokw.us', 'facebook.net', 'facebook.com', 'analytics.yahoo.com', 'quora.com',
+  'litix.io', 'datazoom.io', 'datadoghq-browser-agent.com', 'cloudflareinsights.com', 'scorecardresearch.com',
+  'onetrust.com', 'stripe.com', 'stripe.network',
+]);
+/** O domínio ou algum domínio acima dele está na lista (a.b.criteo.com, b.criteo.com, criteo.com...). */
+function liveBloqueado(host) {
+  for (let h = host; h; h = h.slice(h.indexOf('.') + 1 || h.length)) if (LIVE_BLOQUEADOS.has(h)) return true;
+  return false;
+}
+const livesSaver = { bloquearExtras: false };
+ipcMain.on('lives-saver', (e, on) => { if (fromMain(e)) livesSaver.bloquearExtras = on === true; });
+
+// Apaga o login da Twitch/Kick de uma conta das lives (cookies e dados da sessão dela)
+ipcMain.handle('lives-clear-login', async (e, account) => {
+  const idx = accountIndex(account);
+  if (!fromMain(e) || idx === null) return false;
+  try { await livesSession(idx).clearStorageData(); return true; } catch (_) { return false; }
+});
+
+// ---------------------------------------------------------------------------
+// Otimização de memória: limpa os caches (rede, código compilado, shaders) de todas as sessões. NÃO apaga
+// logins, cookies, Cache Storage nem dados salvos pelos sites (localStorage/IndexedDB), então ninguém é deslogado
+// e as páginas abertas não perdem arquivos que estão usando.
+// ---------------------------------------------------------------------------
+const CACHE_SESSIONS = () => [session.defaultSession, ...ACCOUNT_IDS.map((id) => session.fromPartition(partitionName(id))), ...LIVES_PARTITIONS.map((p) => session.fromPartition(p))];
+let limpando = null;
+let ultimaLimpeza = null;   // { em, cache } da última limpeza (manual ou automática); só na memória
+// cada chamada é isolada: uma que falhe (até com erro síncrono) não impede as outras
+const tentar = async (fn) => { try { await fn(); } catch (_) { /* ignora */ } };
+async function limparCaches() {
+  if (limpando) return limpando;   // um clique em cima do outro (ou o automático) espera a limpeza em andamento
+  limpando = (async () => {
+    // as sessões são independentes: limpa todas ao mesmo tempo
+    const tamanhos = await Promise.all(CACHE_SESSIONS().map(async (ses) => {
+      let tam = 0;
+      await tentar(async () => { tam = await ses.getCacheSize(); });
+      await Promise.all([
+        () => ses.clearCache(),
+        () => ses.clearCodeCaches({}),
+        () => ses.clearStorageData({ storages: ['shadercache'] }),
+        () => ses.clearHostResolverCache()
+      ].map(tentar));
+      return tam;
+    }));
+    const cache = tamanhos.reduce((t, n) => t + n, 0);
+    ultimaLimpeza = { em: Date.now(), cache };
+    return { cache, ultimaLimpeza };
+  })().finally(() => { limpando = null; });
+  return limpando;
+}
+ipcMain.handle('optimize-memory', (e) => (fromMain(e) ? limparCaches() : null));
+// Tamanho do cache acumulado (tela Ajustes): soma o cache de rede de todas as sessões
+ipcMain.handle('get-cache-size', async (e) => {
+  if (!fromMain(e)) return null;
+  const tamanhos = await Promise.all(CACHE_SESSIONS().map((ses) => ses.getCacheSize().catch(() => 0)));
+  return tamanhos.reduce((t, n) => t + n, 0);
+});
+// Limpeza automática a cada 3, 6 ou 12 horas, conforme a escolha em Ajustes (0 = desligada)
+let limpezaTimer = null;
+function agendarLimpeza() {
+  clearInterval(limpezaTimer); limpezaTimer = null;
+  if (settings.limpezaHoras > 0) limpezaTimer = setInterval(() => { limparCaches().catch(() => {}); }, settings.limpezaHoras * 60 * 60 * 1000);
+}
+agendarLimpeza();
+
 // Aviso local de queda de buff (notificação do Windows). Só aceita texto curto vindo da interface.
+// Clicar no aviso abre a janela (útil com ela escondida na bandeja). O aviso fica guardado até fechar:
+// sem uma referência, o coletor de lixo pode descartá-lo e o clique se perde.
+const avisosAbertos = new Set();
 ipcMain.handle('buff-aviso', (event, titulo, texto) => {
-  if (!mainWindow || event.sender !== mainWindow.webContents) return false;
+  if (!fromMain(event)) return false;
   if (typeof titulo !== 'string' || typeof texto !== 'string') return false;
   try {
-    if (Notification.isSupported()) new Notification({ title: titulo.slice(0, 80), body: texto.slice(0, 240), icon: path.join(__dirname, 'build', 'icon.ico') }).show();
+    if (Notification.isSupported()) {
+      const n = new Notification({ title: titulo.slice(0, 80), body: texto.slice(0, 240), icon: path.join(__dirname, 'build', 'icon.ico') });
+      avisosAbertos.add(n);
+      // no Windows o "close" nem sempre chega: guarda só os 20 mais recentes
+      if (avisosAbertos.size > 20) avisosAbertos.delete(avisosAbertos.values().next().value);
+      n.on('click', () => { avisosAbertos.delete(n); showMainWindow(); });
+      n.on('close', () => avisosAbertos.delete(n));
+      n.show();
+    }
     if (!mainWindow.isFocused()) mainWindow.flashFrame(true);
   } catch (_) {}
   return true;
@@ -340,16 +727,33 @@ app.whenReady().then(() => {
   // Privacidade: a interface do app (janela principal, abertura e calculadora) nunca acessa a
   // internet. Só as contas do jogo (webviews, partições persist:conta0..3) saem para a rede.
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_d, cb) => cb({ cancel: true }));
-  // Nega permissões sensíveis em todas as contas
-  ACCOUNT_IDS.forEach((id) => {
-    const ses = session.fromPartition(partitionName(id));
+  // Nega permissões sensíveis em todas as contas e na sessão das lives
+  [...ACCOUNT_IDS.map(partitionName), ...LIVES_PARTITIONS].forEach((part) => {
+    const ses = session.fromPartition(part);
     ses.setPermissionRequestHandler((_wc, permission, callback) => {
       callback(ALLOWED_PERMISSIONS.includes(permission));
     });
     ses.setPermissionCheckHandler((_wc, permission) =>
       ALLOWED_PERMISSIONS.includes(permission)
     );
+    applyChromeHints(ses);
   });
+  // Uma página de live pode abrir dezenas de iframes de anúncios e rastreadores, cada um com seu processo. Bloqueia só o que está na
+  // lista, dentro das webviews de lives; player, chat e login passam intactos (as janelas de login não são webviews).
+  const LIVE_PAGE_HOSTS = ['www.twitch.tv', 'twitch.tv', 'kick.com', 'www.kick.com', 'player.kick.com'];
+  LIVES_PARTITIONS.forEach((part) => session.fromPartition(part).webRequest.onBeforeRequest((details, callback) => {
+    let cancel = false;
+    const tipo = details.resourceType;
+    try {
+      // primeiro o teste barato (só a requisição); só se for candidata confere a página de origem.
+      // Economia opcional: sem imagens (avatares, emotes, selos)
+      if ((livesSaver.bloquearExtras && tipo === 'image') || liveBloqueado(new URL(details.url).hostname)) {
+        const page = details.webContents;
+        cancel = !!page && !page.isDestroyed() && page.getType() === 'webview' && LIVE_PAGE_HOSTS.includes(new URL(page.getURL()).hostname);
+      }
+    } catch (_) { /* página em navegação/fechada: preserva a requisição */ }
+    callback({ cancel });
+  }));
 
   // Impede o sistema de suspender o app (jogo idle precisa continuar rodando)
   blockerId = powerSaveBlocker.start('prevent-app-suspension');

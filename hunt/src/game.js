@@ -37,6 +37,8 @@
     alias: 'shared/alias-item.mjs',
     tm: 'shared/tm-elemental.mjs',
     recompensa: 'shared/recompensa-hunt.mjs',
+    ajustes: 'shared/ajustes-especie-espelho.mjs',
+    vendaNpc: 'shared/venda-npc-item.mjs',
     analyser: 'hunt-analyser.mjs',
   };
   const CATALOGOS = {
@@ -80,11 +82,16 @@
     // deixou de ser última evolução (Vigoroth, Shelgon), igual ao servidor.
     mod.evolucoes.aplicarCadeiasTruncadas(lista);
     mod.evolucoes.normalizarEvolveLevel600(lista);
+    // Os ajustes de huntLevel por cima do espelho (Rhydon, Lucario, Smeargle…) mudam o XP e o
+    // ouro por abate dessas espécies: o cliente aplica aqui, nós também.
+    mod.ajustes?.aplicarAjustesHuntLevel?.((id) => lista.find((c) => c.pokeId === id));
 
     const especies = new Map();
     for (const c of lista) {
       if (mod.outland.isEspelhoFantasmaPokeId(c.pokeId)) continue;
       for (const l of c.loot ?? []) l.name = mod.alias.resolverNomeItem(l.name);
+      // Item que o NPC não compra mais não entra no ouro por hora.
+      if (c.loot?.length && mod.vendaNpc?.itemMortoPorNome) c.loot = c.loot.filter((l) => !mod.vendaNpc.itemMortoPorNome(l.name));
       mod.especiais.injetarGolpesEspeciais(c);
       especies.set(c.pokeId, c);
     }

@@ -1,0 +1,208 @@
+/* Tela Lives (Twitch e Kick): canais à esquerda, blocos livres à direita. Gerenciador de lives baseado no PokeFarm (MIT) — ver
+   PokeFarm-LICENSE.txt; o layout é próprio deste app. Cores de tokens.css.
+   As telas ficam empilhadas e sempre carregadas; a de trás só fica transparente, sem clique e fora do Tab (inert),
+   para vídeos, chats e jogo continuarem rodando. */
+.views > .main { height: 100%; position: relative; z-index: 1; }
+.lives-view {
+  position: absolute; inset: 0; z-index: 0; display: flex; flex-direction: column;
+  opacity: 0; pointer-events: none; background: var(--chao);
+  container: lvtela / inline-size;
+}
+.views[data-view="lives"] .lives-view { z-index: 2; opacity: 1; pointer-events: auto; }
+.viewsw { flex: none; }
+.lv-small { font-size: var(--fs-1); }
+
+/* ---------- botões e campos ---------- */
+.lv-input, .lives-view select, .lv-modal select, .aj-linha select {
+  background: var(--sup-campo); color: var(--tinta); border: 1px solid var(--filete-forte); border-radius: var(--r-2);
+  padding: 6px 9px; font: inherit; font-size: var(--fs-2); min-width: 0;
+}
+.lv-input:focus, .lives-view select:focus, .lv-modal select:focus { outline: none; border-color: var(--mar); box-shadow: 0 0 0 3px rgba(92, 200, 255, .2); }
+.lives-view input[type=checkbox]:not(.sw) { accent-color: var(--sol); width: 15px; height: 15px; flex: none; margin-top: 2px; }
+
+/* ---------- cabeçalho: faixa do céu com contas das lives, resumo e otimização ---------- */
+.lv-accpills { display: flex; gap: 6px; flex-wrap: wrap; }
+.lv-pill {
+  display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 6px 10px; border-radius: var(--r-2); cursor: pointer;
+  background: rgba(10, 15, 43, .78); color: var(--tinta); border: 1px solid var(--filete-forte); font: inherit; font-size: var(--fs-2); font-weight: 600;
+}
+.lv-pill:hover { background: var(--sup-3); }
+.lv-pill .dot { width: 8px; height: 8px; border-radius: 1px; background: var(--poente); flex: none; }
+.lv-pill.ok .dot { background: var(--ok); }
+.lv-pill small { color: var(--tinta-2); font-weight: 500; }
+.lv-pill.on { border-color: var(--sol); }
+.lv-summary { display: inline-flex; gap: 6px; flex-wrap: wrap; font-size: var(--fs-1); color: var(--tinta-2); }
+.lv-summary b { background: rgba(10, 15, 43, .78); border: 1px solid var(--filete); border-radius: var(--r-1); padding: 3px 8px; font-weight: 600; }
+.lv-summary b.live { color: var(--ok); }
+.lv-summary b.warn { color: var(--poente); }
+
+.lv-menu { position: relative; }
+.lv-menu-list {
+  display: none; position: absolute; top: 100%; left: 0; margin-top: 4px; z-index: 50; min-width: 190px; padding: 5px;
+  flex-direction: column; gap: 2px; background: var(--sup-1); border: 1px solid var(--filete-forte);
+  border-radius: var(--r-3); box-shadow: var(--sombra-menu);
+}
+.lv-menu-list.lv-right { left: auto; right: 0; }
+.lv-menu-list.lv-up { top: auto; bottom: 100%; margin: 0 0 4px; }
+.lv-menu.open .lv-menu-list { display: flex; }
+.lv-menu-list > button { border: 0; background: transparent; color: var(--tinta); text-align: left; padding: 7px 10px; border-radius: var(--r-1); font: inherit; font-size: var(--fs-2); cursor: pointer; }
+.lv-menu-list > button:hover { background: var(--sup-3); }
+.lv-opt { width: 380px; max-width: calc(100vw - 24px); max-height: calc(100vh - 150px); overflow: auto; padding: 12px 14px; gap: 10px; }
+.lv-opt hr { border: 0; border-top: 1px solid var(--filete); width: 100%; margin: 2px 0; }
+.lv-field { display: flex; gap: 10px; align-items: flex-start; font-size: var(--fs-2); color: var(--tinta); cursor: pointer; }
+.lv-field > .sw { margin-top: -2px; }
+.lv-field small { display: block; color: var(--tinta-2); font-size: var(--fs-1); margin-top: 2px; line-height: 1.4; }
+.lv-field.lv-sel { align-items: center; justify-content: space-between; cursor: default; }
+.lv-opt-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.lv-opt > small { margin-top: -4px; }
+.lv-adv { border-top: 1px solid var(--filete); padding-top: 8px; }
+.lv-adv summary { cursor: pointer; font-size: var(--fs-2); color: var(--tinta-2); padding: 2px 0 8px; }
+.lv-adv .lv-field { margin-bottom: 8px; }
+
+/* ---------- corpo: canais à esquerda, blocos à direita ---------- */
+.lv-body { flex: 1; min-height: 0; display: flex; }
+.lv-side { flex: 0 0 296px; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px 10px 10px; border-right: 1px solid var(--filete); background: var(--sup-1); }
+.lv-addrow { display: flex; gap: 6px; align-items: center; }
+.lv-addrow .seg { flex: none; }
+.lv-addrow .seg button { padding: 5px 8px; }
+.lv-addrow .lv-input { flex: 1; min-width: 0; }
+.lv-addrow .btn { padding: 6px 8px; }
+.filtros.lv-filter { flex-wrap: nowrap; gap: 4px; }
+.filtros.lv-filter button { flex: 1 1 auto; padding: 5px 6px; white-space: nowrap; }
+.lv-list { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.lv-list li {
+  display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: var(--r-1); font-size: var(--fs-2); cursor: default;
+}
+.lv-list li:hover { background: var(--sup-2); }
+.lv-list .st { width: 8px; height: 8px; border-radius: 1px; flex: none; background: var(--tinta-3); }
+.lv-list li.live .st { background: var(--ok); }
+.lv-list li.unk .st { background: var(--poente); }
+.lv-list .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.lv-list li:not(.live) .nm { color: var(--tinta-2); font-weight: 500; }
+.lv-list .pf { font-size: var(--fs-1); font-weight: 700; padding: 1px 6px; border-radius: var(--r-1); flex: none; color: #fff; }
+.lv-list .pf.kick { background: var(--kick); }
+.lv-list .pf.twitch { background: var(--twitch); }
+.lv-list .ok { font-size: var(--fs-1); color: var(--ok); font-weight: 700; flex: none; }
+.lv-list .x { border: 0; background: transparent; color: var(--tinta-2); cursor: pointer; padding: 2px 5px; border-radius: var(--r-1); font-size: var(--fs-1); flex: none; }
+.lv-list .x:hover { color: var(--perigo); background: rgba(255, 95, 109, .12); }
+.lv-list .vazio { color: var(--tinta-2); font-size: var(--fs-2); padding: 8px 4px; background: none; }
+.lv-sidefoot { display: flex; }
+
+/* ---------- área dos blocos ---------- */
+.lv-area { flex: 1; min-width: 0; min-height: 0; position: relative; background: var(--chao); }
+/* janela estreita: a lista de canais fica em cima, mais baixa, e as lives ganham a largura toda (ao lado, sobravam ~170 px para os blocos) */
+@container lvtela (max-width: 680px) {
+  .lv-body { flex-direction: column; }
+  .lv-side { flex: 0 0 auto; max-height: 50%; overflow-y: auto; border-right: 0; border-bottom: 1px solid var(--filete); }
+  .lv-side .lv-list { flex: none; overflow: visible; }
+}
+.lv-grids { position: absolute; inset: 0; }
+/* uma tela por conta das lives: as que não estão à vista só ficam transparentes (continuam rodando) */
+.lv-grid { position: absolute; inset: 0; z-index: 0; opacity: 0; pointer-events: none; background: var(--chao); }
+.lv-grid.active { z-index: 1; opacity: 1; pointer-events: auto; }
+#lv-empty[hidden] { display: none; }
+/* o aviso para abrir as lives ocupa o lugar do vazio, com os dois caminhos */
+.lv-entrada { z-index: 3; }
+
+.lv-tile { position: absolute; display: flex; flex-direction: column; background: #000; border-radius: var(--r-2); overflow: hidden; border: 1px solid var(--filete-forte); container: lvbloco / inline-size; }
+/* bloco estreito: os selos saem do cabeçalho para os botões (som, recarregar, abrir, fechar) não sumirem */
+@container lvbloco (max-width: 300px) { .lv-hdr .lv-badge { display: none; } .lv-hdr button { padding: 0 4px; } }
+.lv-hdr { height: 26px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 8px; background: var(--sup-1); cursor: grab; user-select: none; }
+.lv-hdr .dot { width: 7px; height: 7px; border-radius: 1px; flex: none; }
+.lv-hdr .name { font-size: var(--fs-1); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lv-hdr .sp { flex: 1; }
+.lv-hdr .lv-badge { font-size: var(--fs-1); font-weight: 700; padding: 1px 6px; border-radius: var(--r-1); background: rgba(255, 255, 255, .1); color: var(--tinta-2); white-space: nowrap; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+.lv-hdr .lv-badge.ok { background: rgba(74, 217, 145, .16); color: var(--ok); }
+.lv-hdr .lv-badge.warn { background: rgba(255, 154, 77, .16); color: var(--poente); }
+.lv-hdr button { border: 0; background: transparent; color: var(--tinta); padding: 0 6px; font-size: var(--fs-1); line-height: 24px; border-radius: var(--r-1); cursor: pointer; }
+.lv-hdr button:hover { background: var(--sup-3); }
+.lv-player { flex: 1; min-height: 0; position: relative; }
+.lv-player webview, .lv-chat webview { position: absolute; display: flex; }
+.lv-player webview { inset: 0; }
+/* Faixa do chat: a página tem altura normal e só o rodapé (pontos/bônus) aparece */
+.lv-chat { height: 46px; flex: none; position: relative; overflow: hidden; background: #18181b; }
+.lv-chat webview { left: 0; right: 0; bottom: 0; height: 420px; width: 100%; }
+.lv-grid.nochat .lv-chat { height: 0; }
+/* Chat aberto inteiro numa "janela" no meio da tela, para o modal de resgate caber */
+.lv-grid .lv-chat.expanded, .lv-grid .lv-shared.expanded {
+  position: fixed; top: 110px; left: 50%; transform: translateX(-50%); width: 440px; height: min(700px, calc(100vh - 140px));
+  z-index: 2; border: 1px solid var(--filete-forte); border-radius: var(--r-3); box-shadow: var(--sombra-menu);
+}
+.lv-grid .lv-chat.expanded webview { top: 0; height: 100%; }
+#lv-backdrop { position: absolute; inset: 0; z-index: 9000; background: rgba(4, 6, 22, .6); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 14px; color: var(--tinta-2); cursor: pointer; }
+#lv-backdrop[hidden] { display: none; }
+.lv-grip { position: absolute; z-index: 5; background: transparent; }
+.lv-grip:hover { background: rgba(255, 194, 77, .55); }
+.lv-grip-r { top: 26px; right: 0; bottom: 14px; width: 7px; cursor: ew-resize; }
+.lv-grip-b { left: 0; right: 14px; bottom: 0; height: 7px; cursor: ns-resize; }
+.lv-grip-c { right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; background: rgba(255, 255, 255, .18); border-top-left-radius: 4px; font-size: 9px; line-height: 14px; text-align: center; color: #ddd; user-select: none; }
+#lv-shield { position: fixed; inset: 0; z-index: 9999; }
+#lv-shield[hidden] { display: none; }
+#lv-toast {
+  position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 10000; padding: 9px 16px; font-size: var(--fs-2); font-weight: 600;
+  background: var(--sup-1); border: 1px solid var(--filete-forte); border-radius: var(--r-2); box-shadow: var(--sombra-menu); pointer-events: none;
+}
+#lv-toast[hidden] { display: none; }
+
+/* ---------- carregando (esqueleto com brilho passando) ---------- */
+.lv-skeleton { position: absolute; inset: 0; z-index: 3; background: var(--sup-campo); overflow: hidden; pointer-events: none; transition: opacity .25s; }
+.lv-skeleton.gone { opacity: 0; }
+.lv-skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(150, 172, 255, .07), transparent); animation: lv-shimmer 1.4s infinite; }
+.lv-skeleton.gone::after { animation: none; }
+@keyframes lv-shimmer { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .lv-skeleton::after { animation: none; } }
+.lv-bone { position: absolute; background: var(--sup-2); border-radius: var(--r-1); }
+.lv-sk-video .screen { inset: 8px 8px 38px 8px; background: var(--sup-1); }
+.lv-sk-video .play { width: 52px; height: 52px; border-radius: 50%; left: calc(50% - 26px); top: calc(50% - 41px); }
+.lv-sk-video .l1 { left: 8px; bottom: 22px; width: 45%; height: 8px; }
+.lv-sk-video .l2 { left: 8px; bottom: 8px; width: 28%; height: 8px; }
+.lv-sk-chat .avatar { left: 10px; bottom: 12px; width: 22px; height: 22px; border-radius: 50%; }
+.lv-sk-chat .bar { left: 40px; bottom: 18px; width: 35%; height: 10px; }
+.lv-sk-chat .btn { right: 10px; bottom: 10px; width: 54px; height: 26px; }
+
+/* ---------- entrada nas contas das streams ---------- */
+.lv-modal { position: fixed; inset: 0; z-index: 9990; display: flex; align-items: center; justify-content: center; background: rgba(4, 6, 22, .65); }
+.lv-modal[hidden] { display: none; }
+.lv-modal-box { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow: auto; padding: 20px 22px; border-radius: var(--r-3); background: var(--sup-1); border: 1px solid var(--filete-forte); box-shadow: var(--sombra-menu); display: flex; flex-direction: column; gap: 12px; }
+.lv-modal-box h3 { margin: 0; font-size: var(--fs-4); }
+.lv-modal-box p { margin: 0; line-height: 1.5; color: var(--tinta-2); font-size: var(--fs-2); }
+.lv-inline { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-size: var(--fs-2); color: var(--tinta); }
+.lv-inline select { min-width: 64px; height: 32px; }
+.lv-login-rows { display: flex; flex-direction: column; gap: 8px; }
+.lv-acc-row { display: grid; grid-template-columns: 1fr; gap: 6px; padding: 10px 12px; border: 1px solid var(--filete); border-radius: var(--r-2); background: var(--sup-campo); }
+.lv-acc-row b { font-size: var(--fs-2); }
+.lv-acc-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-2); }
+.lv-acc-line .lv-site { min-width: 52px; font-weight: 700; }
+.lv-acc-line .ok { color: var(--ok); }
+.lv-acc-line .no { color: var(--poente); }
+.lv-acc-line .lv-estado { display: inline-flex; align-items: center; gap: 7px; }
+.lv-acc-line .lv-estado .px-ponto { background: currentColor; }
+.lv-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+/* ---------- bônus de stream (lido do jogo) ---------- */
+.lv-bonus { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--filete); background: var(--sup-1); flex: none; }
+.lv-bcard { flex: 1 1 320px; max-width: 520px; padding: 8px 12px; border-radius: var(--r-2); background: var(--sup-campo); border: 1px solid var(--filete); display: grid; gap: 5px; }
+.lv-bnome { font-size: var(--fs-2); font-weight: 700; }
+.lv-bline { display: flex; align-items: center; gap: 8px; font-size: var(--fs-1); }
+.lv-bline .lv-site { width: 44px; color: var(--tinta-2); font-weight: 600; flex: none; }
+/* uma barra de "pixels": uma casa por live que conta */
+.lv-bchip { padding: 2px 8px; border-radius: var(--r-1); background: rgba(255, 255, 255, .07); color: var(--tinta-2); font-weight: 600; }
+.lv-bchip.ok { color: var(--ok); background: rgba(74, 217, 145, .13); }
+.lv-bchip.warn { color: var(--poente); background: rgba(255, 154, 77, .14); }
+.lv-bchip.bad { color: var(--perigo); background: rgba(255, 95, 109, .14); }
+
+/* ---------- pontos do canal: registro dos resgates e resgate em lote (lives-resgate.js) ---------- */
+.lv-acc-line select { max-width: 100%; }
+.lv-reg-lista { display: flex; flex-direction: column; max-height: min(52vh, 460px); overflow-y: auto; border: 1px solid var(--filete); border-radius: var(--r-2); background: var(--sup-campo); }
+.lv-reg-item { display: flex; gap: 10px; padding: 7px 10px; border-bottom: 1px solid var(--filete); font-size: var(--fs-2); line-height: 1.4; }
+.lv-reg-item:last-child { border-bottom: 0; }
+.lv-reg-item b { flex: none; font-weight: 600; color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+.lv-reg-lista > p { padding: 12px; }
+.lv-qtd { width: 72px; text-align: right; }
+.lv-lote-linha { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--filete); border-radius: var(--r-2); background: var(--sup-campo); }
+.lv-lote-linha .lv-acc-line .btn { padding: 4px 10px; min-height: 0; }
+.lv-plano { font-size: var(--fs-1); }
+.lv-plano.lv-erro { color: var(--poente); }
+.lv-lote-linha .lv-acc-line { flex-wrap: nowrap; }
+.lv-lote-linha .lv-acc-line > .lv-muted { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-lote-linha .lv-acc-line > b { flex: none; }

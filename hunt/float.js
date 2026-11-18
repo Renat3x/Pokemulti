@@ -1,9 +1,10 @@
-// Janela solta do /hunt (acréscimo do PokeIdle Multi; src/ da extensão fica intacto).
+// Janela solta do /hunt (acréscimo do Pokemulti; src/ da extensão fica intacto).
 //
 // - arrastar: segure o cabeçalho ("Onde caçar?") e mova
 // - redimensionar: arraste a borda direita, a de baixo ou o canto inferior direito
 // - a janela não fecha mais ao clicar fora (fecha no ×, no botão /hunt ou com Esc)
 // - posição e tamanho ficam salvos e voltam na próxima abertura
+// - o botão /hunt fica sempre na aba "Em campo", logo acima do pokémon (sem o "Apontar" da extensão)
 // Roda antes de src/ui.js (ver ordem em main.js).
 (function (root) {
   'use strict';
@@ -21,6 +22,12 @@
     if (tipo === 'pointerdown' && typeof fn === 'function' && fn.name === 'aoClicarFora') return undefined;
     return addOriginal.call(this, tipo, fn, opcoes);
   };
+
+  // O botão /hunt fica sempre no mesmo lugar: na aba "Em campo", logo acima do pokémon (o card #ativo-card do jogo).
+  // Quando a extensão não acha esse card a tempo, ela oferece "Apontar" outro ponto e o guarda por conta; esse ponto passava a
+  // valer sempre, mesmo com o card de volta, e o botão flutuava fora do lugar (ex.: em cima do personagem, sobre o topo).
+  // Aqui o ponto guardado é apagado antes do ui.js ler, e o aviso "Apontar" e o botão flutuante somem pelo theme.css.
+  try { localStorage.removeItem('pokeidle-hunt:alvo:v1'); } catch { /* sem armazenamento */ }
 
   let geo = null;
   try { geo = JSON.parse(localStorage.getItem(CHAVE)); } catch { geo = null; }

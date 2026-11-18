@@ -5,43 +5,48 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none';">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nasceu bom? — avaliador de pokémon</title>
-<link rel="stylesheet" href="aurora.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="icons.css">
 <link rel="stylesheet" href="calculator.css">
-<link rel="stylesheet" href="theme-pixel.css">
+<link rel="stylesheet" href="dialogo.css">
 </head>
 <body>
-<div class="aurora" aria-hidden="true"><i class="a1"></i><i class="a2"></i><i class="a3"></i><i class="a4"></i><i class="a5"></i></div>
 <div class="wrap">
 
 <div class="top">
-  <div class="logo"><img class="lupa" src="assets/icon-binoculos.png" alt="" /> Nasceu bom?</div>
-  <button class="tab on" data-tab="eval"><img class="ico" src="assets/icon-lupa.png" alt="" />Avaliar</button>
-  <button class="tab" data-tab="compare"><img class="ico" src="assets/icon-setas.png" alt="" />Comparar</button>
-  <button class="tab" data-tab="history"><img class="ico" src="assets/icon-ficha.png" alt="" />Histórico</button>
-  <button class="tab" data-tab="info"><span class="bb" aria-hidden="true"></span>Critérios</button>
-  <div class="zoomctl"><button class="btn2" id="zoomMenos" type="button" title="Diminuir o tamanho do conteúdo">A−</button><button class="btn2" id="zoomMais" type="button" title="Aumentar o tamanho do conteúdo">A+</button></div>
+  <div class="logo"><span class="logo-ic"><i class="ic ic-calculator" aria-hidden="true"></i></span><span class="logo-t">Nasceu bom?<small>avaliador de pokémon</small></span></div>
+  <nav class="tabs">
+    <button class="tab on" data-tab="eval"><i class="ic ic-search" aria-hidden="true"></i>Avaliar</button>
+    <button class="tab" data-tab="compare"><i class="ic ic-arrows-left-right" aria-hidden="true"></i>Comparar</button>
+    <button class="tab" data-tab="history"><i class="ic ic-history" aria-hidden="true"></i>Histórico</button>
+    <button class="tab" data-tab="info"><i class="ic ic-info-circle" aria-hidden="true"></i>Critérios</button>
+  </nav>
+  <div class="zoomctl"><button class="btn2" id="zoomMenos" type="button" title="Diminuir o tamanho do conteúdo" aria-label="Diminuir o tamanho do conteúdo"><i class="ic ic-zoom-out" aria-hidden="true"></i></button><button class="btn2" id="zoomMais" type="button" title="Aumentar o tamanho do conteúdo" aria-label="Aumentar o tamanho do conteúdo"><i class="ic ic-zoom-in" aria-hidden="true"></i></button></div>
 </div>
 
 <div id="tab-eval" class="tabpane">
 <div class="layout">
 
-<div>
+<div class="col-in">
   <div class="panel paste">
-    <h2>📋 Importar ficha do jogo</h2>
+    <h2><i class="ic ic-clipboard-text" aria-hidden="true"></i>Importar ficha do jogo</h2>
     <textarea id="paste" placeholder="Abra a ficha do pokémon no jogo → selecione tudo → Ctrl+C → cole aqui (Ctrl+V). Puxa espécie, nível, potência, shiny, qualidade, IVs e refino e já avalia."></textarea>
     <div class="row" style="margin-top:10px">
-      <button class="btn2" id="importBtn">Importar ficha</button>
-      <button class="btn2" id="exBtn">Carregar exemplo</button>
-      <button class="btn2 zerar" type="button" title="Limpa todos os campos e o resultado">↺ Zerar calculadora</button>
+      <button class="btn2" id="importBtn"><i class="ic ic-download" aria-hidden="true"></i>Importar ficha</button>
+      <button class="btn2" id="exBtn"><i class="ic ic-bulb" aria-hidden="true"></i>Carregar exemplo</button>
+      <button class="btn2 zerar" type="button" title="Limpa todos os campos e o resultado"><i class="ic ic-rotate-clockwise" aria-hidden="true"></i>Zerar</button>
     </div>
-    <div class="aviso">⚠ <b>Copie a ficha inteira:</b> do <b>nome do pokémon</b> (no topo) até a palavra <b>"fixo"</b> (fim dos Stats-base da espécie). Se faltar um pedaço, os stats-base, o refino ou os IVs não são lidos.</div>
-    <div class="aviso">⚠ <b>Pokémon de Outland:</b> a espécie não é identificada pela ficha. Escolha a espécie manualmente no campo <b>Espécie</b> (aba Avaliar, painel "Pokémon") para a avaliação funcionar.</div>
     <div id="pasteStatus"></div>
-    <div class="note">O nome no topo da ficha é o apelido que o treinador deu — o app usa sempre a <b>espécie</b>.</div>
+    <details class="dica">
+      <summary><i class="ic ic-info-circle" aria-hidden="true"></i>Como copiar a ficha certa</summary>
+      <div class="aviso"><i class="ic ic-alert-triangle" aria-hidden="true"></i><span><b>Copie a ficha inteira:</b> do <b>nome do pokémon</b> (no topo) até a palavra <b>"fixo"</b> (fim dos Stats-base da espécie). Se faltar um pedaço, os stats-base, o refino ou os IVs não são lidos.</span></div>
+      <div class="aviso"><i class="ic ic-alert-triangle" aria-hidden="true"></i><span><b>Pokémon de Outland:</b> a espécie não é identificada pela ficha. Escolha a espécie manualmente no campo <b>Espécie</b> (painel "Pokémon") para a avaliação funcionar.</span></div>
+      <div class="note">O nome no topo da ficha é o apelido que o treinador deu — o app usa sempre a <b>espécie</b>.</div>
+    </details>
   </div>
 
   <div class="panel">
-    <h2>Pokémon</h2>
+    <h2><i class="ic ic-target" aria-hidden="true"></i>Pokémon</h2>
     <div class="sp">
       <label>Espécie</label>
       <div id="spwrap">
@@ -52,7 +57,8 @@
       <div id="dd"></div>
     </div>
 
-    <div class="grid g3" style="margin-top:14px">
+    <h3 class="sh">Nascimento</h3>
+    <div class="grid g3">
       <div><label>Nível</label><input id="level" type="number" min="1" value="100"></div>
       <div><label>Potência</label>
         <select id="pot"><option value="1">P1 (×1)</option><option value="2">P2 (×1,05)</option><option value="3">P3 (×1,10)</option><option value="4">P4 (×1,25)</option><option value="5">P5 (×2)</option></select></div>
@@ -67,11 +73,11 @@
     </div>
 
     <div class="grid g2" style="margin-top:12px">
-      <label class="toggle"><input id="shiny" type="checkbox"> ✨ Shiny (×3)</label>
-      <label class="toggle"><input id="legend" type="checkbox"> 👑 Lendário/Mítico (×4)</label>
+      <label class="toggle"><input id="shiny" type="checkbox"><i class="ic ic-sparkles" aria-hidden="true"></i>Shiny (×3)</label>
+      <label class="toggle"><input id="legend" type="checkbox"><i class="ic ic-crown" aria-hidden="true"></i>Lendário/<wbr>Mítico (×4)</label>
     </div>
 
-    <h3>IVs (1–32)</h3>
+    <h3 class="sh">IVs (1–32)</h3>
     <div class="ivgrid">
       <div><label>HP</label><input class="ivin" id="iv_hp" type="number" min="1" max="32" value="16"></div>
       <div><label>ATK</label><input class="ivin" id="iv_atk" type="number" min="1" max="32" value="16"></div>
@@ -81,7 +87,8 @@
       <div><label>SPD</label><input class="ivin" id="iv_spd" type="number" min="1" max="32" value="16"></div>
     </div>
 
-    <div class="grid g2" style="margin-top:14px">
+    <h3 class="sh">Como avaliar</h3>
+    <div class="grid g2">
       <div><label>Estágio de evolução</label>
         <select id="stage"><option value="final">Forma final</option><option value="mid">1ª/2ª evo (ainda evolui)</option></select></div>
       <div><label>Papel do pokémon</label>
@@ -89,7 +96,7 @@
     </div>
 
     <details>
-      <summary>🧬 Stats-base e refino <small>(preenchidos sozinhos; edite se precisar)</small></summary>
+      <summary><i class="ic ic-dna-2" aria-hidden="true"></i>Stats-base e refino <small>(preenchidos sozinhos; edite se precisar)</small></summary>
       <div class="mini">
         <div><span>HP</span><input class="bs" id="b_hp" type="number" min="0"></div>
         <div><span>ATK</span><input class="bs" id="b_atk" type="number" min="0"></div>
@@ -108,36 +115,59 @@
       </div>
     </details>
 
-    <label class="toggle exp-toggle" style="margin-top:14px"><input type="checkbox" id="expOn"> 🧪 Modo experimento: registrar a nota oficial da calculadora do jogo</label>
+    <label class="toggle exp-toggle" style="margin-top:14px"><input type="checkbox" id="expOn"><i class="ic ic-flask" aria-hidden="true"></i>Modo experimento: registrar a nota oficial da calculadora do jogo</label>
     <div id="expBox" class="exp-box" hidden>
       <div class="note" style="margin-top:0">Escolha a espécie e preencha IVs, qualidade, potência e shiny iguais aos da calculadora do jogo. Digite a nota que o jogo mostrou e salve: o ponto entra no histórico e na calibração, sem colar ficha.</div>
-      <div class="row" style="margin-top:10px"><input id="expNota" type="text" inputmode="decimal" placeholder="Nota oficial (ex.: 3,268)" style="max-width:190px"><button class="btn2" id="expSalvar" type="button">💾 Salvar esta nota oficial</button></div>
+      <div class="row" style="margin-top:10px"><input id="expNota" type="text" inputmode="decimal" placeholder="Nota oficial (ex.: 3,268)" style="max-width:190px"><button class="btn2" id="expSalvar" type="button"><i class="ic ic-check" aria-hidden="true"></i>Salvar esta nota oficial</button></div>
       <div id="expMsg" class="note"></div>
     </div>
-    <button class="btn" id="evalBtn" style="margin-top:16px">🔍 Avaliar pokémon</button>
-    <button class="btn2 zerar" type="button" style="width:100%;margin-top:8px">↺ Zerar calculadora</button>
+    <button class="btn prim" id="evalBtn" style="margin-top:16px"><i class="ic ic-search" aria-hidden="true"></i>Avaliar pokémon</button>
+    <button class="btn2 zerar" type="button" style="width:100%;margin-top:8px"><i class="ic ic-rotate-clockwise" aria-hidden="true"></i>Zerar calculadora</button>
   </div>
 </div>
 
-<div class="sticky">
+<div class="sticky col-out">
   <div class="panel">
-    <div id="empty" class="empty"><b>✦</b>Preencha os dados ou cole a ficha do jogo<br>para ver o veredito aqui.</div>
+    <div id="empty" class="empty"><img src="assets/sprites/137.png" alt=""><b>Nenhum pokémon avaliado</b><span>Cole a ficha do jogo ou preencha os dados<br>e clique em Avaliar pokémon.</span></div>
     <div id="result">
       <div class="verdict" id="verdict"></div>
       <div class="row cmp-actions"><button class="btn2 mini-btn" id="saveA" type="button">Guardar como A</button><button class="btn2 mini-btn" id="saveB" type="button">Guardar como B</button><span class="muted">para comparar na aba “Comparar”</span></div>
-      <h3>Critérios</h3>
-      <ul class="checks" id="checks"></ul>
-      <button class="btn2 totop" type="button">↑ Voltar ao topo</button>
-      <h3>Stats e IVs</h3>
+
+      <!-- critérios recolhidos: o resumo diz quantos pedem atenção -->
+      <details class="fold" id="checksFold">
+        <summary><i class="ic ic-circle-check" aria-hidden="true"></i>Critérios <small id="checksResumo"></small></summary>
+        <ul class="checks" id="checks"></ul>
+        <div class="note">A nota (e o poder do ranking) não leva em conta Z-Move, TM AoE, Mega Evolução nem itens segurados. O refino sobe a nota; evoluir nunca a derruba (piso de +0,1 por evolução).</div>
+      </details>
+
+      <h3><i class="ic ic-chart-bar" aria-hidden="true"></i>Stats e IVs</h3>
       <div class="stats" id="stats"></div>
-      <div class="chips" id="chips"></div>
-      <h3>💡 Pra ficar bom</h3>
+
+      <h3><i class="ic ic-bolt" aria-hidden="true"></i>Em combate</h3>
+      <div class="grps" id="chips"></div>
+
+      <h3><i class="ic ic-sword" aria-hidden="true"></i>PvE × PvP <small>onde ele rende mais</small></h3>
+      <div id="uso"></div>
+
+      <details class="fold">
+        <summary><i class="ic ic-trending-up" aria-hidden="true"></i>Captura, evolução e Mega</summary>
+        <div id="evo"></div>
+      </details>
+
+      <details class="fold">
+        <summary><i class="ic ic-adjustments" aria-hidden="true"></i>Onde refinar</summary>
+        <div id="refino"></div>
+      </details>
+
+      <h3><i class="ic ic-bulb" aria-hidden="true"></i>Pra ficar bom</h3>
       <ul class="tips" id="tips"></ul>
-      <h3>🔮 E se?</h3>
-      <div id="whatif" class="whatif"></div>
-      <h3>🧬 Evolução e Mega</h3>
-      <div id="evo"></div>
-      <button class="btn2 totop" id="toTop" type="button">↑ Voltar ao topo</button>
+
+      <details class="fold">
+        <summary><i class="ic ic-flask" aria-hidden="true"></i>E se? <small>simule outra qualidade, potência ou IV</small></summary>
+        <div id="whatif" class="whatif"></div>
+      </details>
+
+      <button class="btn2 totop" id="toTop" type="button"><i class="ic ic-arrow-up" aria-hidden="true"></i>Voltar ao topo</button>
     </div>
   </div>
 </div>
@@ -147,25 +177,20 @@
 
 <div id="tab-compare" class="tabpane" style="display:none">
   <div class="panel">
-    <h2>Comparar dois pokémon</h2>
+    <h2><i class="ic ic-arrows-left-right" aria-hidden="true"></i>Comparar dois pokémon</h2>
     <div id="cmp"></div>
   </div>
 </div>
 
 <div id="tab-history" class="tabpane" style="display:none">
   <div class="panel">
-    <h2>Calibração da nota</h2>
-    <div id="calibResumo"></div>
-    <div class="row" style="margin-top:10px"><button class="btn2" id="calibReavaliar" type="button">↻ Reavaliar modelo</button></div>
-  </div>
-  <div class="panel">
-    <h2>Histórico de fichas</h2>
+    <h2><i class="ic ic-history" aria-hidden="true"></i>Histórico de fichas</h2>
     <div class="row" style="margin-bottom:10px">
-      <button class="btn2" id="histCsv" type="button">⬇ CSV</button>
-      <button class="btn2" id="histJson" type="button">⬇ JSON</button>
-      <button class="btn2" id="histJsonBtn" type="button">⬆ Importar JSON</button>
+      <button class="btn2" id="histCsv" type="button"><i class="ic ic-download" aria-hidden="true"></i>CSV</button>
+      <button class="btn2" id="histJson" type="button"><i class="ic ic-download" aria-hidden="true"></i>JSON</button>
+      <button class="btn2" id="histJsonBtn" type="button"><i class="ic ic-upload" aria-hidden="true"></i>Importar JSON</button>
       <input type="file" id="histJsonIn" accept=".json,application/json" hidden>
-      <button class="btn2" id="histClear" type="button">🗑 Limpar histórico</button>
+      <button class="btn2" id="histClear" type="button"><i class="ic ic-trash" aria-hidden="true"></i>Limpar histórico</button>
     </div>
     <div class="row" style="margin-bottom:10px">
       <label class="toggle filtro"><input type="checkbox" id="histSoOficial"> só com nota oficial</label>
@@ -175,20 +200,27 @@
     <div id="histList"></div>
     <p class="note">O histórico é o acervo da calibração: fica só neste computador (armazenamento local do app) e nunca é enviado a lugar nenhum. CSV, JSON e importação trabalham com arquivos que você escolhe.</p>
   </div>
+  <div class="panel">
+    <h2><i class="ic ic-activity" aria-hidden="true"></i>Calibração da nota</h2>
+    <div id="calibResumo"></div>
+    <div class="row" style="margin-top:10px"><button class="btn2" id="calibReavaliar" type="button"><i class="ic ic-refresh" aria-hidden="true"></i>Reavaliar modelo</button></div>
+  </div>
 </div>
 <div id="tab-info" class="tabpane">
   <div class="panel">
-    <h2>Os 5 critérios (e a regra de combate)</h2>
+    <h2><i class="ic ic-info-circle" aria-hidden="true"></i>Os 5 critérios (e a regra de combate)</h2>
     <ul class="crit">
-      <li><b>① Nota</b> — 0–10 dentro da espécie (0 = pior nascimento possível, 10 = P5 + shiny + IV 32 + q1,8, sempre no nível 100). <b>3,5+</b> é boa referência pra evolução final; 1ª/2ª evo pode valer <b>2,9–3+</b>. A nota aqui é estimada (≈); se você colar a ficha, o app usa a oficial e aprende com ela.</li>
-      <li><b>② Qualidade</b> — fator mais importante depois da nota (expoente nos stats). Abaixo de <b>1,6</b> só é usável se for <b>P4+ com IVs muito bons</b> ou <b>shiny</b>.</li>
-      <li><b>③ IVs</b> — olhe a soma <b>e a distribuição</b>: não adianta 190 de IV se os pontos caíram nos stats errados.</li>
-      <li><b>④ Potência</b> — P1–P5 multiplica tudo (×1 / 1,05 / 1,10 / 1,25 / 2). P5 nasce 1 em 20.000.</li>
-      <li><b>⑤ Shiny</b> — ×3 em todos os stats, 1 em 24.000 — sempre valioso.</li>
-      <li><b>⚔ Regra de combate</b> — <b>elemental</b> precisa de <b>Sp.ATK e SPD</b> bons; <b>físico</b>, de <b>ATK e SPD</b> bons.</li>
-      <li><b>👑 Lendário/Mítico</b> — ×4 em todos os stats; não tem nota (INESTIMÁVEL).</li>
+      <li><i class="ic ic-chart-bar" aria-hidden="true"></i><div><b>Nota</b>: 0–10 dentro da espécie (0 = pior nascimento possível, 10 = P5 + shiny + IV 32 + q1,8, sempre no nível 100). <b>3,5+</b> é boa referência pra evolução final; 1ª/2ª evo pode valer <b>2,9–3+</b>. A nota aqui é estimada (≈); se você colar a ficha, o app usa a oficial e aprende com ela. A nota não leva em conta Z-Move, TM AoE, Mega nem itens segurados.</div></li>
+      <li><i class="ic ic-gauge" aria-hidden="true"></i><div><b>Qualidade</b>: fator mais importante depois da nota (expoente nos stats). Abaixo de <b>1,6</b> só é usável se for <b>P4+ com IVs muito bons</b> ou <b>shiny</b>.</div></li>
+      <li><i class="ic ic-dna-2" aria-hidden="true"></i><div><b>IVs</b>: olhe a soma <b>e a distribuição</b>: não adianta 190 de IV se os pontos caíram nos stats errados.</div></li>
+      <li><i class="ic ic-bolt" aria-hidden="true"></i><div><b>Potência</b>: P1–P5 multiplica tudo (×1 / 1,05 / 1,10 / 1,25 / 2). P5 nasce 1 em 20.000.</div></li>
+      <li><i class="ic ic-sparkles" aria-hidden="true"></i><div><b>Shiny</b>: ×3 em todos os stats, 1 em 24.000. Sempre valioso.</div></li>
+      <li><i class="ic ic-sword" aria-hidden="true"></i><div><b>Regra de combate</b>: <b>elemental</b> precisa de IV bom em <b>Sp.ATK e SPD</b>; <b>físico</b>, em <b>ATK e SPD</b>. O IV de SPD encurta a recarga dos golpes (até 7%) e o intervalo entre ataques (até −0,32 s); o stat SPD em si não acelera nada.</div></li>
+      <li><i class="ic ic-map" aria-hidden="true"></i><div><b>PvE × PvP</b>: na hunt e no boss o que rende é derrubar rápido (o selvagem tem HP ×5), e o nível conta inteiro. No PvP o duelo é de desgaste (dano por segundo × HP efetivo, como o pódio dos ginásios mede) e acima do Nv 150 o nível é comprimido, então o nascimento decide. A calculadora compara o pokémon com as formas finais como a captura entrega e diz onde ele rende mais, contra quais tipos ele é fraco e em quais torneios ele pode entrar (Amador e Showdown barram shiny, P5 e lendário).</div></li>
+      <li><i class="ic ic-crown" aria-hidden="true"></i><div><b>Lendário/Mítico</b>: ×4 em todos os stats; não tem nota (INESTIMÁVEL). O da Arena Mística nasce com qualidade 1,2+, soma de IV 120+ e potência P2+, e é com esse piso que a calculadora compara.</div></li>
+      <li><i class="ic ic-star" aria-hidden="true"></i><div><b>Starter</b>: o primeiro pokémon não é sorteado: todo inicial nasce com qualidade 1,6 e IV 27 em cada stat (162 de 192). Não passa pelo sorteio livre, então a raridade de captura não vale para ele.</div></li>
     </ul>
-    <div class="row" style="margin-top:14px"><button class="btn2" id="wipeBtn" type="button">🗑 Apagar histórico e calibração</button><span class="muted" style="font-size:12px">Apaga o histórico de fichas e a calibração da nota guardados neste app.</span></div>
+    <div class="row" style="margin-top:14px"><button class="btn2" id="wipeBtn" type="button"><i class="ic ic-trash" aria-hidden="true"></i>Apagar histórico e calibração</button><span class="muted" style="font-size:12px">Apaga o histórico de fichas e a calibração da nota guardados neste app.</span></div>
     <p class="note">Fórmula: stat = arred((base + refino + 2×IV) × nível/100 × qualidade^exp × potência × shiny × lendário) — exp 0,95 para HP/SPD e 0,8 para os demais. A escala exata da nota é do servidor; aqui ela é ajustada com fichas reais e com as que você colar (guardadas só no seu navegador).</p>
   </div>
 </div>
@@ -196,10 +228,13 @@
 <p class="footer">Dados de espécie, tipos e sprites da PokeAPI, embutidos no app (funciona offline, sem enviar nada). Ferramenta de fã, sem vínculo com o PokeIdle.</p>
 </div>
 
+<script src="dialogo.js"></script>
 <script src="data/species.js"></script>
 <script src="data/evolution.js"></script>
+<script src="wiki-regras.js"></script>
 <script src="calculator.js"></script>
 <script src="calculator-acervo.js"></script>
 <script src="calculator-extras.js"></script>
+<script src="calculator-uso.js"></script>
 </body>
 </html>

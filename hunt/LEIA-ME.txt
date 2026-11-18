@@ -1,3 +1,3 @@
-Extensão '/hunt for PokeIdle' v1.0.1 (Chrome Web Store), copiada sem alterações.
+Extensão '/hunt for PokeIdle' v1.0.2 (versão userscript), sem alterações no código de src/ (só dividido por arquivo).
 Créditos: made by Liang. Esta pasta só é lida pelo app; os arquivos de src/ são injetados em cada conta do PokeIdle.
 Para atualizar: substitua os arquivos de src/ pela versão nova da extensão.

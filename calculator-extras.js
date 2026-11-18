@@ -16,6 +16,10 @@
     })(id, 0);
     return out;
   }
+  // Só 5 espécies têm duas megas no jogo, cada uma com a sua pedra (Wiki: Charizard, Raichu, Mewtwo, Garchomp e Lucario; a Pokedex
+  // numera a mega como 3000 + dex). As outras formas extras dos dados (Absol Z, Meowstic fêmea, Magearna original, Tatsugiri) não existem lá.
+  const DUAS_MEGAS = new Set([6, 26, 150, 445, 448]);
+  const megasDe = (id) => { const m = EVO.get(id)?.megas || []; return DUAS_MEGAS.has(id) ? m : m.slice(0, 1); };
   // formas que o pokémon pode alcançar: finais (se ainda evolui) e Megas (da própria espécie, se final, ou das finais)
   function formasAlcancaveis(id) {
     const info = EVO.get(id);
@@ -25,7 +29,8 @@
     const finais = finaisDe(id);
     if (!ehFinal) finais.forEach((f) => out.push({ id: f.id, steps: f.steps, tipo: 'Final' }));
     const bases = ehFinal ? [{ id, steps: 0 }] : finais;
-    bases.forEach((b) => (EVO.get(b.id)?.megas || []).forEach((mid) => {
+    if (id >= 2001 && id < 10000) return out;   // variantes de Outland não megaevoluem
+    bases.forEach((b) => megasDe(b.id).forEach((mid) => {
       if (POKE_BY_ID.has(mid)) out.push({ id: mid, steps: b.steps + 1, tipo: 'Mega' });
     }));
     return out;
@@ -46,18 +51,65 @@
     return { p2, o2: analisar(p2, { final: true, role: 'auto', official: null, offset: off2 }) };
   }
 
+  /* ---------- escada de captura e evolução (wiki: Captura e Evolução e pedras) ----------
+     O capturado nasce no TETO da espécie: cadeia de 3 → 20 · 40 · 100; cadeia de 2 → 40 · 100; sem evolução → 100 (até o Nv 100 o nível
+     da hunt vale, acima dele o teto manda). Evoluir para uma espécie de Hoenn em diante pede o teto do destino; Kanto/Johto, o nível clássico
+     da espécie. Eevee evolui no Nv 80 (exceção); variantes de Outland (#2001+) não evoluem; 14 bebês nascem no teto da espécie. */
+  const BEBES = new Set([172, 173, 174, 236, 238, 239, 240, 298, 360, 406, 433, 439, 446, 458]);
+  const raizDe = (id) => { let i = id; while (EVO.get(i)?.from && EVO.has(EVO.get(i).from)) i = EVO.get(i).from; return i; };
+  const profDe = (i) => 1 + Math.max(0, ...(EVO.get(i)?.next || []).map(profDe));
+  const posDe = (id) => { let n = 1, i = id; while (EVO.get(i)?.from && EVO.has(EVO.get(i).from)) { n++; i = EVO.get(i).from; } return n; };
+  const ESCADA = { 1: [100], 2: [40, 100], 3: [20, 40, 100] };
+  const tetoDe = (id) => { const L = Math.min(3, profDe(raizDe(id))); const a = ESCADA[L]; return a[Math.min(a.length - 1, posDe(id) - 1 + Math.max(0, a.length - L))] ?? 100; };
+  function escadaHtml(id) {
+    if (id >= 2001 && id < 10000) return '<div class="note">Variante de Outland: não evolui (nasce pronta na hunt) e entra no nível da hunt, com teto de 100.</div>';
+    if (id > 10000) return '';
+    if (!EVO.has(id)) return '';
+    const raiz = raizDe(id), L = Math.min(3, profDe(raiz));
+    // estágios anteriores até a raiz + o atual + os próximos
+    const antes = []; for (let i = id; EVO.get(i)?.from && EVO.has(EVO.get(i).from); i = EVO.get(i).from) antes.unshift(EVO.get(i).from);
+    const prox = EVO.get(id)?.next || [];
+    const cel = (i, atual) => `<div class="esc-e ${atual ? 'atual' : ''}"><small>${atual ? 'atual' : 'forma'}</small><b>${esc(nomeForma(i))}</b><small>nasce até Nv ${tetoDe(i)}</small></div>`;
+    const evol = (d) => {
+      if (id === 133) return 80;
+      return d >= 252 ? tetoDe(d) : null;
+    };
+    const linhas = id === 133
+      ? ['evolui no <b>Nv 80</b> para qualquer um dos 8 destinos (exceção do Eevee), com a pedra do destino']
+      : prox.map((d) => {
+        const n = evol(d);
+        return `${esc(nomeForma(d))}: ${n ? `evolui no <b>Nv ${n}</b> (teto do destino)` : 'pede o <b>nível clássico</b> da espécie (Kanto/Johto, até o Nv 100) e 1 pedra'}`;
+      });
+    const bebe = BEBES.has(id) ? '<div class="note">Bebê: a hunt pode ser de nível bem mais alto, mas ele nasce no teto da espécie e é treinado até o nível da evolução.</div>' : '';
+    // captura no corpo caído e a pedra que ele solta, pelo estágio na cadeia (Wiki, 25/10/2026)
+    const PW = window.PokeWiki;
+    let caca = '';
+    if (PW) {
+      const d = PW.degrauCaptura(id), pct = (x) => f(x * 100, 2) + '%';
+      const pedras = PW.pedrasDosTipos(cur.types || []);
+      caca = `<div class="note">Captura no corpo caído (${PW.NOME_DEGRAU[d]}): Ultra Ball ${pct(PW.chanceCaptura(d, 4))} · Beast Ball ${pct(PW.chanceCaptura(d, 8))}, uma tentativa por corpo; o Capture Boost dobra.${pedras.length ? ` Na hunt ele solta ${pedras.join(' e ')} com ${pct(PW.chancePedra(id))} cada.` : ''}</div>`;
+    }
+    return `<div class="esc">${antes.map((i) => cel(i, false)).join('')}${cel(id, true)}${prox.length ? prox.map((i) => cel(i, false)).join('') : ''}</div>
+      <div class="note" style="margin-top:0">${L === 1 ? 'Não evolui' : `Cadeia de ${L}`}: ${ESCADA[L].join(' · ')} (no Safari, o dobro, até o Nv 200). ${prox.length ? 'Evolução: ' + linhas.join(' · ') + '. O nível é mantido ao evoluir; o Nv X é só o mínimo.' : 'Forma final.'}</div>${caca}${bebe}`;
+  }
+
   function montarEvo(o) {
     const el = $('evo');
     if (o.p.legend) { el.innerHTML = '<div class="note">Lendário/Mítico não tem nota.</div>'; return; }
     const id = cur.id;
     if (!id) { el.innerHTML = '<div class="note">Escolha a espécie para ver as evoluções.</div>'; return; }
     if (id > 10000) { el.innerHTML = '<div class="note">Já é uma Mega Evolução — não evolui mais.</div>'; return; }
+    // shiny evolui e megaevolui só com a pedra shiny (Wiki: Evolução shiny e Mega Evolução)
+    const shinyNota = o.p.shiny && !(id >= 2001 && id < 10000)
+      ? '<div class="note">Shiny: evolui com a <b>Shiny Stone</b> do tipo primário (10 fragmentos, que só caem na Outland), não com a pedra comum, e megaevolui só com a <b>Shiny Mega Stone</b>. Se a forma seguinte ainda não tem arte shiny no jogo, a evolução é recusada.</div>'
+      : '';
+    const topo = escadaHtml(id) + shinyNota;
     const formas = formasAlcancaveis(id);
-    if (!formas.length) { el.innerHTML = '<div class="note">Esta espécie não evolui e não tem Mega.</div>'; return; }
+    if (!formas.length) { el.innerHTML = topo + '<div class="note">Esta espécie não evolui e não tem Mega.</div>'; return; }
     const linhas = formas.map((f) => ({ ...f, o2: analisarForma(o, f.id, f.steps).o2 }))
       .sort((a, b) => b.o2.nota - a.o2.nota);
     const melhor = linhas[0].o2.nota;
-    el.innerHTML = `<div class="evo">
+    el.innerHTML = topo + `<div class="evo">
       <div class="evo-row head"><span>Forma</span><span>Evoluções</span><span>Nota ≈</span><span></span></div>
       <div class="evo-row atual"><span>${esc(cur.name ? pretty(cur.name) : 'Atual')} <i>(atual)</i></span><span>—</span><span>${f(o.nota, 2)}</span><span></span></div>
       ${linhas.map((l) => {
@@ -83,6 +135,69 @@
     switchTab('compare');
   });
 
+  /* ================= onde refinar =================
+     Cada +1 de refino soma 1 ponto à base do stat: o ganho em stat é nível/100 × qualidade^exp × potência × shiny × lendário (HP usa 0,95;
+     os outros 0,8). O custo é cúbico: o total para chegar a N é 500·N³, então o degrau N→N+1 custa 500·((N+1)³ − N³). O melhor stat é o
+     que dá mais ponto por pedra; com um orçamento, vale sempre comprar o degrau de melhor custo-benefício (guloso). SPD não refina. */
+  const REFINAVEIS = ['hp', 'atk', 'def', 'spatk', 'spdef'];
+  const custoDegrau = (n) => 500 * (Math.pow(n + 1, 3) - Math.pow(n, 3));
+  const refEstado = { orc: 1000000, modo: 'soma' };
+  const ganhoDe = (p, k) => (p.level / 100) * Math.pow(p.q, EXP[k]) * POT[p.pot - 1] * (p.shiny ? 3 : 1) * (p.legend ? 4 : 1);
+  function montarRefino(o) {
+    const el = $('refino');
+    el.innerHTML = `<div class="refbud">
+        <div><label>Pedras de refino disponíveis</label><input id="refOrc" type="text" inputmode="numeric" value="${fi(refEstado.orc)}"></div>
+        <div><label>Estratégia</label><select id="refModo">
+          <option value="soma">Somar o máximo de stats</option>
+          <option value="chave">Só o ataque-chave</option>
+          <option value="chaveHp">Ataque-chave + HP</option></select></div>
+      </div>
+      <div id="refTab"></div><div id="refAloc"></div>
+      <div class="note">Refino soma +1 na base do stat por degrau; o custo total para chegar a +N é 500 × N³ pedras (o degrau seguinte custa mais que o anterior). SPD não refina.</div>`;
+    $('refModo').value = refEstado.modo;
+    calcRefino();
+  }
+  function calcRefino() {
+    if (!ULTIMO || !$('refTab')) return;
+    const o = ULTIMO.o, p = o.p;
+    const ataque = o.R.role === 'elemental' ? 'spatk' : 'atk';
+    const linhas = REFINAVEIS.map((k) => {
+      const n = p.refine[k], g = ganhoDe(p, k), c = custoDegrau(n);
+      return { k, n, g, c, r: (g / c) * 1000 };
+    });
+    const melhor = Math.max(...linhas.map((l) => l.r));
+    $('refTab').innerHTML = `<div class="refc">
+      <div class="refc-row head"><span>Stat</span><span>Refino</span><span>+1 dá</span><span>Stat por 1.000 pedras</span></div>
+      ${linhas.map((l) => `<div class="refc-row ${l.r === melhor ? 'best' : ''}"><span>${o.keyStats.includes(l.k) ? '<b class="k">★</b> ' : ''}${LABEL[l.k]}</span><span>+${l.n}</span><span>+${f(l.g, 2)} <small class="muted">(${fi(l.c)} pedras)</small></span><span><b>${f(l.r, 3)}</b></span></div>`).join('')}
+    </div>`;
+    // orçamento: guloso pelo melhor ponto-por-pedra entre os stats da estratégia
+    const orc = Math.max(0, Math.floor(parseFloat(String($('refOrc').value).replace(/\./g, '').replace(',', '.')) || 0));
+    refEstado.orc = orc; refEstado.modo = $('refModo').value;
+    const cand = refEstado.modo === 'soma' ? REFINAVEIS : refEstado.modo === 'chave' ? [ataque] : [ataque, 'hp'];
+    const n = {}; REFINAVEIS.forEach((k) => { n[k] = p.refine[k]; });
+    const mais = {}; cand.forEach((k) => { mais[k] = 0; });
+    let resta = orc, gasto = 0, ganho = 0;
+    let truncado = true;
+    for (let it = 0; it < 200000; it++) {
+      let pick = null;
+      for (const k of cand) {
+        const c = custoDegrau(n[k]);
+        if (c > resta) continue;
+        const r = ganhoDe(p, k) / c;
+        if (!pick || r > pick.r) pick = { k, c, r };
+      }
+      if (!pick) { truncado = false; break; }
+      n[pick.k]++; mais[pick.k]++; resta -= pick.c; gasto += pick.c; ganho += ganhoDe(p, pick.k);
+    }
+    const partes = cand.filter((k) => mais[k] > 0).map((k) => `${LABEL[k]} +${mais[k]} (para +${n[k]})`);
+    const novo = sum(calcStats({ ...p, refine: { ...p.refine, ...n } }));
+    $('refAloc').innerHTML = partes.length
+      ? `<div class="refaloc"><b>Com ${fi(orc)} pedras:</b> ${partes.join(' · ')}. Gasta ${fi(gasto)} (sobram ${fi(resta)}) e a soma dos stats vai de <b>${fi(o.total)}</b> para <b>${fi(novo)}</b> (+${fi(novo - o.total)}).${truncado ? ' Orçamento muito grande: o cálculo parou no limite de passos e o resultado é parcial.' : ''}</div>`
+      : `<div class="refaloc">Com ${fi(orc)} pedras não dá para pagar o próximo degrau (${fi(Math.min(...cand.map((k) => custoDegrau(p.refine[k]))))} pedras).</div>`;
+  }
+  document.addEventListener('input', (e) => { if (e.target.id === 'refOrc') calcRefino(); });
+  document.addEventListener('change', (e) => { if (e.target.id === 'refOrc' || e.target.id === 'refModo') calcRefino(); });
+
   /* ================= "e se?" ================= */
   function montarWhatIf(o) {
     const p = o.p, el = $('whatif');
@@ -91,11 +206,11 @@
       <div class="wi-grid">
         <label>Qualidade <b id="wq-v">${f(p.q, 3)}</b><input type="range" id="wq" min="0.8" max="1.8" step="0.001" value="${p.q}"></label>
         <label>Potência<select id="wp">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${n === p.pot ? 'selected' : ''}>P${n} (×${f(POT[n - 1], 2)})</option>`).join('')}</select></label>
-        <label class="toggle"><input type="checkbox" id="ws" ${p.shiny ? 'checked' : ''}> ✨ Shiny (×3)</label>
+        <label class="toggle"><input type="checkbox" id="ws" ${p.shiny ? 'checked' : ''}>${ic('sparkles')}Shiny (×3)</label>
       </div>
       <div class="wi-ivs">${KEYS.map((k) => `<label class="wi-iv"><span>${LABEL[k]}</span><input type="range" min="1" max="32" step="1" value="${p.iv[k]}" data-wk="${k}"><b>${p.iv[k]}</b></label>`).join('')}</div>
       <div id="wres"></div>
-      <button class="btn2" id="wreset" type="button">↺ Voltar aos valores da ficha</button>`;
+      <button class="btn2" id="wreset" type="button">${ic('rotate-clockwise')}Voltar aos valores da ficha</button>`;
     recalcWhatIf();
   }
   function recalcWhatIf() {
@@ -114,7 +229,7 @@
       <div class="wi-nota" style="color:${bc}"><b>≈ ${f(o2.nota, 2)}</b> <small>${bn}</small>
         <em class="${d > 0.004 ? 'up' : d < -0.004 ? 'down' : ''}">${d > 0.004 ? '▲' : d < -0.004 ? '▼' : '='} ${f(Math.abs(d), 2)} vs. ficha (${f(o.nota, 2)})</em></div>
       <div class="wi-v">${o2.VT[o2.v][0]} <small>${o2.VT[o2.v][1]}</small></div>
-      <div class="wi-chips">${o2.checks.map((c) => `<span class="wchip ${c.s}">${c.t.replace(/^[^\wÀ-ÿ]+\s*/, '')} · ${ST[c.s]}</span>`).join('')}</div>
+      <div class="wi-chips">${o2.checks.filter((c) => c.t !== 'Starter?').map((c) => `<span class="wchip ${c.s}">${c.t.replace(/^[^\wÀ-ÿ]+\s*/, '')} · ${ST[c.s]}</span>`).join('')}</div>
     </div>`;
   }
   document.addEventListener('input', (e) => { if (e.target.closest('#whatif')) recalcWhatIf(); });
@@ -143,12 +258,12 @@
     const el = $('cmp');
     const A = CMP.A, B = CMP.B;
     if (!A && !B) {
-      el.innerHTML = '<div class="note">Avalie um pokémon e clique em “Guardar como A” / “Guardar como B”. Dá para guardar também pelo Histórico ou pela lista de evoluções.</div>';
+      el.innerHTML = '<div class="empty"><img src="assets/sprites/132.png" alt=""><b>Nada para comparar ainda</b><span class="empty-txt">Avalie um pokémon e clique em “Guardar&nbsp;como&nbsp;A” ou “Guardar&nbsp;como&nbsp;B”. Também dá para guardar pelo Histórico ou pela lista de evoluções.</span></div>';
       return;
     }
     const cabeca = (S, slot) => !S ? `<th class="slot vazio">${slot}<br><small>vazio</small></th>` : `<th class="slot">
       <div class="slot-h">${S.meta.id ? `<img src="${SPRITE(S.meta.id, S.o.p.shiny)}" alt="">` : ''}
-      <div><b>${slot}</b> · ${esc(S.meta.name ? pretty(S.meta.name) : 'Pokémon')}<br><small>Nv ${S.o.p.level} · P${S.o.p.pot}${S.o.p.shiny ? ' · ✨' : ''}${S.meta.conta ? ' · ' + esc(S.meta.conta) : ''}</small></div></div>
+      <div><b>${slot}</b> · ${esc(S.meta.name ? pretty(S.meta.name) : 'Pokémon')}<br><small>Nv ${S.o.p.level} · P${S.o.p.pot}${S.o.p.shiny ? ' · shiny' : ''}${S.meta.conta ? ' · ' + esc(S.meta.conta) : ''}</small></div></div>
       <button class="btn2 mini-btn" type="button" data-clr="${slot}">limpar</button></th>`;
     const VA = A && valores(A), VB = B && valores(B);
     const linhas = [];
@@ -158,7 +273,7 @@
     add('Nota ≈', g(VA, (V) => (V.p.legend ? null : V.o.nota)), g(VB, (V) => (V.p.legend ? null : V.o.nota)), (n) => (n == null ? 'inestimável' : f(n, 2)), 1);
     add('Qualidade', g(VA, (V) => V.p.q), g(VB, (V) => V.p.q), (n) => f(n, 3), 1);
     add('Potência', g(VA, (V) => V.p.pot), g(VB, (V) => V.p.pot), (n) => 'P' + n, 1);
-    add('Shiny', g(VA, (V) => +V.p.shiny), g(VB, (V) => +V.p.shiny), (n) => (n ? '✨ sim' : 'não'), 1);
+    add('Shiny', g(VA, (V) => +V.p.shiny), g(VB, (V) => +V.p.shiny), (n) => (n ? 'sim' : 'não'), 1);
     add('IV soma', g(VA, (V) => V.o.ivSum), g(VB, (V) => V.o.ivSum), (n) => n + '/192', 1);
     KEYS.forEach((k) => add('IV ' + LABEL[k], g(VA, (V) => V.p.iv[k]), g(VB, (V) => V.p.iv[k]), String, 1));
     add('Soma dos stats no Nv 100', g(VA, (V) => sum(V.st100)), g(VB, (V) => sum(V.st100)), fi, 1);
@@ -185,7 +300,7 @@
 
   /* ================= histórico de fichas (acervo) =================
      O histórico é o acervo da calibração: o modelo da nota é ajustado com todos os registros que têm nota oficial. */
-  const EMO = { green: '🟢', yellow: '🟡', red: '🔴' };
+  const EMO = { green: '<i class="dot green" title="Que achado"></i>', yellow: '<i class="dot yellow" title="Dá pro gasto"></i>', red: '<i class="dot red" title="Melhor trocar"></i>' };
   const dataBR = (t) => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
   const sinal = (e) => (e >= 0 ? '+' : '−') + f(Math.abs(e), 2);
   const classeErro = (a) => (a < 0.1 ? 'ok' : a < 0.25 ? 'warn' : 'bad');
@@ -245,14 +360,14 @@
         const err = est != null && e.notaOficial != null ? est - e.notaOficial : null;
         return `<tr>
         <td>${dataBR(e.t)}<br><small>${esc(e.origem)}${e.conta ? ' · ' + esc(e.conta) : ''}</small></td>
-        <td>${e.shiny ? '✨ ' : ''}${esc(nomeEsp(e))}${e.legend ? ' 👑' : ''}</td>
+        <td>${esc(nomeEsp(e))}${e.shiny ? ' ' + ic('sparkles') : ''}${e.legend ? ' ' + ic('crown') : ''}</td>
         <td>${fi(e.p.level)}</td><td>P${e.pot}</td><td>${f(e.q, 3)}</td>
         <td>${KEYS.reduce((a, k) => a + e.iv[k], 0)}</td>
         <td>${est == null ? '—' : '≈ ' + f(est, 2)}</td>
         <td>${e.notaOficial == null ? '—' : f(e.notaOficial, 3)}</td>
         <td>${err == null ? '—' : `<span class="erro-val ${classeErro(Math.abs(err))}">${sinal(err)}</span>`}</td>
         <td>${EMO[e.veredito] || ''}</td>
-        <td class="acoes"><button class="btn2 mini-btn" data-h="abrir" data-i="${i}" type="button">Abrir</button><button class="btn2 mini-btn" data-h="A" data-i="${i}" type="button">A</button><button class="btn2 mini-btn" data-h="B" data-i="${i}" type="button">B</button><button class="btn2 mini-btn" data-h="del" data-i="${i}" type="button" title="Apagar esta ficha">✕</button></td>
+        <td class="acoes"><div class="acoes-g"><button class="btn2 mini-btn" data-h="abrir" data-i="${i}" type="button">Abrir</button><button class="btn2 mini-btn" data-h="del" data-i="${i}" type="button" title="Apagar esta ficha" aria-label="Apagar esta ficha">✕</button><button class="btn2 mini-btn" data-h="A" data-i="${i}" type="button" title="Guardar como A para comparar">A</button><button class="btn2 mini-btn" data-h="B" data-i="${i}" type="button" title="Guardar como B para comparar">B</button></div></td>
       </tr>`;
       }).join('')}</tbody></table></div>`;
   }
@@ -297,7 +412,7 @@
   const hoje = () => new Date().toISOString().slice(0, 10);
   function exportarCsv() {
     const l = acvLer(), m = model();
-    if (!l.length) { alert('O histórico está vazio.'); return; }
+    if (!l.length) { window.pimAvisar({ titulo: 'O histórico está vazio', texto: 'Avalie fichas na aba Avaliar: cada uma fica guardada aqui e pode ser exportada.' }); return; }
     const cab = ['Data', 'Conta', 'Origem', 'Espécie', 'Nível', 'Potência', 'Qualidade', 'Shiny', 'Lendário', 'IV soma', 'IV HP', 'IV ATK', 'IV DEF', 'IV SpATK', 'IV SpDEF', 'IV SPD', 'Refino total', 'Nota estimada (modelo atual)', 'Nota oficial', 'Erro', 'Veredito', 'Identificador'];
     const VER = { green: 'Nasceu bom', yellow: 'Usável com ressalva', red: 'Fraco' };
     // texto digitado pelo usuário (nome da conta) não pode virar fórmula ao abrir no Excel
@@ -316,7 +431,7 @@
   }
   $('histCsv').addEventListener('click', exportarCsv);
   $('histJson').addEventListener('click', () => {
-    if (!acvLer().length) { alert('O histórico está vazio.'); return; }
+    if (!acvLer().length) { window.pimAvisar({ titulo: 'O histórico está vazio', texto: 'Avalie fichas na aba Avaliar: cada uma fica guardada aqui e pode ser exportada.' }); return; }
     baixar('historico-fichas-' + hoje() + '.json', JSON.stringify(acvExportarObj(), null, 1), 'application/json');
   });
   $('histJsonBtn').addEventListener('click', () => $('histJsonIn').click());
@@ -329,9 +444,10 @@
       msg.className = 'note ok'; msg.textContent = `Importado de “${arq.name}”: ${r.novos} novo(s), ${r.atualizados} atualizado(s) (mesmo pokémon), ${r.ignorados} ignorado(s) por estarem inválidos.`;
     } catch (err) { msg.className = 'note err'; msg.textContent = 'Não consegui importar: ' + err.message + '.'; }
   });
-  $('histClear').addEventListener('click', () => {
+  $('histClear').addEventListener('click', async () => {
     if (!acvLer().length) return;
-    if (!confirm('Apagar todo o histórico de fichas deste computador? As notas oficiais deixam de calibrar o modelo (as 7 fichas embutidas continuam como reserva).')) return;
+    const ok = await window.pimConfirmar({ titulo: 'Apagar todo o histórico de fichas?', texto: 'As notas oficiais deixam de calibrar o modelo (as 7 fichas embutidas continuam como reserva). Exporte antes se quiser guardar.', ok: 'Apagar o histórico', perigo: true });
+    if (!ok) return;
     acvGravar([]);
   });
 
@@ -361,6 +477,7 @@
   /* ================= ligação com a calculadora ================= */
   window.extrasAfterRender = function (o) {
     montarEvo(o);
+    montarRefino(o);
     montarWhatIf(o);
   };
   // desenha as abas ao abrir

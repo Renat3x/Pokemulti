@@ -1,0 +1,34 @@
+/* Janelas de confirmação/aviso e o aviso com "Desfazer" (dialogo.js). Estilo completo aqui, porque também roda na calculadora.
+   Cores de tokens.css. */
+.pim-dialogo {
+  width: min(440px, calc(100vw - 32px));
+  padding: 20px 22px 18px;
+  border: 1px solid var(--filete-forte);
+  border-radius: var(--r-3);
+  background: var(--sup-1);
+  color: var(--tinta);
+  font-family: var(--fonte);
+  box-shadow: var(--sombra-menu);
+}
+.pim-dialogo::backdrop { background: rgba(4, 6, 22, .65); }
+.pim-dialogo h3 { margin: 0 0 8px; font-size: var(--fs-4); line-height: 1.3; }
+.pim-dialogo p { margin: 0; font-size: var(--fs-3); line-height: 1.5; color: var(--tinta-2); }
+.pim-dialogo-acoes { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.pim-dialogo .btn, .pim-desfazer .btn {
+  /* width e margin explícitos: na calculadora o .btn é de largura total */
+  display: inline-flex; align-items: center; width: auto; margin: 0; padding: 8px 14px; border-radius: var(--r-2); font: 600 var(--fs-2) var(--fonte); cursor: pointer;
+  background: var(--sup-2); color: var(--tinta); border: 1px solid var(--filete-forte);
+}
+.pim-dialogo .btn:hover, .pim-desfazer .btn:hover { background: var(--sup-3); }
+.pim-dialogo .btn.pr { background: var(--sol); border-color: transparent; color: var(--sol-tinta); }
+.pim-dialogo .btn.pr:hover { background: var(--sol-hover); }
+.pim-dialogo .btn.perigo { background: var(--perigo-fundo); border-color: transparent; color: #fff; }
+.pim-dialogo .btn:focus-visible, .pim-desfazer .btn:focus-visible { outline: 2px solid var(--mar); outline-offset: 2px; }
+
+.pim-desfazer {
+  position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 10001;
+  display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; border-radius: var(--r-3);
+  background: var(--sup-1); color: var(--tinta); border: 1px solid var(--filete-forte);
+  font: 600 var(--fs-2) var(--fonte); box-shadow: var(--sombra-menu);
+}
+.pim-desfazer[hidden] { display: none; }

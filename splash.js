@@ -44,6 +44,7 @@
     requestAnimationFrame(quadro);
   }
 
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; // sem brilho para quem pediu menos movimento
   if (mask.complete && mask.naturalWidth) animar();
   else mask.addEventListener('load', animar, { once: true });
 })();

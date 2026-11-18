@@ -1,0 +1,185 @@
+/* Aba Mercado: metas de preço e avisos. Empilhada com as outras telas (só fica transparente quando não está à vista). */
+.mercado-view { position: absolute; inset: 0; z-index: 0; opacity: 0; pointer-events: none; overflow: auto; scrollbar-gutter: stable; scroll-padding-top: 136px; background: var(--chao); }
+.views[data-view="mercado"] .mercado-view { z-index: 2; opacity: 1; pointer-events: auto; }
+
+/* abas sublinhadas: o lugar dentro da tela (diferente do .seg, que escolhe um valor) */
+.mc-abas { display: flex; gap: 2px; margin: 0 -10px; overflow-x: auto; scrollbar-width: none; }
+.mc-abas button {
+  position: relative; flex: none; padding: 8px 10px 12px; border: 0; background: none; color: var(--tinta-2);
+  font: inherit; font-size: var(--fs-3); font-weight: 600; white-space: nowrap; cursor: pointer; transition: color .15s;
+}
+.mc-abas button:hover { color: var(--tinta); }
+.mc-abas button.on { color: var(--tinta); }
+.mc-abas button.on::before { content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 3px; border-radius: 2px 2px 0 0; background: var(--sol); }
+.mc-abas button[hidden] { display: none; }
+/* seção que lê o jogo, sem conta jogando: o mesmo ponto quadrado de alerta dos chips do Jogo */
+.mc-abas.sem-conta button[data-conta]::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 7px; vertical-align: 2px; background: var(--poente); }
+
+/* filtros em chip: vários valores à vista, o escolhido contornado em ouro */
+.filtros { display: flex; flex-wrap: wrap; gap: 6px; }
+.filtros button {
+  padding: 5px 11px; border: 1px solid var(--filete); border-radius: var(--r-1); background: transparent; color: var(--tinta-2);
+  font: inherit; font-size: var(--fs-2); font-weight: 600; cursor: pointer; transition: color .15s, border-color .15s, background-color .15s;
+}
+.filtros button:hover { color: var(--tinta); border-color: var(--filete-forte); }
+.filtros button.on { color: var(--sol); border-color: var(--sol); background: rgba(255, 194, 77, .1); }
+
+/* estado vazio dentro de uma lista ("Precisa de uma conta jogando"): o mesmo da tela cheia, no fluxo e menor */
+.vazio-cena.vazio-bloco { position: static; padding: 24px 16px 30px; pointer-events: auto; }
+.vazio-bloco .vazio-sprite { width: 96px; height: 96px; margin-bottom: -6px; }
+
+/* sprite de pokémon numa linha da lista: tamanho natural recortado ao centro (pixel nítido, sem reescala) */
+.mc-sprite { flex: none; width: 56px; height: 56px; margin: -8px 0; object-fit: none; image-rendering: pixelated; }
+
+.mc-barra { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; }
+.mc-campo { display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-2); color: var(--tinta-2); min-width: 0; }
+.mc-campo.mc-sw { flex-direction: row; align-items: center; gap: 10px; color: inherit; font-size: var(--fs-2); }
+.mc-campo.mc-grande { flex: 1 1 240px; }
+#pr-conta { min-width: 150px; }
+.mc-campo input:not(.sw), .mc-campo select {
+  background: var(--sup-campo); color: inherit; border: 1px solid var(--filete-forte); border-radius: var(--r-2);
+  padding: 7px 10px; font: inherit; font-size: var(--fs-2); min-width: 0;
+}
+.mc-campo input:not(.sw):focus, .mc-campo select:focus { outline: none; border-color: var(--mar); box-shadow: 0 0 0 3px rgba(92, 200, 255, .2); }
+
+
+.mc-campo input:not(.sw), .mc-campo select { height: 38px; box-sizing: border-box; }
+.mc-campos .btn { height: 38px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.mc-preco { display: flex; gap: 8px; }
+.mc-preco input { width: 130px; }
+/* o total por extenso fica por baixo do campo sem aumentar a linha (senão Moeda e o botão descem em relação aos campos) */
+.mc-campo:has(.mc-preco) { position: relative; }
+.mc-campos:has(.mc-preco) { padding-bottom: 18px; }
+.mc-campo small { min-height: 1.2em; font-size: var(--fs-1); }
+.mc-campo:has(.mc-preco) small { position: absolute; left: 0; top: 100%; margin-top: 3px; white-space: nowrap; }
+.mc-estado { margin: 10px 2px 0; font-size: var(--fs-2); }
+.mc-form { display: flex; flex-direction: column; gap: 14px; }
+.mc-form > .seg { align-self: flex-start; }
+.mc-form + .mc-lista, .mc-lista + .mc-lista { margin-top: 12px; }
+.mc-form + .mc-form { margin-top: 12px; }
+/* Catálogo: o painel de Histórico/Ofertas fica acima da lista; ao rolar até ele, sobra um respiro no topo */
+.mc-cat-painel { scroll-margin-top: 16px; }
+#rc-corpo { margin-top: 14px; }
+.rc-titulo { margin: 0; font-size: var(--fs-3); font-weight: 700; }
+.rc-estoque { margin: 0; font-size: var(--fs-2); }
+div.mc-estado:empty { display: none; }
+.mc-campos { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; }
+.mc-campos[hidden] { display: none; }
+.mc-add { align-self: flex-end; }
+.mc-erro { min-height: 1em; font-size: var(--fs-1); color: var(--perigo); }
+.mc-erro:empty { display: none; }
+
+.mc-lista { padding: 4px 16px; }
+.mc-linha { display: flex; align-items: center; gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--filete); font-size: var(--fs-3); }
+.mc-linha:last-child { border-bottom: 0; }
+.mc-linha.off .mc-info { opacity: .5; }
+.mc-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.mc-info b { font-weight: 600; overflow-wrap: anywhere; }
+.mc-info small { font-size: var(--fs-1); line-height: 1.4; }
+.mc-x { padding: 6px 9px; }
+.mc-vazio { padding: 14px 0; font-size: var(--fs-2); }
+/* Meus anúncios: uma seção por conta */
+.mc-meus-total { margin: 12px 0 2px; }
+.mc-meus-conta + .mc-meus-conta, .mc-meus-total + .mc-meus-conta { border-top: 1px solid var(--filete); }
+.mc-meus-topo { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; padding: 12px 0 4px; }
+.mc-meus-topo b { font-size: var(--fs-3); }
+.mc-meus-topo small { font-size: var(--fs-2); }
+.mc-meus-conta .mc-linha:last-child { border-bottom: 0; }
+.mc-grafico { width: 100%; max-width: 420px; height: 60px; color: var(--mar); display: block; margin: 2px 0 8px; }
+.mc-limpar { margin-left: 10px; padding: 3px 10px; font-size: var(--fs-1); text-transform: none; letter-spacing: 0; vertical-align: middle; }
+.mc-aviso { color: var(--poente); }
+.mc-nota { margin: 16px 2px 0; max-width: 72ch; font-size: var(--fs-2); line-height: 1.5; }
+
+/* "mais opções" recolhidas dentro de um formulário */
+.mc-mais { border-top: 1px solid var(--filete); padding-top: 10px; }
+.mc-mais summary { cursor: pointer; font-size: var(--fs-2); font-weight: 600; color: var(--tinta-2); padding: 2px 0; }
+.mc-mais summary:hover { color: var(--tinta); }
+.mc-mais[open] summary { margin-bottom: 10px; }
+/* Altar: lendário que o Auto Selecionar pegaria (ele some para sempre se for oferecido) */
+.mc-altar-alerta { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; padding: 12px 16px; border-color: var(--perigo); line-height: 1.45; }
+.mc-altar-alerta b { color: var(--perigo); }
+.mc-vazio-farm { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; font-size: var(--fs-3); line-height: 1.45; }
+.mc-vazio-farm .mc-sprite { width: 96px; height: 96px; margin: -10px 0; }
+/* dentro de uma lista (Suas metas, Encontrados): sem moldura própria, o card da lista já é a moldura */
+.mc-vazio-lista { margin: 0; padding: 14px 0; }
+.mc-vazio-lista .mc-sprite { width: 88px; height: 72px; margin: -12px 0; }
+.mc-aba[hidden] { display: none; }
+.mc-aba > .aj-sec:first-child { margin-top: 18px; }
+.mc-metricas { flex: none; font-size: var(--fs-1); color: var(--tinta-2); text-align: right; font-variant-numeric: tabular-nums; }
+.mc-farm-contas { margin-bottom: 12px; flex-wrap: wrap; }
+.mc-cartoes-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.mc-cartao { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; }
+.mc-cartao b { font-size: var(--fs-5); font-weight: 700; font-variant-numeric: tabular-nums; }
+.mc-cartao small { font-size: var(--fs-1); }
+.mc-lista > .mc-linha > .btn { flex: none; }
+
+/* ferramentas (calculadoras) */
+.ft-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; align-items: start; }
+.ft-card h3 { margin: 0 0 4px; font-size: var(--fs-3); font-weight: 700; }
+.ft-dica { margin: 0 0 12px; font-size: var(--fs-1); line-height: 1.45; }
+.ft-card .mc-campos { margin-bottom: 4px; }
+.ft-card .mc-campo input:not(.sw) { width: 150px; }
+.ft-card .mc-campo select { min-width: 150px; }
+.ft-saida + .mc-campos { margin-top: 14px; }
+.ft-saida { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--filete); display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-2); }
+.ft-l { display: flex; justify-content: space-between; gap: 14px; }
+.ft-l b { text-align: right; font-variant-numeric: tabular-nums; }
+/* agenda: o evento ocupa o espaço; à direita, quanto falta e a data, cada um numa linha sem quebrar */
+.ft-ag > span:first-child { flex: 1; min-width: 0; }
+.ft-quando { flex: none; display: flex; flex-direction: column; align-items: flex-end; }
+.ft-quando b, .ft-quando small { display: block; white-space: nowrap; }
+.ft-quando small { font-size: var(--fs-1); }
+.ft-ag + .ft-ag { padding-top: 4px; border-top: 1px solid var(--filete); }
+.ft-nota { font-size: var(--fs-1); margin-top: 4px; }
+/* eventos da agenda: os switches numa linha própria abaixo do "Avisar com antecedência", no mesmo formato do card Bônus de XP */
+.ft-eventos { display: flex; flex-wrap: wrap; gap: 12px 20px; margin-top: 14px; }
+/* a fórmula da Wiki fica atrás de "Como é calculado" */
+.ft-formula { margin-top: 12px; font-size: var(--fs-1); color: var(--tinta-2); }
+.ft-formula summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; list-style: none; }
+.ft-formula summary::-webkit-details-marker { display: none; }
+.ft-formula summary:hover { color: var(--tinta); }
+.ft-formula summary .ic { width: 14px; height: 14px; }
+.ft-formula p { margin: 6px 0 0; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.ft-tab { width: 100%; border-collapse: collapse; font-size: var(--fs-2); }
+.ft-tab th { text-align: left; font-size: var(--fs-1); color: var(--tinta-2); padding: 6px 8px; border-bottom: 1px solid var(--filete); }
+.ft-tab td { padding: 6px 8px; border-bottom: 1px solid var(--filete); font-variant-numeric: tabular-nums; }
+.ft-nota { margin-top: 8px; font-size: var(--fs-1); line-height: 1.45; }
+
+/* Hunts e chefes: sub-abas e cartões dos chefes diários */
+.mc-sub { margin: 18px 0 0; }
+.mc-nota + .mc-boss-grade { margin-top: 14px; }
+.mc-boss-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+.mc-boss { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.mc-boss-topo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mc-boss-img { width: 64px; height: 64px; object-fit: none; image-rendering: pixelated; background: var(--sup-campo); border: 1px solid var(--filete); border-radius: var(--r-2); flex: none; }
+.mc-boss-nome { display: flex; flex-direction: column; flex: 1; min-width: 80px; }
+.mc-boss-nome b { font-size: var(--fs-4); }
+.mc-boss-tipos { display: flex; gap: 4px; width: 100%; }
+.mc-boss-linha { display: flex; justify-content: space-between; gap: 12px; font-size: var(--fs-2); padding: 4px 0; border-top: 1px solid var(--filete); }
+.mc-boss-linha b { font-variant-numeric: tabular-nums; }
+.mc-boss-drops { display: flex; flex-direction: column; }
+.mc-boss-drops > small { margin-bottom: 4px; font-size: var(--fs-1); font-weight: 600; }
+.mc-boss .btn { width: 100%; }
+#mc-b-cartoes { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); margin-top: 12px; }
+
+/* Preços de pokémon (mercado-precos.js): as três faixas da estimativa; o preço justo em ouro, como a ação principal */
+.pr-faixas { margin-top: 14px; }
+.pr-faixa.pr-destaque { border-color: var(--sol); }
+.pr-faixa.pr-destaque b { color: var(--sol); }
+.pr-parecido { flex: none; font-size: var(--fs-1); font-variant-numeric: tabular-nums; }
+/* "Estimar todos": somas no topo, uma linha por pokémon com o preço justo à direita */
+#pr-todos.on { border-color: var(--poente); color: var(--poente); }
+.pr-lote-resumo { gap: 4px; }
+.pr-lote-resumo .mc-estado { margin-top: 2px; }
+.pr-lote-somas { margin-bottom: 8px; grid-template-columns: repeat(auto-fill, minmax(260px, 340px)); }
+.pr-lote-somas b { white-space: nowrap; }
+.pr-lote-preco { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; min-width: 150px; text-align: right; }
+.pr-lote-preco b { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--sol); }
+.pr-lote-preco b.pr-incerto { color: var(--tinta-2); }
+.pr-lote-preco small { font-size: var(--fs-1); font-variant-numeric: tabular-nums; }
+.pr-lote-linha > .btn { flex: none; }
+.pr-lote-mais { margin: 10px auto 2px; display: block; }
+@media (max-width: 620px) {
+  .pr-lote-linha { flex-wrap: wrap; }
+  .pr-lote-preco { min-width: 0; align-items: flex-start; text-align: left; flex: 1 1 100%; }
+}

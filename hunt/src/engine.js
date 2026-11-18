@@ -150,6 +150,17 @@
     return golpes;
   }
 
+  /**
+   * A vantagem elemental AMPLIFICADA na hunt: o servidor manda o fator no welcome
+   * (`ampliacaoHunt`, 1.5) e aplica ×1,5 por cima do que passa de 1 (2 → 2,5) e divide o que
+   * fica abaixo (0,5 → 0,33); imunidade e neutro ficam. Era o `efetividadeHunt` do
+   * hunt-analyser até o jogo 1.287, que o tirou por não usar mais no cliente — o servidor segue
+   * amplificando, então a conta vive aqui.
+   */
+  function amplificarHunt(v, fator) {
+    return v === 0 || v === 1 ? v : v > 1 ? 1 + (v - 1) * fator : v / fator;
+  }
+
   function criarEfetividade(ctx) {
     const tabela = ctx.consts.tabelaTipos ?? {};
     const fator = ctx.consts.ampliacaoHunt ?? 1.5;
@@ -158,12 +169,13 @@
       const k = `${atq}|${d1}|${d2}`;
       let v = cache.get(k);
       if (v === undefined) {
-        v = ctx.mod.analyser.efetividadeHunt(atq, d1, d2 ?? null, tabela, fator);
+        v = amplificarHunt(ctx.mod.analyser.efetividade(atq, d1, d2 ?? null, tabela), fator);
         cache.set(k, v);
       }
       return v;
     };
   }
+  PIH._amplificarHunt = amplificarHunt; // para os testes
 
   /** A Investida sai no 1º tipo; só passa para o 2º se o alvo for imune ao 1º. */
   function tipoDaInvestida(tipos, ef, alvoTipos) {

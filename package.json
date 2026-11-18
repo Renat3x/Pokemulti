@@ -1,8 +1,9 @@
 {
-    "name":  "pokeidle-multi",
+    "name":  "pokemulti",
     "version":  "1.0.0",
     "description":  "Multi-conta (1 a 4) para o Pokemon Idle IO",
     "author":  "Renatex",
+    "license":  "AGPL-3.0-only",
     "main":  "main.js",
     "scripts":  {
                     "start":  "electron .",
@@ -14,24 +15,46 @@
                         },
     "build":  {
                   "appId":  "com.local.pokeidlemulti",
-                  "productName":  "Pokemon Idle IO - Multi",
+                  "productName":  "Pokemulti",
                   "files":  [
                                 "main.js",
                                 "preload.js",
                                 "webview-preload.js",
+                                "lives-preload.js",
+                                "ua-preload.js",
+                                "live-status.js",
                                 "index.html",
                                 "renderer.js",
-                                "panels.js",
+                                "ajustes.js",
                                 "status.js",
+                                "lives.js",
+                                "lives.css",
+                                "mercado.js",
+                                "mercado-abas.js",
+                                "mercado-ferramentas.js",
+                                "app-extras.js",
+                                "mercado-altar.js",
+                                "mercado-recompra.js",
+                                "mercado-automacao.js",
+                                "mercado-precos.js",
+                                "lives-resgate.js",
+                                "LICENSE",
+                                "data/market-hunts.js",
+                                "mercado.css",
+                                "data/market-items.js",
+                                "icons.css",
                                 "brand.js",
                                 "styles.css",
-                                "aurora.css",
-      "theme-pixel.css",
+                                "tokens.css",
+      "dialogo.js",
+      "dialogo.css",
                                 "splash.html",
                                 "splash.js",
                                 "splash.css",
                                 "calculator.html",
                                 "calculator.js",
+      "calculator-uso.js",
+      "wiki-regras.js",
                                 "calculator-extras.js",
       "calculator-acervo.js",
                                 "calculator.css",
@@ -47,14 +70,21 @@
                                 "assets/icon-ficha.png",
                                 "assets/icon-lupa.png",
                                 "assets/icon-setas.png",
+                                "assets/ui/**/*",
+      "assets/arte/**/*",
                                 "assets/sprites/**/*",
                                 "hunt/**/*",
                                 "build/icon.ico",
-                                "PRIVACIDADE.md"
+                                "PRIVACIDADE.md",
+                                "PokeFarm-LICENSE.txt",
+                                "PokeIdleDeck-LICENSE.txt"
                             ],
                   "win":  {
                               "target":  "portable",
                               "icon":  "build/icon.ico"
-                          }
+                          },
+                  "portable":  {
+                                   "unpackDirName":  "PokemonIdleMulti"
+                               }
               }
 }

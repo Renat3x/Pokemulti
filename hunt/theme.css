@@ -21,6 +21,8 @@
 }
 .pih-btn:hover { background: rgba(30, 44, 92, .85); filter: none; }
 .pih-btn.pih-barra { width: 100%; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; font-size: 13px; }
+/* sempre acima do pokémon em campo (float.js): sem o botão flutuante do ponto "apontado" nem o aviso que oferece apontar */
+.pih-btn.pih-fixo, .pih-aviso:has(> .pih-mais), html.pih-mirando .pih-alvo { display: none !important; }
 /* em uso: janela aberta (botão da barra e o do cabeçalho) */
 body:has(.pih-painel) .pih-btn.pih-barra,
 .pih-cab .pih-btn {

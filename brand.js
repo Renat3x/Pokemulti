@@ -56,7 +56,9 @@
     else { rodando = false; limpar(); }
   }
 
+  const semMovimento = window.matchMedia('(prefers-reduced-motion: reduce)');
   function comecar() {
+    if (semMovimento.matches) return;   // "reduzir movimento" do Windows: sem o brilho, como já fica sem o giro da cabeça
     hover = true;
     if (rodando) return;
     rodando = true;
