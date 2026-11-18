@@ -100,7 +100,7 @@ A licença cobre só o que é do autor. Estas partes têm donos e termos própri
 - Modelo de calculadora desenvolvido pelo Guia PokeIdle da guild HardToCapture
 - Jogo: PokeIdle.io
 - Ícones da interface: [Tabler Icons](https://tabler.io/icons) (MIT, © Paweł Kuna; texto em `assets/ui/TABLER-LICENSE.txt`)
-- Arte da paisagem (ssets/arte/paisagem.webp): imagem em pixel art escolhida pelo autor do app como base do visual; os personagens Pokémon nela são © Nintendo / Game Freak / Creatures / The Pokémon Company
+- Arte da paisagem (`assets/arte/paisagem.webp`): imagem em pixel art escolhida pelo autor do app como base do visual; os personagens Pokémon nela são © Nintendo / Game Freak / Creatures / The Pokémon Company
 - Dados de espécies e sprites: PokeAPI (pokeapi.co), embutidos no app
 - Fonte: Segoe UI © Microsoft, usada como fonte do sistema do Windows (não é distribuída com o app)
 - Pokémon: Nintendo / Game Freak / Creatures / The Pokémon Company
