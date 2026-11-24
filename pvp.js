@@ -289,18 +289,22 @@
     for (let i = 0; i < linhas.length; i++) {
       const l = linhas[i];
       const cab = l.match(/^(.+?)\s+(?:DANO|DAMAGE|DAÑO)\s+(?:RECEBIDO|TAKEN|RECIBIDO)\b/i);
-      if (cab) { atual = { nome: cab[1], pecas: [] }; resumo.push(atual); continue; }
+      if (cab) { atual = { nome: cab[1], cab: true, pecas: [] }; resumo.push(atual); continue; }
       const nv = linhas[i + 1] && linhas[i + 1].match(/^(?:Nv|Lv|Nivel|Nível|Level)\.?\s*([\d.,]+)/i);
       if (nv && !/^(?:Nv|Lv|Nivel|Nível|Level)\b/i.test(l)) {
         if (!atual || atual.pecas.length >= TIME_MAX) { atual = { nome: '', pecas: [] }; resumo.push(atual); }
         atual.pecas.push({ ...nomeLimpo(l), nivel: Number(nv[1].replace(/[.,]/g, '')) || 0 });
       }
     }
-    let times = brutos.length ? brutos : resumo.filter((t) => t.pecas.length).slice(0, 2);
+    // Ctrl+A na página do jogador traz "Apze / Nível 6.115" do perfil, que parece um pokémon com nível: havendo cabeçalho de time, só ele vale
+    const comCab = resumo.filter((t) => t.cab && t.pecas.length);
+    const doResumo = comCab.length ? comCab : resumo.filter((t) => t.pecas.some((p) => acharNome(p.nome)));
+    let times = brutos.length ? brutos : doResumo.slice(0, 2);
     // nada no formato do tracker: uma lista de nomes separados por vírgula ou linha
     if (!times.length) times = [{ nome: '', pecas: bruto.split(/[,;\n]/).map(nomeLimpo).filter((x) => x.nome && acharNome(x.nome)).slice(0, TIME_MAX) }];
     const niveis = new Map();
-    for (const t of resumo) for (const p of t.pecas) { const e = acharNome(p.nome); if (e && p.nivel) niveis.set(`${chave(t.nome)}|${e.id}`, p.nivel).set(`*|${e.id}`, p.nivel); }
+    // com mais de uma luta aberta na página, vale o nível da primeira
+    for (const t of doResumo) for (const p of t.pecas) { const e = acharNome(p.nome); if (e && p.nivel) for (const k of [`${chave(t.nome)}|${e.id}`, `*|${e.id}`]) if (!niveis.has(k)) niveis.set(k, p.nivel); }
     return times.map((t, i) => {
       const pecas = t.pecas.slice(0, TIME_MAX).map((p) => {
         const e = acharNome(p.nome);
