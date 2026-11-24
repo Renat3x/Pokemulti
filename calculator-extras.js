@@ -238,7 +238,7 @@
 
   /* ================= comparar dois pokémon ================= */
   const CMP = { A: null, B: null };
-  const metaAtual = () => ({ id: cur.id, name: cur.name, types: cur.types || [], conta: window.__acct || '' });
+  const metaAtual = () => ({ id: cur.id, sprite: cur.sprite || cur.id, name: cur.name, types: cur.types || [], conta: window.__acct || '' });
   function guardar(slot) {
     if (!ULTIMO) return;
     CMP[slot] = { meta: metaAtual(), o: ULTIMO.o };
@@ -262,7 +262,7 @@
       return;
     }
     const cabeca = (S, slot) => !S ? `<th class="slot vazio">${slot}<br><small>vazio</small></th>` : `<th class="slot">
-      <div class="slot-h">${S.meta.id ? `<img src="${SPRITE(S.meta.id, S.o.p.shiny)}" alt="">` : ''}
+      <div class="slot-h">${(S.meta.sprite || S.meta.id) ? `<img src="${SPRITE(S.meta.sprite || S.meta.id, S.o.p.shiny)}" alt="">` : ''}
       <div><b>${slot}</b> · ${esc(S.meta.name ? pretty(S.meta.name) : 'Pokémon')}<br><small>Nv ${S.o.p.level} · P${S.o.p.pot}${S.o.p.shiny ? ' · shiny' : ''}${S.meta.conta ? ' · ' + esc(S.meta.conta) : ''}</small></div></div>
       <button class="btn2 mini-btn" type="button" data-clr="${slot}">limpar</button></th>`;
     const VA = A && valores(A), VB = B && valores(B);
@@ -310,7 +310,7 @@
   window.addHistory = function (o, opt) {
     const r = acvNormalizar({
       origem: 'ficha', t: Date.now(), conta: window.__acct || '', ident: window.__ident || '',
-      especie: { id: cur.id, name: cur.name, types: cur.types || [] }, p: o.p, final: o.final, role: opt.role, veredito: o.v,
+      especie: { id: cur.id, sprite: cur.sprite || undefined, name: cur.name, types: cur.types || [] }, p: o.p, final: o.final, role: opt.role, veredito: o.v,
       notaOficial: o.notaOfficial ? o.nota : null, notaEstimada: o.p.legend ? null : o.estCur,
     });
     if (r) acvRegistrar(r);
@@ -373,7 +373,7 @@
   }
   function entradaParaSnapshot(e) {
     const o = analisar(e.p, { final: e.final, role: e.role || 'auto', official: e.notaOficial });
-    return { meta: { id: e.especie.id, name: e.especie.name, types: e.especie.types || [], conta: e.conta || '' }, o };
+    return { meta: { id: e.especie.id, sprite: e.especie.sprite, name: e.especie.name, types: e.especie.types || [], conta: e.conta || '' }, o };
   }
   document.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-h]');
@@ -384,7 +384,7 @@
     if (acao === 'del') { l.splice(i, 1); acvGravar(l); return; }
     if (acao === 'A' || acao === 'B') { CMP[acao] = entradaParaSnapshot(e); b.textContent = '✔'; setTimeout(() => { b.textContent = acao; }, 1000); return; }
     // abrir: carrega na aba Avaliar
-    cur = { id: e.especie.id, name: e.especie.name, types: e.especie.types || [], base: null };
+    cur = { id: e.especie.id, sprite: e.especie.sprite, name: e.especie.name, types: e.especie.types || [], base: null };
     $('species').value = e.especie.name ? pretty(e.especie.name) : '';
     KEYS.forEach((k) => { $('b_' + k).value = e.p.base[k]; $('r_' + k).value = e.p.refine[k] || 0; $('iv_' + k).value = e.iv[k]; });
     $('level').value = e.p.level; setQual(e.q); $('pot').value = e.pot;
@@ -462,7 +462,7 @@
     if (!(nota >= 0 && nota <= 10)) return erro('Digite a nota oficial que a calculadora do jogo mostrou (de 0 a 10, ex.: 3,268).');
     const antes = estNota(p);   // previsão do modelo ANTES de aprender este ponto
     const r = acvNormalizar({
-      origem: 'experimento', t: Date.now(), especie: { id: cur.id, name: cur.name, types: cur.types || [] }, p,
+      origem: 'experimento', t: Date.now(), especie: { id: cur.id, sprite: cur.sprite || undefined, name: cur.name, types: cur.types || [] }, p,
       notaOficial: nota, notaEstimada: antes, final: $('stage').value === 'final', role: $('role').value,
     });
     if (!r) return erro('Os valores não parecem válidos (IVs de 1 a 32, qualidade de 0,8 a 1,8).');

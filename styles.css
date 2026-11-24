@@ -120,6 +120,7 @@ button, input, select, textarea { font-family: inherit; }
 .tela-topo[data-faixa="lives"] { --faixa-y: 6%; }
 .tela-topo[data-faixa="guia"] { --faixa-y: 24%; }
 .tela-topo[data-faixa="mercado"] { --faixa-y: 50%; }
+.tela-topo[data-faixa="pvp"] { --faixa-y: 36%; }
 .tela-topo[data-faixa="ajustes"] { --faixa-y: 64%; }
 /* faixa das telas de rolar (Mercado, Guia, Ajustes): fica no topo ao rolar e o título alinha com a coluna de conteúdo (.aj-wrap) */
 .tela-topo.coluna {
@@ -136,7 +137,7 @@ button, input, select, textarea { font-family: inherit; }
 
 /* estado vazio com um sprite: explica o que falta e oferece o próximo passo */
 .vazio-cena { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; color: var(--tinta-2); pointer-events: none; }
-.vazio-cena .vazio-sprite { width: 96px; height: 96px; image-rendering: pixelated; margin-bottom: -4px; }
+.vazio-cena .vazio-sprite { width: 96px; height: 96px; object-fit: scale-down; image-rendering: pixelated; margin-bottom: -4px; }
 .vazio-cena h2 { margin: 0; font-size: var(--fs-4); font-weight: 600; color: var(--tinta); }
 .vazio-cena p { margin: 0; max-width: 52ch; font-size: var(--fs-2); line-height: 1.5; }
 .vazio-acoes { display: flex; gap: 8px; margin-top: 10px; pointer-events: auto; }

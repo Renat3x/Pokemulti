@@ -67,12 +67,12 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--sol);box
 /* ---------- espécie ---------- */
 .sp{position:relative}
 #spwrap{display:flex;align-items:center;gap:12px}
-#spimg{width:64px;height:64px;object-fit:none;image-rendering:pixelated;background:var(--poco);border:1px solid var(--filete);border-radius:var(--r-2);flex:0 0 64px}
+#spimg{width:64px;height:64px;object-fit:scale-down;image-rendering:pixelated;background:var(--poco);border:1px solid var(--filete);border-radius:var(--r-2);flex:0 0 64px}
 #spmeta{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;min-height:20px}
 #dd{position:absolute;z-index:30;left:0;right:0;top:100%;margin-top:6px;background:var(--sup-1);border:1px solid var(--filete-forte);border-radius:var(--r-3);max-height:320px;overflow:auto;display:none;box-shadow:var(--sombra-menu)}
 #dd div{display:flex;align-items:center;gap:10px;padding:2px 12px;cursor:pointer}
 #dd div:hover,#dd div.sel{background:var(--sup-3)}
-#dd img{width:40px;height:40px;image-rendering:pixelated}
+#dd img{width:40px;height:40px;object-fit:scale-down;image-rendering:pixelated}
 .tag{display:inline-block;font-size:var(--fs-1);font-weight:700;padding:3px 9px;border-radius:var(--r-1);background:var(--sup-3);color:var(--tinta);text-transform:capitalize}
 .toggle{display:flex;align-items:center;gap:8px;margin:0;padding:9px 12px;border:1px solid var(--filete);border-radius:var(--r-2);background:var(--poco);cursor:pointer;color:var(--tinta);font-size:var(--fs-2);width:100%}
 .toggle:has(input:checked){border-color:var(--sol);background:rgba(255,194,77,.1)}
@@ -106,7 +106,7 @@ details.dica>summary:hover{color:var(--tinta)}
 /* ---------- resultado ---------- */
 /* vazio: um sprite e a frase do que fazer, sem moldura dentro do painel */
 .empty{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;color:var(--tinta-2);padding:36px 20px 44px;font-size:var(--fs-2);line-height:1.5}
-.empty img{width:96px;height:96px;image-rendering:pixelated}
+.empty img{width:96px;height:96px;object-fit:scale-down;image-rendering:pixelated}
 .empty b{font-size:var(--fs-4);font-weight:600;color:var(--tinta)}
 .empty .empty-txt{max-width:40ch}
 #result{display:none}
@@ -116,7 +116,7 @@ details.dica>summary:hover{color:var(--tinta)}
 .verdict.green{border-color:rgba(74,217,145,.45);background:rgba(74,217,145,.08)}
 .verdict.yellow{border-color:rgba(255,154,77,.45);background:rgba(255,154,77,.08)}
 .verdict.red{border-color:rgba(255,95,109,.45);background:rgba(255,95,109,.08)}
-.verdict img{align-self:center;width:84px;height:84px;object-fit:none;image-rendering:pixelated;background:var(--poco);border-radius:var(--r-3)}
+.verdict img{align-self:center;width:84px;height:84px;object-fit:scale-down;image-rendering:pixelated;background:var(--poco);border-radius:var(--r-3)}
 .vd-lutar{min-width:0}
 /* calculadora no mínimo: sprite recortado menor e título um passo abaixo, para o veredito não virar uma coluna de palavras */
 @media(max-width:400px){.verdict{gap:12px;padding:14px}.verdict img{width:60px;height:60px}.vt{font-size:var(--fs-4)}}
@@ -210,7 +210,7 @@ details.dica>summary:hover{color:var(--tinta)}
 .cmpt th.slot{min-width:0}
 .cmpt th.vazio{color:var(--tinta-2);font-weight:600}
 .slot-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}
-.slot-h img{width:36px;height:36px;flex:0 0 auto;image-rendering:pixelated}
+.slot-h img{width:36px;height:36px;flex:0 0 auto;object-fit:scale-down;image-rendering:pixelated}
 .slot-h > div{min-width:0}
 .slot-h small{color:var(--tinta-2);font-weight:500}
 .cmp-sum{margin-bottom:12px;padding:10px 12px;border-radius:var(--r-2);background:rgba(92,200,255,.1);border:1px solid rgba(92,200,255,.35)}

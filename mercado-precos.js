@@ -478,7 +478,7 @@
     for (const it of mostrar) {
       const p = it.p, est = it.est;
       const ln = el('div', 'mc-linha pr-lote-linha');
-      const img = el('img', 'mc-sprite'); img.alt = ''; img.loading = 'lazy'; img.src = `assets/sprites/${p.shiny ? 'shiny/' : ''}${p.speciesId}.png`;
+      const img = el('img', 'mc-sprite'); img.alt = ''; img.loading = 'lazy'; img.src = window.pimSprite(p.speciesId, p.shiny);
       img.onerror = () => { img.hidden = true; };
       const info = el('div', 'mc-info');
       info.append(el('b', '', `${p.shiny ? '✨ ' : ''}${nomeDe(p)}`),
@@ -573,7 +573,7 @@
     limpar(lista);
     for (const v of est.comparaveis) {
       const ln = el('div', 'mc-linha');
-      const img = el('img', 'mc-sprite'); img.alt = ''; img.src = `assets/sprites/${v.shiny ? 'shiny/' : ''}${v.especie}.png`;
+      const img = el('img', 'mc-sprite'); img.alt = ''; img.src = window.pimSprite(v.especie, v.shiny);
       img.onerror = () => { img.hidden = true; };
       const info = el('div', 'mc-info');
       info.append(el('b', '', `${fmt(v.preco)} ${moeda}`),

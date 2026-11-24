@@ -63,12 +63,15 @@
   // Captura (por arremesso), ouro por abate e a tabela de tipos ficam em wiki-regras.js (também usados pelas Hunts e pela calculadora)
   const W = window.PokeWiki;
   const { chanceCaptura, ouroPorAbate } = W;
-  // Ovo Shiny: níveis de hunt de Unova para frente (Wiki de 30/10/2026); 0,00125% na porta e +0,00005% a cada degrau da escada
+  // Ovo Shiny: níveis de hunt de Unova para frente (Wiki de 21/11/2026): 1 em 150.000 na porta (0,000667%) e +0,0000267% a cada degrau,
+  // até 1 em 66.964 no Nv 160.300. Em frações exatas: (25 + degrau) ÷ 3.750.000.
   const NIVEIS_OVO = [5000, 5400, 5900, 6400, 6950, 8000, 8600, 10000, 11250, 12750, 14350, 16000, 20000, 21200, 25000, 26150, 27500, 28950, 30450, 35150,
     40000, 42800, 46150, 49650, 53350, 64950, 75000, 84650, 95950, 108000, 120550, 160300];
-  const chanceOvo = (i) => (0.00125 + 0.00005 * i) / 100;
-  // Outland: nível do treinador e multiplicador dos quatro drops raros por degrau
-  const OUTLAND = [[1, 150, 1], [2, 1000, 1.25], [3, 2000, 1.5], [4, 4000, 2], [5, 8000, 3], [6, 16000, 4], [7, 24000, 6], [8, 36000, 8]];
+  const chanceOvo = (i) => (25 + i) / 3750000;
+  // Outland: as 40 da Wiki de 21/11/2026 [número, nível do treinador, multiplicador dos cinco drops raros] (wiki-regras.js)
+  const OUTLAND = W.OUTLANDS;
+  // Prey (Wiki de 21/11/2026): estrelas, chance e o bônus de cada uma (Dano, Defensivo, Capture Boost, Spawn)
+  const PREY = [[1, '55%', 10, 2, 1], [2, '30%', 20, 4, 2], [3, '10%', 30, 6, 3], [4, '4,5%', 40, 8, 4], [5, '0,5%', 50, 10, 5]];
   // Dias Sazonais: a tipagem do dia fica 2× mais forte (ataque, defesa e vida) nas hunts do Mapa, para os seus e para os selvagens
   const DIA_SAZONAL = { '': 1, atk: 2, def: 0.25, ambos: 0.5 };
   // Tabela de tipos da Wiki: golpe -> { defensor: multiplicador } (o que não aparece é neutro, ×1)
@@ -120,7 +123,7 @@
     raiz.innerHTML = [
       cartao('Agenda do jogo', 'Próximos eventos fixos do PokeIdle, no horário de Brasília. Os lembretes avisam pelo Windows com o app aberto (pode ficar na bandeja).',
         `${saida('ft-ag-s')}<div class="mc-campos">${selecao('Avisar com antecedência de', 'ft-ag-antes', [['0', 'Lembretes desligados'], ['5', '5 minutos'], ['10', '10 minutos'], ['15', '15 minutos'], ['30', '30 minutos'], ['60', '1 hora']])}</div>
-         <div class="ft-eventos" role="group" aria-label="Eventos com lembrete">${marca('Guerra de Guilds', 'ft-ag-g-guerra')}${marca('Showdown', 'ft-ag-g-showdown')}${marca('Virada semanal', 'ft-ag-g-semana')}${marca('Virada do dia', 'ft-ag-g-dia')}${marca('Prêmios e campeonatos do mês', 'ft-ag-g-mes')}</div>`,
+         <div class="ft-eventos" role="group" aria-label="Eventos com lembrete">${marca('Guerra de Guilds', 'ft-ag-g-guerra')}${marca('Showdown', 'ft-ag-g-showdown')}${marca('Virada semanal e Raid Gigantamax', 'ft-ag-g-semana')}${marca('Virada do dia', 'ft-ag-g-dia')}${marca('Prêmios e campeonatos do mês', 'ft-ag-g-mes')}</div>`,
         'A Wiki dá os horários; o contador é calculado aqui, sem rede.'),
       cartao('Nível e XP', 'Quanto XP falta entre dois níveis e quanto tempo isso leva no seu ritmo.',
         `<div class="mc-campos">${campo('Nível atual', 'ft-n1', '500')}${campo('Nível alvo', 'ft-n2', '600')}${campo('XP já ganho neste nível (opcional)', 'ft-xpn', '')}${campo('XP por hora', 'ft-xph', '')}
@@ -129,9 +132,10 @@
       cartao('Bônus de XP', 'Os bônus se multiplicam, não se somam. Marque o que você tem ligado.',
         `<div class="mc-campos">${selecao('Ranking da guild (bônus do dia)', 'ft-b-rank', [['0', 'Nenhum'], ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => [String(n), `+${n}%`])])}</div>
          <div class="ft-eventos" role="group" aria-label="Bônus ligados">${marca('XP Boost (treinador, ×1,5)', 'ft-b-boost')}${marca('XP Boost Pokemon (×1,5)', 'ft-b-boostpk')}${marca('VIP (×1,5)', 'ft-b-vip')}
-         ${marca('Boost da Guild (×1,1)', 'ft-b-guild')}${marca('Bônus da Twitch (+15%)', 'ft-b-tw')}${marca('Bônus da Kick (+15%)', 'ft-b-kick')}${marca('Boost do Sacrifício (×1,2)', 'ft-b-sac')}${marca('Boost dos Atrasados (×10)', 'ft-b-atr')}</div>${saida('ft-bx-s')}`),
-      cartao('Boost dos Atrasados', 'Quanto custa o boost para o seu nível. O alvo é a mediana dos veteranos e muda todo dia (era o nv 975 em 30/10/2026): confira o de hoje no card da Loja.',
-        `<div class="mc-campos">${campo('Nível-alvo (veteranos)', 'ft-a-alvo', '975')}${campo('Seu nível de treinador', 'ft-a-seu', '731')}${campo('Seu XP exato (opcional)', 'ft-a-xp', '')}</div>${saida('ft-a-s')}`,
+         ${marca('Boost da Guild (×1,1)', 'ft-b-guild')}${marca('Bônus da Twitch (+15%)', 'ft-b-tw')}${marca('Bônus da Kick (+15%)', 'ft-b-kick')}${marca('Boost do Sacrifício (×1,2)', 'ft-b-sac')}${marca('Boost dos Atrasados (×10)', 'ft-b-atr')}</div>
+         <div class="mc-campos">${selecao('Boss Raid da guild (soma ao do ranking)', 'ft-b-raid', [0, 1, 2, 3, 4, 5].map((n) => [String(n), n ? `+${n}%` : 'Nenhum']))}${selecao('Raid Gigantamax (12 h depois da batalha)', 'ft-b-gmax', [0, 2, 5, 7, 10, 12, 14, 16, 18, 19, 20].map((n) => [String(n), n ? `+${n}%` : 'Nenhum']))}</div>${saida('ft-bx-s')}`),
+      cartao('Boost dos Atrasados', 'Quanto custa o boost para o seu nível. O alvo é a mediana dos veteranos e muda todo dia (era o nv 1.207 em 21/11/2026): confira o de hoje no card da Loja. Abaixo dele você também joga com o Shield do Novato no Dia Sazonal.',
+        `<div class="mc-campos">${campo('Nível-alvo (veteranos)', 'ft-a-alvo', '1.207')}${campo('Seu nível de treinador', 'ft-a-seu', '731')}${campo('Seu XP exato (opcional)', 'ft-a-xp', '')}</div>${saida('ft-a-s')}`,
         'Preço = 1000 × (XP do alvo − seu XP) ÷ XP do alvo, arredondado para cima (mínimo de 50 Diamantes).'),
       cartao('Taxas do Mercado', 'Quanto sobra de uma venda. A comissão sai do vendedor.',
         `<div class="mc-campos">${selecao('O que você vende', 'ft-t-tipo', [['pk-gema', 'Pokémon em Gemas'], ['item-gema', 'Item em Gemas'], ['coins', 'Qualquer coisa em Coins'], ['amigo', 'Enviar Coins a um amigo']])}
@@ -142,7 +146,8 @@
          ${selecao('Potência', 'ft-r-p', [['1', 'P1'], ['1.05', 'P2'], ['1.1', 'P3'], ['1.25', 'P4'], ['2', 'P5']])}${selecao('Stat', 'ft-r-s', [['0.8', 'ATK, DEF, Sp.ATK ou Sp.DEF'], ['0.95', 'HP']])}${marca('Shiny', 'ft-r-sh')}${marca('Lendário/Mítico', 'ft-r-lg')}</div>${saida('ft-r-s-o')}`,
         'Ter +N num stat custa 500 × N³ pedras no total; o degrau N custa 500 × (3N² − 3N + 1). O ganho entra na base, antes de nível, qualidade e bônus.'),
       cartao('Captura', 'A chance de cada arremesso pela bola, pelo estágio da espécie e pelo HP do alvo. Corpo caído tem HP 0, e é uma tentativa por corpo.',
-        `<div class="mc-campos">${selecao('Estágio da espécie', 'ft-c-est', Object.entries(W.NOME_DEGRAU).map(([k, n]) => [k, n]))}${campo('HP restante do alvo (%)', 'ft-c-hp', '0')}${marca('Capture Boost da Loja (×2)', 'ft-c-boost')}${marca('Bônus da Kick (+15%)', 'ft-c-kick')}${marca('Bônus da Twitch (+15%)', 'ft-c-tw')}</div>${saida('ft-c-s')}`,
+        `<div class="mc-campos">${selecao('Estágio da espécie', 'ft-c-est', Object.entries(W.NOME_DEGRAU).map(([k, n]) => [k, n]))}${campo('HP restante do alvo (%)', 'ft-c-hp', '0')}${marca('Capture Boost da Loja (×2)', 'ft-c-boost')}${marca('Bônus da Kick (+15%)', 'ft-c-kick')}${marca('Bônus da Twitch (+15%)', 'ft-c-tw')}${marca('Dentro do Safari (+15%)', 'ft-c-safari')}
+         ${selecao('Capture Boost do Prey (só na espécie da cartela, fora do Safari)', 'ft-c-prey', [['0', 'Nenhum'], ...PREY.map(([e, , , c]) => [String(c), `${'★'.repeat(e)} +${c}%`])])}</div>${saida('ft-c-s')}`,
         'chance = 0,0075 × (bola ÷ fator do estágio) × (1,4 − HP do alvo), entre 0,30% e 10%. O fator é o estágio na cadeia de evolução, igual em todas as regiões: 1º de três 2,87 · meio (ou 1º de dois) 3,57 · última (ou não evolui) 4,47.'),
       cartao('Ouro por abate', 'Quanto ouro cada abate rende pelo nível do selvagem. Desde 15/10/2026 o loot não existe mais; cada pokémon também solta a pedra de cada tipo dele.',
         `<div class="mc-campos">${campo('Nível do selvagem', 'ft-g-lv', '1.000')}${marca('Loot Boost (×1,4 no bônus)', 'ft-g-boost')}${campo('Outros bônus de loot (%)', 'ft-g-extra', '0', 'title="Bônus do ranking da guild e farm de evento somam com o Loot Boost"')}${campo('Abates por hora', 'ft-g-kh', '')}</div>${saida('ft-g-s')}`,
@@ -152,11 +157,11 @@
          <button id="ft-s-farm" class="btn" type="button" title="Usa as bolas arremessadas na aba Farm (conta que vigia)">Usar as bolas do Farm</button></div>${saida('ft-s-s')}`),
       cartao('Fragmento de Ovo Shiny', 'Cai em toda hunt de Unova para frente (nível 5.000+). 10 fragmentos fabricam o ovo.',
         `<div class="mc-campos">${selecao('Nível da hunt', 'ft-o-lv', NIVEIS_OVO.map((n, i) => [String(i), `${fmt(n)}`]))}${campo('Multiplicador de loot', 'ft-o-mult', '1', 'title="Loot Boost ×1,4 e outros bônus de loot multiplicam"')}${campo('Abates por hora', 'ft-o-kh', '')}</div>${saida('ft-o-s')}`,
-        'A chance depende da hunt: 0,00125% na porta de Unova e +0,00005% a cada degrau da escada (32 hunts, até o Nv 160.300).'),
-      cartao('Raridades da Outland', 'O degrau da Outland multiplica os quatro drops raros: Bronze Boss Token e fragmentos de Chave, de Shiny Stone e de Bicicleta.',
-        `<div class="mc-campos">${selecao('Outland', 'ft-ou-n', OUTLAND.map(([n, lv, x]) => [String(n - 1), `Outland ${n} (Nv ${fmt(lv)}, ×${fmt(x, 2)})`]))}${campo('Multiplicador de loot', 'ft-ou-mult', '1')}${campo('Abates por hora', 'ft-ou-kh', '')}</div>${saida('ft-ou-s')}`,
-        'Base: token 0,05% por abate; fragmentos 0,0005%.'),
-      cartao('Pontos do canal (Kick e Twitch)', 'Assistindo logado com o vídeo tocando você ganha 10 pontos a cada 5 minutos. Na Twitch, o baú de bônus dá mais 50 a cada ~15 min (o app pega sozinho na faixa do chat). As recompensas dão 1 hora de bônus por resgate e as horas se somam.',
+        'A chance depende da hunt: 1 em 150.000 (0,000667%) na porta de Unova e +0,0000267% a cada degrau da escada, até 1 em 66.964 no Nv 160.300 (32 hunts).'),
+      cartao('Raridades da Outland', 'O degrau da Outland multiplica os cinco drops raros: Bronze Boss Token, fragmentos de Chave, de Shiny Stone e de Bicicleta e o Osso do Sacrifício.',
+        `<div class="mc-campos">${selecao('Outland', 'ft-ou-n', OUTLAND.map(([n, lv, x]) => [String(n - 1), `Outland ${n} (Nv ${fmt(lv)}, ×${x.toLocaleString('pt-BR')})`]))}${campo('Multiplicador de loot', 'ft-ou-mult', '1', 'title="Loot Boost ×1,4; o bônus de ranking da guild, o farm de evento e o do Raid Gigantamax somam com ele"')}${campo('Abates por hora', 'ft-ou-kh', '')}</div>${saida('ft-ou-s')}`,
+        'Na Outland 1: token 1 em 10.000 abates; cada fragmento e o Osso, 1 em 250.000. O degrau multiplica depois do Loot Boost, até ×20 na Outland 40.'),
+      cartao('Pontos do canal (Kick e Twitch)', 'Assistindo logado com o vídeo tocando você ganha 10 pontos a cada 5 minutos (o chat destacado sozinho não ganha nada). Na Twitch, o baú de bônus dá mais 50 a cada ~15 min (o app pega sozinho na faixa do chat). Cada resgate dá 1 hora de bônus e as horas se somam; os pacotes de 3, 5 e 10 h custam o mesmo por hora.',
         `<div class="mc-campos">${selecao('Site', 'ft-k-site', [['kick', 'Kick'], ['twitch', 'Twitch (com o baú)'], ['twitch0', 'Twitch (sem o baú)']])}${marca('Assinante na Kick (pontos em dobro)', 'ft-k-sub')}${campo('Pontos que já tenho', 'ft-k-pts', '0')}</div>${saida('ft-k-s')}`,
         'Twitch: 10 pontos a cada 5 min assistindo e baú de 50 a cada ~15 min, os valores padrão dela; o assinante ganha um multiplicador que a conta não inclui.'),
       cartao('Oferenda', 'O que pode sair da roleta pelo número de pokémon. Shiny paga em Shiny Stone do tipo dele.',
@@ -165,13 +170,14 @@
       cartao('Tipos e dano', 'A efetividade de um golpe nos dois tipos do alvo e o dano estimado.',
         `<div class="mc-campos">${selecao('Tipo do golpe', 'ft-d-g', TIPOS.map(([c, n]) => [c, n]))}${selecao('1º tipo do alvo', 'ft-d-1', TIPOS.map(([c, n]) => [c, n]))}${selecao('2º tipo do alvo', 'ft-d-2', [['', '—'], ...TIPOS.map(([c, n]) => [c, n])])}${marca('STAB (golpe do tipo do pokémon)', 'ft-d-stab', true)}
          ${selecao('Tipo do dia (Dias Sazonais, só na hunt)', 'ft-d-dia', [['', 'Nenhum dos dois é do tipo do dia'], ['atk', 'Só quem bate é do tipo do dia (×2)'], ['def', 'Só quem apanha é do tipo do dia (×¼)'], ['ambos', 'Os dois são do tipo do dia (×½)']])}
+         ${selecao('Prey de Dano (você bate na espécie da cartela)', 'ft-d-prey', [['0', 'Nenhum'], ...PREY.map(([e, , d]) => [String(d), `${'★'.repeat(e)} +${d}%`])])}${campo('Bestiário contra os tipos do alvo (%)', 'ft-d-best', '0', 'title="A soma do Bestiário contra as tipagens do alvo (ex.: 0,75). Só nas hunts do Mapa"')}
          ${campo('Nível do atacante', 'ft-d-lv', '100')}${campo('Poder do golpe', 'ft-d-po', '100')}${campo('Ataque (ATK ou Sp.ATK)', 'ft-d-atk', '1.000')}${campo('Defesa do alvo (DEF ou Sp.DEF)', 'ft-d-def', '800')}${campo('HP do alvo', 'ft-d-hp', '')}
          ${marca('Alvo é selvagem (HP ×5)', 'ft-d-sel', true)}</div>${saida('ft-d-s')}`,
         'Efetividade pela tabela da Wiki; na hunt e no boss a vantagem é amplificada: ×2 vira ×2,5 e ×4 vira ×5,5; ×0,5 vira ×0,33. Dano = ((2×nível/5 + 2) × poder × atk/def) / 50 + 2, × STAB × efetividade × sorteio (0,85 a 1,00).'),
       cartao('Nível nas arenas', 'Acima do Nv 150 o nível conta menos nas arenas; no Showdown vale no máximo 150.',
         `<div class="mc-campos">${campo('Nível do pokémon', 'ft-e-lv', '1000')}</div>${saida('ft-e-s')}`,
         'Ginásio, PvP e campeonatos ≈ 150 × (nível ÷ 150)^0,45; Guerra de Guilds ≈ 150 × (nível ÷ 150)^0,2.'),
-      cartao('Tabelas de referência', 'Casas, bicicletas, ovos, pokébolas, potências, qualidade, remédios, Outlands, regiões e a escada de captura, como a Wiki publica.',
+      cartao('Tabelas de referência', 'Casas, bicicletas, ovos, pokébolas, potências, qualidade, remédios, Outlands, Prey, Bestiário, Sacrifício, chefes, recompensas das lives, regiões e a escada de captura, como a Wiki publica (21/11/2026).',
         `<div class="mc-campos">${selecao('Tabela', 'ft-ref-t', Object.entries(TABELAS).map(([k, t]) => [k, t.tit]))}</div>${saida('ft-ref-s')}`),
     ].join('');
   }
@@ -192,7 +198,9 @@
     };
     const lista = [
       ['Virada do dia: Passe de Batalha, alvo dos Atrasados e placar do Mini Games', prox(brt(a, m, d + 1), brt(a, m, d + 2))],
-      ['Tipo do dia: novo sorteio dos Dias Sazonais (18:00)', prox(brt(a, m, d, 18), brt(a, m, d + 1, 18))],
+      ['Tipo do dia, cartelas do Prey e prêmio dos chefes: virada das 18:00', prox(brt(a, m, d, 18), brt(a, m, d + 1, 18))],
+      ['Raid Gigantamax: fim das inscrições (segunda, 16:00)', semanal(1, 16, 0)],
+      ['Raid Gigantamax: batalha (segunda, 20:00)', semanal(1, 20, 0)],
       ['Guerra de Guilds (diária, 19:00 de Brasília, simulada no servidor)', prox(Date.UTC(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate(), 22), Date.UTC(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate() + 1, 22))],
       ['Showdown: inscrições e equipe fecham (quarta, 20:00)', semanal(3, 20, 0)],
       ['Showdown: primeira rodada (quarta, 21:00)', semanal(3, 21, 0)],
@@ -200,13 +208,13 @@
       ['Prêmios do mês: Guild Global, Top Treinadores, Coins, Bosses e Gemas (dia 1, 00:00)', prox(brt(a, m + 1, 1), brt(a, m + 2, 1))],
       ['Campeonato Amador: fim das inscrições (fim do dia 13)', prox(brt(a, m, 14), brt(a, m + 1, 14))],
       ['Campeonato Amador: lutas (dia 15, 00:00)', prox(brt(a, m, 15), brt(a, m + 1, 15))],
-      ['Campeonato Mundial: fim das inscrições (fim do dia 29)', prox(brt(a, m, 30), brt(a, m + 1, 30))],
+      ['Campeonato Mundial: fim das inscrições (fim do dia 28)', prox(brt(a, m, 29), brt(a, m + 1, 29))],
       ['Campeonato Mundial: lutas (último dia do mês, 00:00)', prox(brt(a, m + 1, 0), brt(a, m + 2, 0))],
     ];
     return lista.sort((x, y) => x[1] - y[1]);
   }
   // lembretes da agenda: o grupo de cada evento, a antecedência e quais grupos avisar (guardado só neste computador)
-  const grupoDe = (nome) => (/^(Virada do dia|Tipo do dia)/.test(nome) ? 'dia' : /^Guerra/.test(nome) ? 'guerra' : /^Showdown/.test(nome) ? 'showdown' : /^Virada semanal/.test(nome) ? 'semana' : 'mes');
+  const grupoDe = (nome) => (/^(Virada do dia|Tipo do dia)/.test(nome) ? 'dia' : /^Guerra/.test(nome) ? 'guerra' : /^Showdown/.test(nome) ? 'showdown' : /^(Virada semanal|Raid)/.test(nome) ? 'semana' : 'mes');
   const CHAVE_AGENDA = 'pim-agenda-v1';
   const agendaPref = (() => {
     try {
@@ -219,8 +227,8 @@
   const TABELAS = {
     casas: { tit: 'Casas (XP Share)', cab: ['Casa', 'XP Share', 'Pokémon', 'Chance no sorteio'], l: [['Comum', '25%', '1', '74,5%'], ['Incomum', '40%', '1', '20,0%'], ['Rara', '75%', '1', '5,00%'], ['Mítica', '100%', '1', '0,50%'], ['Lendária', '100%', '2', '0,0050%']],
       nota: '10 Fragmentos de Chave viram uma casa sorteada. Craft: 5 Comuns → 1 Incomum; 5 Incomuns → 1 Rara (só até a Rara). Até 5 casas em uso.' },
-    bikes: { tit: 'Bicicletas', cab: ['Bicicleta', 'Velocidade', 'Tempo de cada passo', 'Chance no sorteio'], l: [['Comum', '+15%', '87%', '74,5%'], ['Incomum', '+25%', '80%', '20,0%'], ['Rara', '+50%', '67%', '5,00%'], ['Mítica', '+75%', '57%', '0,50%'], ['Lendária', '+100%', '50%', '0,0050%']],
-      nota: '10 Fragmentos de Bicicleta fabricam uma bicicleta sorteada. Só a equipada vale. Mesmo craft da Casa.' },
+    bikes: { tit: 'Bicicletas', cab: ['Bicicleta', 'Velocidade', 'Tempo de cada passo', 'Chance no sorteio'], l: [['Comum', '+100%', '50%', '74,5%'], ['Incomum', '+120%', '45%', '20,0%'], ['Rara', '+160%', '38%', '5,00%'], ['Mítica', '+200%', '33%', '0,50%'], ['Lendária', '+250%', '29%', '0,0050%']],
+      nota: '10 Fragmentos de Bicicleta fabricam uma bicicleta sorteada. Só a equipada vale, e trocar tem espera de 5 min. Mesmo craft da Casa (5 → 1 até a Rara). A bike encurta só a caminhada: o ganho em abates é menor que a velocidade da tabela. Não vale em PvP, ginásio, guerra nem boss.' },
     ovos: { tit: 'Ovos da Chocadeira', cab: ['Ovo', 'Potência', 'Preço (Coins)', 'Choca em', 'Aquecido (Absorb Bulb)'], l: [['Mystery Egg P2', 'P2', '20.000.000', '6 h', '4,5 h'], ['Mystery Egg P3', 'P3', '120.000.000', '12 h', '9 h'], ['Mystery Egg P4', 'P4', '250.000.000', '24 h', '18 h'], ['Ovo Shiny', 'gira na roleta (sempre shiny)', 'não se compra: 10 fragmentos', '2 dias', '36 h']],
       nota: 'Até 6 chocadeiras (toda conta tem 1; cada uma a mais custa 50 diamantes). A Absorb Bulb custa 3 diamantes, acelera 25% um ovo que já está chocando e quebra quando ele abre. Nunca nasce Outland, lendário, mítico nem Mega.' },
     bolas: { tit: 'Pokébolas', cab: ['Pokébola', 'Eficiência', '1º de três', 'Meio (ou 1º de dois)', 'Última (ou não evolui)', 'Preço'],
@@ -234,7 +242,7 @@
     recarga: { tit: 'Recarga dos golpes', cab: ['Poder do golpe', 'Recarga'], l: [['15', '10 s'], ['40', '15,9 s'], ['60', '20,6 s'], ['80', '25,3 s'], ['100', '30 s'], ['120', '31,2 s'], ['150', '33 s'], ['300', '42 s'], ['600', '60 s']],
       nota: 'Toda última evolução tem dois golpes de 600, e a Mega também; lendários, míticos e a Mega de lendário têm três (13 golpes no total). O antigo golpe de Mega, com 30 s, saiu do jogo. O Speed base com o IV de SPD tira até 7% da recarga. Investida: poder 30 a cada 2 s, sempre física.' },
     sazonais: { tit: 'Dias Sazonais', cab: ['Quem bate', 'Quem apanha', 'Dano do golpe'], l: [['da tipagem do dia', 'de outra tipagem', '×2'], ['de outra tipagem', 'da tipagem do dia', '×¼'], ['da tipagem do dia', 'da tipagem do dia', '×½'], ['de outra tipagem', 'de outra tipagem', '×1']],
-      nota: 'Sorteio todo dia às 18:00 de Brasília; o tipo pode repetir. Vale só nas hunts do Mapa (Outland inclusive), para os seus pokémon e para os selvagens; tipo duplo conta se qualquer um for o do dia. Não vale em PvP, guerra, campeonatos, Showdown, bosses, Safari, Arena Mística nem ginásios.' },
+      nota: 'Sorteio todo dia às 18:00 de Brasília; o tipo nunca repete o de nenhum dos 3 dias anteriores. Quem está abaixo do alvo do Boost dos Atrasados joga com o Shield do Novato: os selvagens do tipo do dia não ficam mais fortes contra ele, e os pokémon dele ganham o 2× normalmente. Vale só nas hunts do Mapa (Outland inclusive), para os seus pokémon e para os selvagens; tipo duplo conta se qualquer um for o do dia. Não vale em PvP, guerra, campeonatos, Showdown, bosses, Safari, Arena Mística nem ginásios.' },
     potencia: { tit: 'Potência (P1 a P5)', cab: ['Potência', 'Multiplicador de stats', 'Chance de nascer'], l: [['P1', '×1', '74,5%'], ['P2', '×1,05', '20%'], ['P3', '×1,10', '5%'], ['P4', '×1,25', '0,5%'], ['P5', '×2', '0,005% (1 em 20.000)']],
       nota: 'Multiplica com o shiny (×3) e o lendário (×4).' },
     qualidade: { tit: 'Qualidade', cab: ['Faixa', 'Chance'], l: [['0,8 a 0,9', '5%'], ['0,9 a 1,0', '5%'], ['1,0 a 1,1', '34%'], ['1,1 a 1,2', '20%'], ['1,2 a 1,3', '10%'], ['1,3 a 1,4', '10%'], ['1,4 a 1,5', '10%'], ['1,5 a 1,6', '5%'], ['1,6 a 1,7', 'não existe (buraco proposital)'], ['1,7 a 1,8', '0,67%'], ['1,8 (teto)', '0,29%']],
@@ -245,8 +253,24 @@
       nota: 'Como o mapa do jogo lista as regiões. O nível mínimo é para entrar; cada hunt tem o nível dela (Johto sobe de 30 em 30, do 200 ao 470). A hunt mais alta hoje pede o Nv 160.300.' },
     escada: { tit: 'Escada de captura e evolução', cab: ['Cadeia', 'Níveis (capturado nasce no teto)'], l: [['3 formas (Treecko → Grovyle → Sceptile)', '20 · 40 · 100'], ['2 formas (Makuhita → Hariyama)', '40 · 100'], ['Sem evolução (Spinda, variantes de Outland)', '100'], ['Eevee', 'evolui no Nv 80 para qualquer um dos 8 destinos']],
       nota: 'Até o Nv 100 vale o nível em que o pokémon estava caído. Evoluir para uma espécie de Hoenn em diante pede o teto do destino. Variantes de Outland não evoluem.' },
-    outlands: { tit: 'As 8 Outlands', cab: ['Outland', 'Nível do treinador', 'Multiplicador dos drops raros', 'Bronze Boss Token'], l: OUTLAND.map(([n, lv, x]) => [`Outland ${n}`, fmt(lv), `×${fmt(x, 2)}`, `${pct(0.0005 * x, 4)} · ~${fmt(1 / (0.0005 * x))} abates`]),
-      nota: 'Mesmo mapa, mesmos pokémon (nível 150) em todas. O degrau multiplica, depois do Loot Boost, o Bronze Boss Token e os fragmentos de Chave, Shiny Stone e Bicicleta (base: token 0,05% por abate; fragmentos 0,0005%). XP, ouro, captura e pedras não mudam. Shiny não rola na Outland.' },
+    outlands: { tit: 'As 40 Outlands', cab: ['Outland', 'Nível do treinador', 'Bônus', 'Bronze Boss Token', 'Fragmentos e Osso (cada)'],
+      l: OUTLAND.map(([n, lv, x]) => [`Outland ${n}`, fmt(lv), `×${x.toLocaleString('pt-BR')}`, `1 em ${fmt(1 / (W.TOKEN_OUTLAND * x))}`, `1 em ${fmt(1 / (W.RARO_OUTLAND * x))}`]),
+      nota: 'Mesmo mapa, mesmos pokémon (nível 150) em todas. O degrau multiplica, depois do Loot Boost, os cinco drops raros: Bronze Boss Token e os fragmentos de Chave, Shiny Stone e Bicicleta e o Osso do Sacrifício. XP, ouro, captura e pedras não mudam. Shiny não rola na Outland. Tabela sem bônus de loot.' },
+    prey: { tit: 'Prey (cartelas do dia)', cab: ['Estrelas', 'Chance', 'Dano', 'Defensivo', 'Capture Boost', 'Spawn'],
+      l: PREY.map(([e, ch, d, c, s]) => ['★'.repeat(e), ch, `+${d}%`, `−${d}%`, `+${c}%`, `+${s}`]),
+      nota: 'Mochila → Prey. Até 2 cartelas (a 1ª de graça, a 2ª por 100 diamantes, para sempre), cada uma com 9 espécies de hunt; você escolhe uma, e o bônus vale só nas hunts do Mapa, contra ela, até a virada das 18:00. Roletar de novo custa 1.000.000 Coins e dobra a cada vez, por categoria e por cartela (8ª: 128.000.000). O 5★ sai, em média, 1 vez a cada 200 roletadas.' },
+    bestiario: { tit: 'Bestiário', cab: ['Abates da espécie', 'Dano a mais contra a tipagem dela'], l: [['25.000', '+0,05%'], ['150.000', '+0,15%'], ['500.000', '+0,50%']],
+      nota: 'Mochila → Bestiário. Por espécie vale o maior degrau; as espécies da mesma tipagem somam; a espécie de dois tipos conta nos dois; contra um alvo de dois tipos, os dois bônus somam. Os abates são os "derrotados" da Pokédex. Só nas hunts do Mapa (Outland inclusive).' },
+    sacrificio: { tit: 'Sacrifício', cab: ['Nota', 'Pontos', 'Nível da barra', 'Pontos para o nível', 'Boost (+20% de XP)'],
+      l: [['3,5', '10', '1', '50', '8 h'], ['3,6', '12', '2', '125', '1 dia'], ['3,7', '14', '3', '250', '2 dias e 12 h'], ['3,8', '17', '4', '500', '6 dias'], ['3,9', '20', '5', '1.000', '14 dias'],
+        ['4,0', '25', '', '', ''], ['4,5', '60', '', '', ''], ['5,0', '110', '', '', ''], ['5,5', '190', '', '', ''], ['6,0', '320', '', '', ''], ['6,5', '560', '', '', ''], ['7,0+', '1.000', '', '', '']],
+      nota: 'Mochila → Sacrifício. Vale o décimo de baixo da nota (3,59 vale como 3,5). Resgatar paga o maior nível alcançado e zera a barra; esperar compensa (cada nível dá mais horas por ponto). O boost soma até 30 dias guardados. O Osso do Sacrifício (Outland) vale +100 pontos. Lendários e o inicial não vão ao altar.' },
+    chefes: { tit: 'Chefes por região', cab: ['Região', 'Nível', 'Fragmentos de Z-Move e TM AoE', 'Mega Stone · Mega Shiny', 'Mystic Ticket', 'Safari Ticket'],
+      l: [['Kanto', 300], ['Johto', 650], ['Hoenn', 3100], ['Sinnoh', 9750], ['Unova', 22700], ['Kalos', 44050], ['Alola', 75900], ['Galar', 120350], ['Paldea', 179500]]
+        .map(([r, lv], i) => [r, fmt(lv), `${fmt(0.5 * (i + 1), 2)}%`, `${fmt(0.65 * (i + 1), 2)}% · ${fmt(0.5 * (i + 1), 2)}%`, `${fmt(0.0005 * (i + 1), 4)}%`, `${fmt(0.25 * (i + 1), 2)}%`]),
+      nota: 'Três chefes por região, no mesmo nível. Cada um dá um dos três prêmios (fragmentos de TM, fragmentos de Mega ou os tickets), e o prêmio gira dentro da trinca todo dia às 18:00 de Brasília. O Loot Boost não vale nos drops do chefe. Leve 5 pokémon no nível dele: com 4 o dano que você recebe é ×3; com 3, ×9.' },
+    lives: { tit: 'Recompensas das lives', cab: ['Recompensa', 'Twitch (pontos)', 'Kick (pontos)', 'Efeito'], l: [['+15% XP', '300', '200', '60 min de +15% de XP'], ['+15% Capture Boost', '500', '500', '60 min de +15% na captura'], ['+15% Secret Lure', '1.000', '1.000', '60 min de +15% no shiny']],
+      nota: 'Por resgate. Pacotes de 3, 5 e 10 h pelo preço da hora × horas, sem desconto. Na Twitch os pontos só caem com o vídeo tocando (10 a cada 5 min e o baú de 50); o chat destacado sozinho não ganha nada. Na Kick, 10 a cada 5 min (assinante, o dobro). Resgate sem conta vinculada no jogo é recusado e os pontos voltam.' },
   };
   function calcRef() {
     const t = TABELAS[(document.getElementById('ft-ref-t') || {}).value] || TABELAS.casas;
@@ -293,7 +317,9 @@
     let m = 1;
     if ($('#ft-b-vip').checked) m *= 1.5;
     if ($('#ft-b-guild').checked) m *= 1.1;
-    m *= 1 + Number($('#ft-b-rank').value) / 100;
+    // o bônus da posição no Guild Diário e o do Boss Raid se somam (TOP 3 com o boss derrubado: +8% +5%); o Raid Gigantamax multiplica à parte
+    m *= 1 + (Number($('#ft-b-rank').value) + Number($('#ft-b-raid').value)) / 100;
+    m *= 1 + Number($('#ft-b-gmax').value) / 100;
     if ($('#ft-b-tw').checked) m *= 1.15;
     if ($('#ft-b-kick').checked) m *= 1.15;
     if ($('#ft-b-sac').checked) m *= 1.2;
@@ -348,7 +374,11 @@
   }
   function calcCaptura() {
     const est = $('#ft-c-est').value, hp = Math.min(1, Math.max(0, (ler('#ft-c-hp') || 0) / 100));
-    const mult = ($('#ft-c-boost').checked ? 2 : 1) * ($('#ft-c-kick').checked ? 1.15 : 1) * ($('#ft-c-tw').checked ? 1.15 : 1);
+    // o Prey não vale no Safari: com os dois marcados, fica só o do Safari
+    const safari = $('#ft-c-safari').checked;
+    const prey = safari ? 0 : Number($('#ft-c-prey').value) || 0;
+    $('#ft-c-prey').disabled = safari;
+    const mult = ($('#ft-c-boost').checked ? 2 : 1) * ($('#ft-c-kick').checked ? 1.15 : 1) * ($('#ft-c-tw').checked ? 1.15 : 1) * (safari ? 1.15 : 1) * (1 + prey / 100);
     por('ft-c-s', () => W.BOLAS.map(([nome, ef]) => {
       const p = chanceCaptura(est, ef, hp, mult);
       const n50 = Math.ceil(Math.log(0.5) / Math.log(1 - p));
@@ -382,20 +412,24 @@
   function calcOutland() {
     const [, , x] = OUTLAND[Number($('#ft-ou-n').value)];
     const mult = Math.max(0.01, ler('#ft-ou-mult') || 1), kh = ler('#ft-ou-kh');
-    const token = Math.min(1, 0.0005 * x * mult), frag = Math.min(1, 0.000005 * x * mult);
+    const token = Math.min(1, W.TOKEN_OUTLAND * x * mult), frag = Math.min(1, W.RARO_OUTLAND * x * mult);
     por('ft-ou-s', () => linhas([['Bronze Boss Token', `${pct(token, 4)} · ~${fmt(1 / token, 0)} abates${kh > 0 ? ` · ${horas(1 / token / kh)}` : ''}`],
-      ['Fragmento (Chave, Shiny Stone ou Bicicleta)', `${pct(frag, 5)} · ~${fmt(1 / frag, 0)} abates${kh > 0 ? ` · ${horas(1 / frag / kh)}` : ''}`],
-      ['Casa, Shiny Stone ou bicicleta (10 fragmentos)', `~${fmt(10 / frag, 0)} abates${kh > 0 ? ` · ${horas(10 / frag / kh)}` : ''}`]]));
+      ['Cada fragmento (Chave, Shiny Stone ou Bicicleta)', `${pct(frag, 5)} · ~${fmt(1 / frag, 0)} abates${kh > 0 ? ` · ${horas(1 / frag / kh)}` : ''}`],
+      ['Casa, Shiny Stone ou bicicleta (10 fragmentos)', `~${fmt(10 / frag, 0)} abates${kh > 0 ? ` · ${horas(10 / frag / kh)}` : ''}`],
+      ['Osso do Sacrifício (+100 pontos na barra)', `${pct(frag, 5)} · ~${fmt(1 / frag, 0)} abates${kh > 0 ? ` · ${horas(1 / frag / kh)}` : ''}`]]));
   }
   function calcKick() {
     const site = $('#ft-k-site').value;
     const porHora = site === 'kick' ? ($('#ft-k-sub').checked ? 240 : 120) : 120 + (site === 'twitch' ? 200 : 0);
     $('#ft-k-sub').disabled = site !== 'kick';
     const tenho = Math.max(0, ler('#ft-k-pts') || 0);
+    // custo por hora de bônus (Wiki de 21/11/2026): o XP custa 300 na Twitch e 200 na Kick; captura 500 e Secret Lure 1.000 nas duas
+    const custos = [['+15% XP', site === 'kick' ? 200 : 300], ['+15% Capture Boost', 500], ['+15% Secret Lure', 1000]];
+    const tres = custos.reduce((s, [, c]) => s + c, 0);
     por('ft-k-s', () => linhas([['Pontos por hora assistindo', fmt(porHora)],
-      ...[['+15% XP', 300], ['+15% Capture Boost', 500], ['+15% Secret Lure', 1000]].map(([nome, custo]) => [`${nome} (${fmt(custo)} pontos, 60 min)`,
+      ...custos.map(([nome, custo]) => [`${nome} (${fmt(custo)} pontos, 60 min)`,
         tenho >= custo ? `já dá (${fmt(Math.floor(tenho / custo))} resgate${Math.floor(tenho / custo) > 1 ? 's' : ''})` : `faltam ${fmt(custo - tenho)} pontos · ${horas((custo - tenho) / porHora)}`]),
-      ['Para resgatar os três (1.800 pontos) são precisos', horas(1800 / porHora)]]));
+      [`Para resgatar os três (${fmt(tres)} pontos) são precisos`, horas(tres / porHora)]]));
   }
   function calcOferenda() {
     const n = Number($('#ft-f-n').value);
@@ -404,11 +438,14 @@
   function calcDano() {
     const g = $('#ft-d-g').value, d1 = $('#ft-d-1').value, d2 = $('#ft-d-2').value;
     const dia = DIA_SAZONAL[$('#ft-d-dia').value] || 1;
-    const bruta = efetividade(g, d1, d2), amp = amplificar(bruta) * dia;
+    // Prey (Dano) e Bestiário multiplicam o golpe na hunt, junto com o tipo do dia (Wiki de 21/11/2026)
+    const extra = (1 + (Number($('#ft-d-prey').value) || 0) / 100) * (1 + Math.max(0, ler('#ft-d-best') || 0) / 100);
+    const bruta = efetividade(g, d1, d2), amp = amplificar(bruta) * dia * extra;
     const nivel = ler('#ft-d-lv'), poder = ler('#ft-d-po'), atk = ler('#ft-d-atk'), def = ler('#ft-d-def'), hp = ler('#ft-d-hp');
     const stab = $('#ft-d-stab').checked ? 1.5 : 1;
     por('ft-d-s', () => {
-      const linhasTipo = [['Efetividade pela tabela', `×${fmt(bruta, 2)}`], [`Na hunt${dia !== 1 ? ', com o tipo do dia' : ' e no boss'} (amplificada)`, `×${fmt(amp, 2)}`]];
+      const comExtra = dia !== 1 || extra !== 1;
+      const linhasTipo = [['Efetividade pela tabela', `×${fmt(bruta, 2)}`], [`Na hunt${comExtra ? `, com ${[dia !== 1 ? 'o tipo do dia' : '', extra !== 1 ? 'Prey e Bestiário' : ''].filter(Boolean).join(' e ')}` : ' e no boss'} (amplificada)`, `×${fmt(amp, comExtra ? 4 : 2)}`]];
       if (!(nivel >= 1) || !(poder > 0) || !(atk > 0) || !(def > 0)) return linhas(linhasTipo);
       const base = danoBase(nivel, poder, atk, def);
       const min = base * stab * amp * 0.85, max = base * stab * amp;

@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="lives.css" />
   <link rel="stylesheet" href="mercado.css" />
+  <link rel="stylesheet" href="pvp.css" />
   <link rel="stylesheet" href="dialogo.css" />
 </head>
 <body>
@@ -24,6 +25,7 @@
       <button type="button" class="rail-btn" data-view="lives" title="Lives da Twitch e da Kick, com o bônus de stream"><i class="ic ic-broadcast" aria-hidden="true"></i><span>Lives</span><b class="rail-dot" id="lv-dot" hidden role="img" aria-label="(tem live no ar com bônus que alguma conta ainda não pegou)" title="Tem live oficial no ar com bônus que alguma conta ainda não pegou"></b></button>
       <button type="button" class="rail-btn" data-view="mercado" title="Mercado: metas de preço, catálogo e anúncios (só consulta) e a recompra do NPC"><i class="ic ic-shopping-cart" aria-hidden="true"></i><span>Mercado</span><b class="rail-dot" id="mc-dot" hidden role="img" aria-label="(meta de preço encontrada)" title="Uma meta de preço foi encontrada: veja em Metas e avisos"></b></button>
       <button type="button" class="rail-btn" data-view="guia" title="Guia: farm da sessão, hunts e chefes, altar de oferendas e fórmulas da Wiki"><i class="ic ic-map" aria-hidden="true"></i><span>Guia</span></button>
+      <button type="button" class="rail-btn" data-view="pvp" title="PvP: monte o time do tabuleiro com os seus pokémon e veja o meta da semana"><i class="ic ic-swords" aria-hidden="true"></i><span>PvP</span></button>
       <span class="rail-sp"></span>
       <button type="button" class="rail-btn" data-view="ajustes" title="Ajustes, memória e sobre"><i class="ic ic-settings" aria-hidden="true"></i><span>Ajustes</span></button>
     </nav>
@@ -81,11 +83,12 @@
                   </select>
                 </label>
                 <hr />
-                <label class="lv-field lv-sel" title="Cada live aberta junta os pontos do canal dela, mas também pesa no PC">Lives da Twitch por conta
+                <label class="lv-field lv-sel" title="A Twitch costuma contar os pontos de tempo assistido em só 2 lives por vez em cada conta; cada live a mais pesa no PC">Lives da Twitch por conta
                   <select id="lv-max-twitch" aria-label="Máximo de lives da Twitch abertas por conta">
                     <option value="2">Até 2</option><option value="3">Até 3</option><option value="4">Até 4</option><option value="6">Até 6</option><option value="0">Sem limite</option>
                   </select>
                 </label>
+                <small id="lv-twitch-aviso" class="lv-aviso" hidden>A Twitch costuma contar o tempo assistido em só 2 lives por vez em cada conta. Cada live da Twitch a mais gasta uns 300 MB e quase nunca rende pontos.</small>
                 <label class="lv-field lv-sel" title="Até 2 lives por conta costuma bastar: num teste do PokeIdle Deck, a Kick deu pontos em só 2 ao mesmo tempo">Lives da Kick por conta
                   <select id="lv-max-kick" aria-label="Máximo de lives da Kick abertas por conta">
                     <option value="1">Até 1</option><option value="2">Até 2</option><option value="3">Até 3</option><option value="4">Até 4</option><option value="0">Sem limite</option>
@@ -101,6 +104,7 @@
                   <button id="lv-registro" class="btn" type="button" title="Cada resgate, baú, raid e momento, com a hora, a conta e o canal">Registro dos resgates…</button>
                 </div>
                 <small>O resgate automático de cada conta fica em Contas das lives.</small>
+                <label class="lv-field"><input type="checkbox" class="sw" id="lv-ultra" /> <span>Lives ultra leves<small>Gasta o mínimo de memória: Twitch e Kick na qualidade mínima (160p), sem imagens, vídeo escondido e cada página recarregada a cada 3 h. Continua assistindo de verdade.</small></span></label>
                 <details class="lv-adv">
                   <summary>Avançado</summary>
                   <label class="lv-field"><input type="checkbox" class="sw" id="lv-twitch-eco" /> <span>Twitch econômica<small>Com vídeo: 160p, mudo e em blocos compactos. Os pontos do canal continuam vindo.</small></span></label>
@@ -187,6 +191,8 @@
               <button type="button" role="tab" data-aba="automacao" data-grupo="mercado" data-conta>Automação</button>
               <button type="button" role="tab" data-aba="farm" data-grupo="guia">Farm</button>
               <button type="button" role="tab" data-aba="hunts" data-grupo="guia">Hunts e chefes</button>
+              <button type="button" role="tab" data-aba="bestiario" data-grupo="guia" data-conta>Bestiário</button>
+              <button type="button" role="tab" data-aba="wishlist" data-grupo="guia">Shiny WishList</button>
               <button type="button" role="tab" data-aba="altar" data-grupo="guia" data-conta>Altar de oferendas</button>
               <button type="button" role="tab" data-aba="ferr" data-grupo="guia">Fórmulas</button>
             </nav>
@@ -203,6 +209,7 @@
               </label>
               <label class="mc-campo mc-sw">Som no aviso <input id="mc-som" class="sw" type="checkbox" /></label>
               <label class="mc-campo mc-sw">Monitorar <input id="mc-ligado" class="sw" type="checkbox" /></label>
+              <label class="mc-campo mc-sw" title="Com o Mercado da Comunidade aberto no jogo da conta que vigia, o monitor não consulta: cada consulta faz o jogo redesenhar a lista que você está olhando. Volta sozinho quando você fecha o Mercado do jogo">Pausar com o Mercado do jogo aberto <input id="mc-respeitar" class="sw" type="checkbox" /></label>
             </div>
             <div class="mc-estado lv-muted"><span id="mc-estado" role="status"></span> <button id="mc-retomar" class="btn mc-limpar" type="button" hidden>Retomar agora</button></div>
 
@@ -339,7 +346,7 @@
             <!-- Recompra: pokébolas, revives e poções no Market do NPC, por conta (mercado-recompra.js) -->
             <div class="mc-aba" data-aba="recompra" hidden>
               <h2 class="aj-sec">Recompra automática</h2>
-              <p class="lv-muted mc-nota">Quando o estoque fica abaixo de "Recomprar abaixo de", o app compra no Market do NPC até chegar em "Manter", sem deixar o ouro passar do mínimo. Se o ouro não der para tudo, compra primeiro poção, depois revive, depois pokébola. Gasta ouro de verdade: confira os valores e comece por uma conta. O Mercado da Comunidade continua só consulta.</p>
+              <p class="lv-muted mc-nota">Quando o estoque fica abaixo de "Recomprar abaixo de", o app compra no Market do NPC até chegar em "Manter", sem deixar o ouro passar do mínimo. A ordem é pokébola, depois poção, depois revive, e cada compra leva o que falta de uma vez. Se o ouro não der para tudo, junta ouro até comprar pelo menos 1/4 do que falta, em vez de comprar de pouco em pouco; só um item zerado compra o que der. Gasta ouro de verdade: confira os valores e comece por uma conta. O Mercado da Comunidade continua só consulta.</p>
               <div id="rc-corpo"></div>
             </div>
 
@@ -348,6 +355,34 @@
               <h2 class="aj-sec">Automação da caça</h2>
               <p class="lv-muted mc-nota">Três ajudas, todas desligadas de fábrica e ligadas conta por conta. Cada uma manda ao jogo o mesmo pedido que um botão dele manda. Os Termos do jogo permitem automação; a Auto Captura faz o que o VIP faz.</p>
               <div id="au-corpo"></div>
+            </div>
+
+            <!-- Bestiário (só leitura): o bônus de dano por tipagem de cada conta e o que falta para o próximo degrau (mercado-bestiario.js) -->
+            <div class="mc-aba" data-aba="bestiario" hidden>
+              <h2 class="aj-sec">Bestiário <button id="mc-bst-atualizar" data-conta class="btn mc-limpar" type="button" title="Lê de novo a Pokédex da conta">Atualizar</button></h2>
+              <div class="seg mc-farm-contas" id="mc-bst-contas" role="group" aria-label="Conta" hidden></div>
+              <div id="mc-bst-estado" class="lv-muted mc-estado"></div>
+              <div id="mc-bst-tipos" class="mc-bst-tipos" role="group" aria-label="Bônus por tipo"></div>
+              <h2 class="aj-sec">Espécies</h2>
+              <div class="card mc-form"><div class="mc-campos">
+                <div class="seg" id="mc-bst-ordem" role="group" aria-label="Mostrar">
+                  <button type="button" data-o="perto" class="on">Mais perto do próximo degrau</button><button type="button" data-o="abates">Mais abates</button><button type="button" data-o="sem">Ainda sem bônus</button>
+                </div>
+                <label class="mc-campo">Tipo<select id="mc-bst-tipo"></select></label>
+                <label class="mc-campo">Buscar<input id="mc-bst-busca" type="search" placeholder="Nome da espécie" /></label>
+                <label class="mc-campo mc-sw">Só hunts que esta conta abre <input id="mc-bst-abertas" class="sw" type="checkbox" /></label>
+              </div></div>
+              <div id="mc-bst-lista" class="card mc-lista"></div>
+              <p class="lv-muted mc-nota">A mesma conta da tela do jogo (Mochila → Bestiário): 25.000 abates de uma espécie dão +0,05% de dano contra os tipos dela, 150.000 dão +0,15% e 500.000, +0,50%. Por espécie vale o maior degrau; as espécies do mesmo tipo somam; contra um alvo de dois tipos, os dois bônus somam. Vale só nas hunts do Mapa (Outland inclusive). Os abates são os da Pokédex da conta, lidos na hora.</p>
+            </div>
+
+            <!-- Shiny WishList (só leitura): os pedidos da lista do pokeidleguide.io cruzados com os shinies das contas (mercado-wishlist.js) -->
+            <div class="mc-aba" data-aba="wishlist" hidden>
+              <h2 class="aj-sec">Shiny WishList <button id="mc-wl-atualizar" class="btn mc-limpar" type="button" title="Busca a lista de novo e relê os shinies das contas">Atualizar</button><button id="mc-wl-site" class="btn mc-limpar" type="button" title="Abre a Shiny WishList no navegador: como pedir, como entregar e os pedidos concluídos">Ver no site</button></h2>
+              <p class="lv-muted mc-nota mc-wl-intro">Cada pedido é um shiny que um jogador quer comprar; metade do valor pago vai para quem pegar e vender para ele. Embaixo de cada pedido aparecem os shinies das suas contas abertas que servem (com a nota pedida, agora ou na última evolução) e os que chegam perto. A venda é sempre no Mercado do jogo.</p>
+              <div id="mc-wl-estado" class="lv-muted mc-estado"></div>
+              <div id="mc-wl-lista" class="card mc-lista"></div>
+              <p class="lv-muted mc-nota">A lista é a pública do pokeidleguide.io (a mesma do botão da /hunt), buscada só quando você abre esta aba ou clica em Atualizar, sem nenhum dado das suas contas. A nota de cada shiny é calculada na própria conta, com a régua do jogo.</p>
             </div>
 
             <!-- Altar de oferendas (só leitura): quem o Auto Selecionar pegaria e que pedras devem sair -->
@@ -423,11 +458,171 @@
               </div>
               <h2 class="aj-sec">Chefes <small class="lv-muted" id="mc-b-titulo"></small></h2>
               <p class="lv-muted mc-nota mc-aviso" id="mc-b-velha">Lista antiga: em 06/11/2026 o jogo trocou os chefes (27 lendários, três por região, com nível fixo por região e um prêmio para cada posição da trinca). Entre numa conta do jogo e o app lê a lista atual sozinho.</p>
-              <p class="lv-muted mc-nota">Cada chefe luta sempre no nível dele, com qualquer equipe, e o treinador precisa do nível mínimo para entrar. Ele bate mais forte quanto menos pokémon da equipe estiverem no nível dele: leve 5; com 4, o dano é ×3; com 3, ×9. São 10 segundos de espera entre uma luta e outra. O Loot Boost não muda os drops do chefe.</p>
+              <p class="lv-muted mc-nota">Cada chefe luta sempre no nível dele, com qualquer equipe, e o treinador precisa do nível mínimo para entrar. Ele bate mais forte quanto menos pokémon da equipe estiverem no nível dele: leve 5; com 4, o dano é ×3; com 3, ×9. São 10 segundos de espera entre uma luta e outra. O Loot Boost não muda os drops do chefe. O prêmio gira dentro da trinca da região todo dia às 18:00 de Brasília: cada card mostra o de hoje e o que vem depois da virada.</p>
               <div id="mc-b-lista" class="mc-boss-grade"></div>
             </div>
               <p class="lv-muted mc-nota">Base compilada pela extensão Rotom Sniper (foto de uma versão do jogo: pode estar defasada). Níveis e regiões são atualizados pela lista que o próprio jogo envia à conta; XP, Coins, tipos e drops continuam da foto e são estimativas do autor dela. "Meu ritmo" multiplica o XP e os Coins de cada hunt pelo seu ritmo de abates (estimativa).</p>
             </div>
+          </div>
+        </section>
+
+        <!-- PvP: montar o time do tabuleiro com a caixa de uma conta e ver o meta da semana (pvp.js). Só consulta: o time é salvo no jogo -->
+        <section id="view-pvp" class="pvp-view" aria-label="PvP">
+          <header class="tela-topo pv-topo" data-faixa="pvp">
+            <div class="pv-topo-linha">
+              <div class="tt-titulo"><h1>PvP</h1><p>Monte o time do tabuleiro com os seus pokémon e veja o meta da semana. O app sugere; a luta de verdade você testa no Treinamento do jogo.</p></div>
+              <div class="pv-topo-ctl">
+                <span class="pv-estado" id="pv-estado" role="status"></span>
+                <div class="seg" id="pv-contas" role="group" aria-label="Caixa da conta" title="De qual conta vem a caixa de pokémon"></div>
+                <button type="button" class="btn" id="pv-ler" title="Lê de novo a caixa da conta"><i class="ic ic-refresh" aria-hidden="true"></i>Ler de novo</button>
+              </div>
+            </div>
+            <nav class="mc-abas" id="pv-abas" role="tablist" aria-label="Seções do PvP">
+              <button type="button" role="tab" data-aba="montar" class="on" aria-selected="true">Montar time</button>
+              <button type="button" role="tab" data-aba="meta" aria-selected="false" tabindex="-1">Meta da semana</button>
+            </nav>
+          </header>
+
+          <div class="pv-corpo">
+            <section class="pv-aba" data-aba="montar" aria-label="Montar time">
+              <div class="pv-montar" id="pv-montar">
+                <div class="pv-col">
+                  <div class="pv-card pv-caixa">
+                    <h2 id="pv-caixa-tit">Sua caixa</h2>
+                    <p class="pv-sub" id="pv-caixa-sub"></p>
+                    <div class="pv-caixa-ctl">
+                      <input class="pv-campo" id="pv-sim-add" type="text" list="pv-especies" placeholder="+ Pokémon para a simulação" aria-label="Pôr um pokémon na simulação" autocomplete="off" hidden />
+                      <input class="pv-campo" id="pv-busca" type="search" placeholder="Nome ou tipo" aria-label="Buscar na caixa" />
+                      <div class="filtros" id="pv-f-alc" role="group" aria-label="Alcance">
+                        <button type="button" data-a="0" class="on" aria-pressed="true">Todos</button>
+                        <button type="button" data-a="1" aria-pressed="false" title="Corpo a corpo: ataca a casa vizinha" aria-label="Corpo a corpo"><i class="ic ic-sword" aria-hidden="true"></i></button>
+                        <button type="button" data-a="2" aria-pressed="false" title="Ataca até 2 casas" aria-label="Ataca até 2 casas"><i class="ic ic-target" aria-hidden="true"></i>2</button>
+                        <button type="button" data-a="3" aria-pressed="false" title="Ataca até 3 casas" aria-label="Ataca até 3 casas"><i class="ic ic-target" aria-hidden="true"></i>3</button>
+                        <button type="button" data-a="4" aria-pressed="false" title="Ataca até 4 casas" aria-label="Ataca até 4 casas"><i class="ic ic-target" aria-hidden="true"></i>4</button>
+                      </div>
+                    </div>
+                    <div class="pv-lista" id="pv-lista" aria-label="Pokémon da caixa"></div>
+                  </div>
+                </div>
+
+                <div class="pv-col">
+                  <div class="pv-card pv-mesa">
+                    <div class="pv-adv">
+                      <div class="pv-adv-cab">
+                        <span class="pv-adv-tit">Adversário <span id="pv-adv-nome"></span></span>
+                        <span class="lv-spacer"></span>
+                        <select class="pv-campo pv-adv-form" id="pv-adv-form" aria-label="Formação do adversário" title="Como o adversário se posiciona" hidden></select>
+                        <button type="button" class="btn pv-mini" data-colar title="Traz os pokémon de uma luta copiada do tracker do jogo"><i class="ic ic-clipboard-text" aria-hidden="true"></i>Colar luta do tracker</button>
+                        <button type="button" class="btn pv-mini" id="pv-adv-meta" title="Os 5 mais usados da semana na faixa escolhida em Meta da semana">5 do meta</button>
+                        <button type="button" class="btn pv-mini" id="pv-adv-limpar" hidden><i class="ic ic-eraser" aria-hidden="true"></i>Tirar</button>
+                      </div>
+                      <div class="pv-adv-pecas" id="pv-adv-pecas">
+                        <input class="pv-campo pv-adv-busca" id="pv-adv-busca" type="text" list="pv-especies" placeholder="+ Pokémon do adversário" aria-label="Pôr um pokémon no time adversário" autocomplete="off" />
+                      </div>
+                    </div>
+                    <div class="pv-mesa-meio">
+                      <div class="pv-tab-col">
+                        <div class="pv-tab" id="pv-tab" aria-label="Tabuleiro"></div>
+                        <div class="pv-treinador"><i></i>Seu treinador fica aqui, parado na entrada</div>
+                      </div>
+                      <div class="pv-seu-lado">
+                        <div class="pv-mesa-ctl">
+                          <span class="pv-adv-tit">Seu lado</span>
+                          <button type="button" class="btn pv-mini" id="pv-do-jogo" hidden title="Traz o time e as casas que estão salvos no PvP do jogo nesta conta"><i class="ic ic-download" aria-hidden="true"></i>Time do jogo</button>
+                          <button type="button" class="btn pv-mini" id="pv-espelhar" title="Vira o seu time de lado: quem está à esquerda vai para a direita"><i class="ic ic-arrows-left-right" aria-hidden="true"></i>Espelhar</button>
+                          <button type="button" class="btn pv-mini" id="pv-limpar"><i class="ic ic-eraser" aria-hidden="true"></i>Limpar</button>
+                        </div>
+                        <div class="pv-forms" id="pv-form" role="group" aria-label="Formação do seu lado"></div>
+                        <p class="pv-form-desc" id="pv-form-desc"></p>
+                      </div>
+                    </div>
+                    <p class="pv-dica" id="pv-dica" aria-live="polite"></p>
+                    <datalist id="pv-especies"></datalist>
+                  </div>
+                </div>
+
+                <div class="pv-col rola">
+                  <div class="pv-card">
+                    <h2 id="pv-time-tit">Seu time</h2>
+                    <div class="pv-resumo" id="pv-resumo"></div>
+                    <div class="pv-membros" id="pv-time" aria-label="Seu time"></div>
+                  </div>
+                  <div class="pv-card" id="pv-contra-card" hidden>
+                    <h2>Contra o adversário</h2>
+                    <p class="pv-sub" id="pv-contra-sub"></p>
+                    <div class="pv-sug" id="pv-contra"></div>
+                  </div>
+                  <div class="pv-card">
+                    <h2>Para completar o time</h2>
+                    <p class="pv-sub">Da sua caixa, pelo que falta no time e pelo meta da semana</p>
+                    <div class="pv-sug" id="pv-sug"></div>
+                  </div>
+                  <div class="pv-card">
+                    <h2>Ameaças do meta</h2>
+                    <p class="pv-sub">Os mais usados da semana que acertam vários do seu time com ×2</p>
+                    <div class="pv-sug" id="pv-ameacas"></div>
+                  </div>
+                  <div class="pv-card">
+                    <h2>O que caçar</h2>
+                    <p class="pv-sub">Do meta, entram bem neste time e não estão na sua caixa</p>
+                    <div class="pv-sug" id="pv-cacar"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="pv-sem-conta" id="pv-sem-conta" hidden></div>
+            </section>
+
+            <section class="pv-aba" data-aba="meta" aria-label="Meta da semana" hidden>
+              <div class="pv-meta">
+                <div class="pv-meta-inner">
+                  <div class="pv-meta-ctl">
+                    <div class="seg" id="pv-faixa" role="group" aria-label="Faixa de rank">
+                      <button type="button" data-f="todas" class="on" aria-pressed="true">Todas</button>
+                      <button type="button" data-f="bronze" aria-pressed="false">Bronze</button>
+                      <button type="button" data-f="prata" aria-pressed="false">Prata</button>
+                      <button type="button" data-f="ouro" aria-pressed="false">Ouro</button>
+                      <button type="button" data-f="platina" aria-pressed="false">Platina</button>
+                      <button type="button" data-f="diamante" aria-pressed="false">Diamante</button>
+                      <button type="button" data-f="mestre" aria-pressed="false">Mestre+</button>
+                    </div>
+                    <div class="filtros" id="pv-m-alc" role="group" aria-label="Alcance">
+                      <button type="button" data-a="0" class="on" aria-pressed="true">Todos</button>
+                      <button type="button" data-a="1" aria-pressed="false"><i class="ic ic-sword" aria-hidden="true"></i>Perto</button>
+                      <button type="button" data-a="2" aria-pressed="false" aria-label="Ataca até 2 casas"><i class="ic ic-target" aria-hidden="true"></i>2</button>
+                      <button type="button" data-a="3" aria-pressed="false" aria-label="Ataca até 3 casas"><i class="ic ic-target" aria-hidden="true"></i>3</button>
+                      <button type="button" data-a="4" aria-pressed="false" aria-label="Ataca até 4 casas"><i class="ic ic-target" aria-hidden="true"></i>4</button>
+                    </div>
+                    <span class="lv-spacer"></span>
+                    <select class="pv-campo pv-temporada" id="pv-temporada" aria-label="Temporada"></select>
+                  </div>
+                  <p class="pv-meta-estado" id="pv-meta-estado" role="status"></p>
+                  <dl class="pv-glossario" aria-label="O que cada coluna quer dizer">
+                    <div><dt>Partidas</dt><dd>Quantas vezes a espécie entrou numa luta na semana, somando todos os jogadores.</dd></div>
+                    <div><dt>Vitórias</dt><dd>Em quantas dessas lutas o time dela ganhou. Perto de 50% é o normal: verde a partir de 52%, laranja até 48%.</dd></div>
+                    <div><dt>Dano por entrada</dt><dd>Quanto de vida ela tira dos adversários, em média, em cada luta.</dd></div>
+                    <div><dt>Recebido por entrada</dt><dd>Quanto de dano ela leva, em média, em cada luta. Alto é quem aguenta muita pancada ou vira o alvo (os tanques); baixo é quem fica longe da briga ou cai rápido. Compare com Sobrevive.</dd></div>
+                    <div><dt>Abates</dt><dd>Quantos adversários ela derruba por luta, em média.</dd></div>
+                    <div><dt>Sobrevive</dt><dd>Em quantas lutas ela termina de pé.</dd></div>
+                    <div><dt>Papel</dt><dd>Deduzido do dano e do recebido: Dano causa bem mais do que leva, Tanque leva bem mais e aguenta, Pouco impacto faz pouco dos dois.</dd></div>
+                    <div><dt>Alcance</dt><dd>A espada luta encostado; o alvo com número ataca até tantas casas, em qualquer direção.</dd></div>
+                  </dl>
+                  <div class="pv-card pv-tabela-card">
+                    <table class="pv-tabela">
+                      <thead id="pv-meta-cab"><tr><th class="pos" scope="col" title="Posição por partidas">#</th><th scope="col">Pokémon</th><th scope="col">Alcance</th><th scope="col">Papel</th>
+                        <th class="n" scope="col" data-ord="partidas"><button type="button" title="Ordenar por partidas">Partidas<i class="ic ic-chevron-down" aria-hidden="true"></i></button></th>
+                        <th class="n" scope="col" data-ord="wr"><button type="button" title="Ordenar por vitórias">Vitórias<i class="ic ic-chevron-down" aria-hidden="true"></i></button></th>
+                        <th class="n" scope="col" data-ord="dano"><button type="button" title="Ordenar pelo dano por entrada">Dano por entrada<i class="ic ic-chevron-down" aria-hidden="true"></i></button></th>
+                        <th class="n" scope="col" data-ord="rec"><button type="button" title="Ordenar pelo dano recebido por entrada">Recebido por entrada<i class="ic ic-chevron-down" aria-hidden="true"></i></button></th>
+                        <th class="n" scope="col" data-ord="abates"><button type="button" title="Ordenar pelos abates por entrada">Abates<i class="ic ic-chevron-down" aria-hidden="true"></i></button></th>
+                        <th class="n" scope="col" data-ord="sob"><button type="button" title="Ordenar por sobrevive">Sobrevive<i class="ic ic-chevron-down" aria-hidden="true"></i></button></th>
+                        <th scope="col"><span class="pv-sr">Pôr no adversário</span></th></tr></thead>
+                      <tbody id="pv-meta-linhas"></tbody>
+                    </table>
+                  </div>
+                  <p class="pv-nota">Fonte: o tracker do próprio jogo (pokeidle.io/tracker), guardado no computador por 12 horas. O alcance vem da regra do jogo sobre os stats-base; sem uma conta jogando, só aparece o das espécies que o app já viu numa conta. As vitórias ficam quase todas perto de 50%: o que mais separa os pokémon é o uso, o dano e quanto aguentam. O papel é deduzido desses números.</p>
+                </div>
+              </div>
+            </section>
           </div>
         </section>
 
@@ -544,15 +739,20 @@
   <script src="data/market-items.js"></script>
   <script src="data/market-hunts.js"></script>
   <script src="data/species.js"></script>
+  <script src="data/sprite-formas.js"></script>
+  <script src="sprite.js"></script>
   <script src="data/evolution.js"></script>
   <script src="wiki-regras.js"></script>
   <script src="mercado.js"></script>
   <script src="mercado-abas.js"></script>
   <script src="mercado-ferramentas.js"></script>
   <script src="mercado-altar.js"></script>
+<script src="mercado-bestiario.js"></script>
+<script src="mercado-wishlist.js"></script>
   <script src="mercado-recompra.js"></script>
   <script src="mercado-automacao.js"></script>
   <script src="mercado-precos.js"></script>
+  <script src="pvp.js"></script>
   <script src="app-extras.js"></script>
 </body>
 </html>

@@ -57,6 +57,9 @@
     quality: pick(saved.quality, [0, 160, 360, 480], 160),   // altura máxima (0 = automática)
     autoLives: saved.autoLives !== false,
     kickEconomy: saved.kickEconomy === true,
+    // Lives ultra leves (ligada de fábrica): Twitch e Kick na qualidade mínima, sem imagens, vídeo escondido e as páginas
+    // recarregadas de tempos em tempos para soltar a memória que elas acumulam. Continua assistindo de verdade (o player toca).
+    ultra: saved.ultra !== false,
     twitchEco: saved.twitchEco === 'video' || saved.twitchEco === 'chat' ? 'video' : 'off',   // o modo "só chat" foi removido: vira o vídeo mínimo
     maxTwitch: pick(saved.maxTwitch, [0, 2, 3, 4, 6], 2),    // cada live a mais rende pontos do canal, mas também pesa no PC
     // padrão: 2 lives da Kick por conta (o teste do PokeIdle Deck viu pontos em só 2 ao mesmo tempo). Quem estava sem limite passa a 2 uma vez;
@@ -375,6 +378,8 @@
     }, 800));
     wv.addEventListener('dom-ready', () => {
       wv.__ready = true;
+      wv.__desde = Date.now();
+      wv.__visivel = undefined;
       try { wv.setAudioMuted(wv.__muted); } catch (_) { /* ignora */ }
       if (opts.onReady) opts.onReady(wv);
     });
@@ -403,7 +408,8 @@
   // ---------------- Blocos das lives ----------------
 
   let zTop = 10;
-  const ecoVideo = () => S.twitchEco === 'video';
+  const ecoVideo = () => S.ultra || S.twitchEco === 'video';
+  const salvarImagens = () => S.ultra || S.blockExtras;
 
   function createTile(A, p, item) {
     const P = PLAT[p];
@@ -520,7 +526,7 @@
   function applyQuality(wv) {
     if (!wv.__ready) return;
     const host = new URL(wv.__pfSrc).hostname;
-    const minima = (S.kickEconomy && host === 'player.kick.com') || (ecoVideo() && host === 'www.twitch.tv');
+    const minima = ((S.ultra || S.kickEconomy) && host === 'player.kick.com') || (ecoVideo() && host === 'www.twitch.tv');
     const quality = minima ? 160 : Number(S.quality) || 0;
     wv.executeJavaScript(`window.__kmApplyQuality && window.__kmApplyQuality(${quality})`).catch(() => {});
   }
@@ -529,10 +535,10 @@
     const t = A.tiles.get(id);
     if (!t?.chat.__ready) return;
     const compact = A.expandedChat !== id;
-    const kickEconomy = findItem(A, id)?.p === 'kick' && S.kickEconomy && compact;
+    const kickEconomy = findItem(A, id)?.p === 'kick' && (S.ultra || S.kickEconomy) && compact;
     if (t.sharedTwitch) {
       t.player.executeJavaScript(`window.__pfSetTwitchLayout && window.__pfSetTwitchLayout(${JSON.stringify({
-        enabled: true, expanded: !compact, showChat: S.showChat,
+        enabled: true, expanded: !compact, showChat: S.showChat, hideVideo: S.ultra,
       })})`).then((ready) => checkTwitchChat(A, id, ready === true)).catch(() => checkTwitchChat(A, id, false));
       return;
     }
@@ -546,8 +552,10 @@
   function aplicarAusencia() {
     const naVista = S.view === 'lives';
     activeAccounts().forEach((A) => A.tiles.forEach((t) => {
-      const visivel = !S.hideAway || (naVista && A === current());
+      const visivelBase = !S.hideAway || (naVista && A === current());
       for (const wv of eachView(t)) {
+        // ultra leve: o vídeo fica sempre escondido (o chat separado segue a regra de sempre)
+        const visivel = visivelBase && !(S.ultra && wv === t.player && t.chat !== t.player);
         if (!wv.__ready || wv.__visivel === visivel) continue;
         wv.__visivel = visivel;
         wv.executeJavaScript(`document.documentElement.style.visibility = ${visivel ? "''" : "'hidden'"}`).catch(() => { wv.__visivel = undefined; });
@@ -1035,6 +1043,19 @@
   setInterval(lerPontos, 120000);
   setTimeout(lerPontos, 45000);
 
+  // Ultra leve: as páginas das lives (player e chat) vão juntando memória com as horas; a cada 3 h cada uma é recarregada,
+  // uma por vez a cada 5 min para não parar todas juntas
+  const RECARGA_ULTRA = 3 * 3600 * 1000;
+  setInterval(() => {
+    if (!S.ultra) return;
+    for (const A of activeAccounts()) for (const [id, t] of A.tiles) for (const wv of eachView(t)) {
+      // não recarrega o chat que você abriu para ler
+      if (wv.__ready && !wv.__morta && wv.__desde && Date.now() - wv.__desde > RECARGA_ULTRA && A.expandedChat !== id) {
+        wv.__desde = Date.now(); reloadWebview(wv); return;
+      }
+    }
+  }, 5 * 60 * 1000);
+
   // Vigia: se o vídeo de uma live ficar ~3 min parado ou travado, recarrega
   setInterval(() => {
     AC.forEach((A) => A.tiles.forEach((t) => {
@@ -1175,11 +1196,11 @@
 
   // "guia" usa a mesma tela do Mercado com as abas do Guia (farm, hunts e chefes, altar, calculadoras)
   function setView(v) {
-    S.view = ['lives', 'mercado', 'guia', 'ajustes'].includes(v) ? v : 'pokeidle';
+    S.view = ['lives', 'mercado', 'guia', 'pvp', 'ajustes'].includes(v) ? v : 'pokeidle';
     const tela = S.view === 'guia' ? 'mercado' : S.view;
     $('#views').dataset.view = tela;
     // as telas de trás continuam rodando, mas saem do Tab e do leitor de tela
-    const TELAS = { pokeidle: '.views > .main', lives: '#view-lives', mercado: '#view-mercado', ajustes: '#view-ajustes' };
+    const TELAS = { pokeidle: '.views > .main', lives: '#view-lives', mercado: '#view-mercado', pvp: '#view-pvp', ajustes: '#view-ajustes' };
     for (const [nome, sel] of Object.entries(TELAS)) { const el = document.querySelector(sel); if (el) el.inert = nome !== tela; }
     $$('.rail-btn[data-view]').forEach((b) => {
       const on = b.dataset.view === S.view;
@@ -1192,6 +1213,7 @@
     if (tela === 'mercado' && window.mercadoGrupo) window.mercadoGrupo(S.view);
     if (tela === 'mercado' && window.mercadoAbriu) window.mercadoAbriu();
     if (S.view === 'ajustes') { if (window.ajustesAbriu) window.ajustesAbriu(); if (window.sistemaAbriu) window.sistemaAbriu(); }
+    if (S.view === 'pvp' && window.pvpAbriu) window.pvpAbriu();
     aplicarAusencia();
   }
   window.livesSetView = setView;
@@ -1282,9 +1304,11 @@
     $('#lv-twitch-eco').checked = ecoVideo();
     $('#lv-kick-eco').checked = S.kickEconomy;
     $('#lv-max-twitch').value = String(S.maxTwitch);
+    $('#lv-twitch-aviso').hidden = !(S.maxTwitch === 0 || S.maxTwitch > 2);
     $('#lv-max-kick').value = String(S.maxKick);
     $('#lv-block').checked = S.blockExtras;
     $('#lv-hide-away').checked = S.hideAway;
+    $('#lv-ultra').checked = S.ultra;
     for (const id of ['#lv-off', '#cfg-lives-off']) { const c = document.querySelector(id); if (c) c.checked = S.livesOff; }
     document.querySelector('#view-lives').classList.toggle('lv-off', S.livesOff);
     $('#lv-chat').checked = S.showChat;
@@ -1357,13 +1381,19 @@
       syncAll();   // os blocos passam ao tamanho compacto (ou voltam ao normal)
       eachTile((tl) => { if (tl.player.__pfSrc.includes('twitch.tv')) applyQuality(tl.player); });
     });
-    $('#lv-max-twitch').addEventListener('change', (e) => { S.maxTwitch = pick(Number(e.target.value), [0, 2, 3, 4, 6], 2); persist(); syncAll(); });
+    $('#lv-max-twitch').addEventListener('change', (e) => { S.maxTwitch = pick(Number(e.target.value), [0, 2, 3, 4, 6], 2); $('#lv-twitch-aviso').hidden = !(S.maxTwitch === 0 || S.maxTwitch > 2); persist(); syncAll(); });
     $('#lv-max-kick').addEventListener('change', (e) => { S.maxKick = pick(Number(e.target.value), [0, 1, 2, 3, 4], 2); persist(); syncAll(); });
     $('#lv-block').addEventListener('change', (e) => {
       S.blockExtras = e.target.checked;
       persist();
-      window.api.setLivesSaver(S.blockExtras);
+      window.api.setLivesSaver(salvarImagens());
       eachTile(reloadTile);   // as páginas abertas recarregam já sem (ou com) as imagens
+    });
+    $('#lv-ultra').addEventListener('change', (e) => {
+      S.ultra = e.target.checked;
+      persist();
+      window.api.setLivesSaver(salvarImagens());
+      eachTile(reloadTile);   // recarrega com a qualidade, as imagens e o vídeo do modo novo
     });
     $('#lv-hide-away').addEventListener('change', (e) => {
       S.hideAway = e.target.checked;
@@ -1479,7 +1509,7 @@
     setupBar();
     aplicarOpcoes();
     setTarget('kick');
-    window.api.setLivesSaver(S.blockExtras);
+    window.api.setLivesSaver(salvarImagens());
     activeAccounts().forEach(ensureGrid);
     setActive(S.active);
     importGameChannels();

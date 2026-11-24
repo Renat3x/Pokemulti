@@ -64,6 +64,8 @@
       intervalo: [15, 30, 60].includes(s.intervalo) ? s.intervalo : s.intervalo === 8 ? 15 : 30,
       som: s.som !== false,
       ligado: s.ligado !== false,
+      // com o Mercado da Comunidade aberto no jogo da conta que vigia, o monitor não consulta (a resposta redesenharia a lista do jogo)
+      respeitar: s.respeitar !== false,
       metas: (Array.isArray(s.metas) ? s.metas : []).map(metaValida).filter(Boolean).slice(0, MAX_METAS),
       achados: (Array.isArray(s.achados) ? s.achados : []).filter((a) => a && typeof a.texto === 'string').slice(0, MAX_ACHADOS),
       vistos: (Array.isArray(s.vistos) ? s.vistos : []).filter(Number.isFinite).slice(-MAX_VISTOS),
@@ -106,6 +108,7 @@
   let ultimaVarredura = 0;
   let resumo = { em: 0, mapa: {} };
   let pausadoAte = 0;
+  let mercadoDoJogoAberto = null;   // { conta, em }: a conta recusou uma consulta do monitor porque o Mercado do jogo estava aberto
   let rodizio = 0;   // posição do rodízio das consultas quando passam do limite por varredura
   let ultimoErro = null;   // última recusa do servidor a uma consulta (mostrada por 1 minuto)
 
@@ -120,8 +123,17 @@
     const ref = refConta(item.conta);
     if (ref) {
       try {
-        const ok = await ref.wv.executeJavaScript(`window.__pimMercadoPedir ? window.__pimMercadoPedir(${JSON.stringify(item.pedido)}) : false`);
-        semConexao = !ok;
+        // as consultas do monitor (não as de um clique seu) esperam se o Mercado do jogo estiver aberto nesta conta: a conta recusa e avisa
+        const opcoes = { naoAtrapalhar: !item.manual && S.respeitar };
+        const ok = await ref.wv.executeJavaScript(`window.__pimMercadoPedir ? window.__pimMercadoPedir(${JSON.stringify(item.pedido)}, ${JSON.stringify(opcoes)}) : false`);
+        if (ok === 'mercado-aberto') {
+          mercadoDoJogoAberto = { conta: item.conta, em: Date.now() };
+          fila = fila.filter((x) => x.manual || x.conta !== item.conta);   // o resto desta varredura também espera
+          desenharEstado();
+        } else {
+          if (!item.manual && mercadoDoJogoAberto && mercadoDoJogoAberto.conta === item.conta) { mercadoDoJogoAberto = null; desenharEstado(); }
+          semConexao = !ok;
+        }
       } catch (_) { semConexao = true; }
     }
     setTimeout(drenar, ESPACO_PEDIDOS_MS);
@@ -359,6 +371,9 @@
     else if (!ativas) msg = 'Todas as metas estão pausadas.';
     else if (conta < 0 || !jogando(conta)) msg = 'Nenhuma conta jogando. Entre em uma conta no Jogo para vigiar o mercado.';
     else if (Date.now() < pausadoAte) msg = `Pausado para você ver a oferta no jogo (volta sozinho em ${Math.ceil((pausadoAte - Date.now()) / 1000)} s).`;
+    else if (S.respeitar && mercadoDoJogoAberto && mercadoDoJogoAberto.conta === conta && Date.now() - mercadoDoJogoAberto.em < S.intervalo * 2000 + 5000) {
+      msg = `Pausado: o Mercado está aberto no jogo da ${nomeConta(conta)}, e o app não consulta para a lista dele não mudar. Volta sozinho quando você fechar o Mercado.`;
+    }
     else if (semConexao) msg = `${nomeConta(conta)}: sem conexão com o jogo (entre na conta e espere carregar).`;
     else {
       const seg = ultimaVarredura ? Math.round((Date.now() - ultimaVarredura) / 1000) : null;
@@ -499,11 +514,13 @@
     $('#mc-preco-total').textContent = total > 0 ? `= ${fmt(total)}` : '';
   }
   function resolverItem(texto) {
-    const q = texto.trim().toLowerCase();
+    // sem acento e sem maiúscula: "casa mitica" acha a Casa Mítica
+    const simples = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const q = simples(texto.trim());
     if (!q) return 0;
     if (/^\d+$/.test(q)) return Number(q);
-    for (const [id, nome] of NOME_ITEM) if (nome.toLowerCase() === q) return id;
-    const parecidos = [...NOME_ITEM].filter(([, nome]) => nome.toLowerCase().includes(q));
+    for (const [id, nome] of NOME_ITEM) if (simples(nome) === q) return id;
+    const parecidos = [...NOME_ITEM].filter(([, nome]) => simples(nome).includes(q));
     return parecidos.length === 1 ? parecidos[0][0] : 0;
   }
   function adicionar(ev) {
@@ -548,6 +565,8 @@
     $('#mc-conta').addEventListener('change', (e) => { S.conta = Number(e.target.value); salvar(); desenharEstado(); varrer(); });
     $('#mc-intervalo').value = String(S.intervalo);
     $('#mc-intervalo').addEventListener('change', (e) => { S.intervalo = Number(e.target.value); salvar(); reagendar(); });
+    $('#mc-respeitar').checked = S.respeitar;
+    $('#mc-respeitar').addEventListener('change', (e) => { S.respeitar = e.target.checked; if (!S.respeitar) mercadoDoJogoAberto = null; salvar(); desenharEstado(); });
     $('#mc-som').checked = S.som;
     $('#mc-som').addEventListener('change', (e) => { S.som = e.target.checked; salvar(); if (S.som) bipe(); });
     $('#mc-ligado').checked = S.ligado;
@@ -606,7 +625,7 @@
     $('#mc-topo').dataset.faixa = g;
     $('#mc-titulo').textContent = g === 'guia' ? 'Guia' : 'Mercado';
     $('#mc-proposito').textContent = g === 'guia'
-      ? 'O que suas contas rendem, onde caçar, o Altar e as fórmulas da Wiki. Tudo calculado neste computador.'
+      ? 'O que suas contas rendem, onde caçar, o Bestiário, o Altar e as fórmulas da Wiki. Tudo calculado neste computador.'
       : 'Metas de preço, preços da comunidade e os seus anúncios. Na comunidade é só consulta: comprar e vender é sempre no jogo.';
     document.querySelectorAll('#mc-abas button').forEach((b) => { b.hidden = b.dataset.grupo !== g; });
     if (mudou || !document.querySelector(`#mc-abas button.on[data-grupo="${g}"]`)) abrirAba(ultimaAba[g]);

@@ -85,11 +85,11 @@
   const AMPLIFICADA = { 0: 0, 0.25: 1 / 6, 0.5: 1 / 3, 1: 1, 2: 2.5, 4: 5.5 };
   const amplificar = (e) => (e in AMPLIFICADA ? AMPLIFICADA[e] : e);
 
-  // Lendários e míticos (×4): os 110 da Arena Mística (nomes da PokeAPI; as formas, como "giratina-origin", entram pelo prefixo)
+  // Lendários e míticos (×4): os 111 da Arena Mística, 88 + 23 (Wiki de 21/11/2026; nomes da PokeAPI; as formas, como "giratina-origin", entram pelo prefixo)
   const LENDARIOS = ('articuno zapdos moltres mewtwo raikou entei suicune lugia ho-oh regirock regice registeel latias latios kyogre groudon rayquaza uxie mesprit azelf '
     + 'dialga palkia heatran regigigas giratina cresselia cobalion terrakion virizion tornadus thundurus reshiram zekrom landorus kyurem xerneas yveltal zygarde '
     + 'type-null silvally tapu-koko tapu-lele tapu-bulu tapu-fini cosmog cosmoem solgaleo lunala nihilego buzzwole pheromosa xurkitree celesteela kartana guzzlord '
-    + 'necrozma poipole naganadel stakataka blacephalon zacian zamazenta eternatus kubfu urshifu regieleki regidrago glastrier spectrier calyrex wo-chien chien-pao '
+    + 'necrozma poipole naganadel stakataka blacephalon zacian zamazenta eternatus kubfu urshifu regieleki regidrago glastrier spectrier calyrex enamorus wo-chien chien-pao '
     + 'ting-lu chi-yu koraidon miraidon walking-wake iron-leaves okidogi munkidori fezandipiti ogerpon gouging-fire raging-bolt iron-boulder iron-crown terapagos').split(' ');
   const MITICOS = 'mew celebi jirachi deoxys phione manaphy darkrai shaymin arceus victini keldeo meloetta genesect diancie hoopa volcanion magearna marshadow zeraora meltan melmetal zarude pecharunt'.split(' ');
   const casa = (lista, nome) => !!nome && lista.some((x) => nome === x || nome.startsWith(`${x}-`));
@@ -99,8 +99,31 @@
   // régua de nível das arenas: inteiro até 150, comprimido acima (ginásio, PvP Ranqueado, campeonatos 0,45; Guerra de Guilds 0,2)
   const nivelArena = (L, k) => (L <= 150 ? L : Math.round(150 * ((L / 150) ** k)));
 
+  // As 40 Outlands (Wiki de 21/11/2026): [número, nível do treinador, multiplicador dos cinco drops raros]. Na Outland 1 o Bronze Boss Token
+  // cai 1 em 10.000 abates e cada um dos outros quatro (fragmentos de Chave, Shiny Stone e Bicicleta e o Osso do Sacrifício) 1 em 250.000.
+  // O degrau multiplica depois do Loot Boost.
+  const OUTLANDS = [[1, 150, 1], [2, 500, 1.1], [3, 750, 1.15], [4, 1000, 1.25], [5, 1250, 1.3], [6, 1500, 1.5], [7, 1800, 1.65], [8, 2000, 1.85],
+    [9, 2250, 2], [10, 2500, 2.15], [11, 3000, 2.3], [12, 3250, 2.45], [13, 3500, 2.6], [14, 4000, 2.75], [15, 5000, 3], [16, 6000, 3.25], [17, 7000, 3.5],
+    [18, 8000, 3.75], [19, 10000, 4], [20, 11000, 4.25], [21, 12000, 4.5], [22, 14000, 5], [23, 15000, 5.25], [24, 17000, 6], [25, 19000, 6.5],
+    [26, 21000, 7], [27, 24000, 7.5], [28, 28000, 8], [29, 32000, 8.5], [30, 36000, 9], [31, 38000, 9.5], [32, 40000, 10], [33, 41000, 10.5],
+    [34, 43000, 11], [35, 45000, 12], [36, 48000, 13], [37, 52000, 14], [38, 58000, 16], [39, 60000, 17], [40, 65000, 20]];
+  const TOKEN_OUTLAND = 1 / 10000;
+  const RARO_OUTLAND = 1 / 250000;
+  const outlandDoNivel = (nivel) => OUTLANDS.filter(([, lv]) => lv <= nivel).pop() || OUTLANDS[0];
+
+  // Prêmio dos chefes: gira dentro da trinca da região todo dia às 18:00 de Brasília (shared/bosses-lendarios.mjs do jogo, dia zero 17/11/2026).
+  // posição 0, 1, 2 na trinca; no dia 0 a posição 0 dá os fragmentos de TM, a 1 os de Mega e a 2 os tickets; a cada dia cada prêmio anda uma posição.
+  const PREMIOS_CHEFE = ['tm', 'mega', 'tickets'];
+  const DIA_MS = 86400000;
+  const chaveDia = (t) => new Date(Number(t) + 3 * 3600000).toISOString().slice(0, 10);   // vira às 18:00 de Brasília (21:00 UTC)
+  const diaRotacao = (t) => { const d = Math.round(Date.parse(`${chaveDia(t)}T00:00:00Z`) / DIA_MS) - Math.round(Date.parse('2026-11-17T00:00:00Z') / DIA_MS); return ((d % 3) + 3) % 3; };
+  const premioDoChefe = (posicao, t = Date.now()) => (Number.isFinite(Number(posicao)) ? PREMIOS_CHEFE[(((Math.floor(posicao) - diaRotacao(t)) % 3) + 3) % 3] : null);
+  // próxima virada (18:00 de Brasília)
+  const proximaRotacao = (t = Date.now()) => (Math.floor((Number(t) + 3 * 3600000) / DIA_MS) + 1) * DIA_MS - 3 * 3600000;
+
   window.PokeWiki = {
     PEDRA, pedrasDosTipos, cadeia, degrauCaptura, FATOR, NOME_DEGRAU, BOLAS, chanceCaptura, chancePedra, ouroPorAbate,
     TABELA, TIPOS, efetividade, amplificar, ehLendario, ehMitico, nivelArena,
+    OUTLANDS, TOKEN_OUTLAND, RARO_OUTLAND, outlandDoNivel, PREMIOS_CHEFE, premioDoChefe, proximaRotacao,
   };
 })();

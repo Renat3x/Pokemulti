@@ -185,5 +185,52 @@ Ideias da extensão paga Pokeidle Bot Manager (samufelassis-bit, v2.3.1, sem lic
 - ✅ **Catálogo: Histórico e Ofertas visíveis** (16/11, pedido do usuário): os dois painéis eram desenhados abaixo da lista de ~40 itens e ninguém os via. Agora abrem acima da lista, um de cada vez, e a tela rola até eles. As Ofertas mostram "Consultando…" até o jogo responder, "Ninguém está vendendo este item agora" quando a resposta vem vazia (o preload passou a repassar a lista vazia do item) e um aviso se o jogo não responder em 15 s. O Histórico com um só ponto não desenha mais o gráfico vazio.
 - ✅ **Paisagem do Jogo parada** (16/11, pedido do usuário): o fundo atrás das contas não desliza mais (saiu a animação `panorama` de styles.css).
 - ✅ **Auto Captura no Modo Economia** (17/11, relato do usuário): sem cena, o jogo avisa o servidor (`cliente.economia`) e ele para de mandar as mensagens "campo", onde estão os pokémon caídos; a captura ficava esperando para sempre. Com a Auto Captura ligada, o aviso sai como "com cena" (o jogo continua sem desenhar nada); desligando a captura ou voltando a cena, o servidor recebe o que o jogo pediu. Testado contra jogo simulado (12 de 12).
+- ✅ **Metas de casa e bicicleta** (20/11, pedido do usuário): as 10 entradas (ids 70040 a 70044 e 70080 a 70084, conferidos no cliente v1.459) estavam com nome em inglês ("Common House"), e o campo Item não achava "Casa Comum". Agora têm o nome do mercado do jogo (Casa/Bicicleta Comum, Incomum, Rara, Mítica, Lendária), e a busca do item ignora acento e maiúscula. Testado no perfil de teste com mercado simulado: Casa Comum a 900 Gemas avisou a meta de até 1.000.
+- ✅ **/hunt 1.0.23** (21/11, pedido do usuário): src/ trocado pelo pacote oficial do Firefox Add-ons (sha256 conferido), sem mexer no código. Novidades da extensão: Prey e Bestiário na conta, ritmo medido, Shiny WishList. A loja traz os módulos do jogo embutidos (jogo-bundle.js, retrato do jogo v1.459.5); o app importa os mesmos 17 módulos ao vivo do pokeidle.io (hunt/jogo-vivo.js) e só usa o embutido se falhar. A WishList passa pelo preload e pelo main (a página do jogo barra a busca direta). Testado no perfil de teste: módulos ao vivo, 1.421 espécies, WishList com 6 pedidos abertos, embutido com as mesmas 17 chaves.
 - 🔎 Falta testar com conta real: se o jogo aceita o `hpLimiar` pelo `auto.set` (a barra do jogo pode ter outro teto que 95%), e o ritmo das trocas com a porta de troca de verdade. Testado com um jogo falso: troca para a melhor segura de outra região quando a da região é ☠, não troca por menos de 10%, não troca no Centro, barra em 70% com risco de 23%, shiny primeiro, uma bola por corpo, nada com VIP e nada com tudo desligado.
 - ⛔ Não se aplica: Auto Potion/Ball/Revive (a Recompra já faz, com ouro mínimo e a poção pelo custo por HP), relógio em Web Worker (o app já desliga o freio de timers do Electron), janela PiP (a do /hunt já é solta), licença, login e pagamento.
+
+## 10. Rodada de 21/11/2026 (Wiki nova)
+
+O que a Wiki de 21/11 mudou em relação ao que o app tinha, e o que foi feito:
+
+| Item | Wiki de 21/11 | App antes | Resultado |
+| --- | --- | --- | --- |
+| Outlands | 40 degraus (Nv 150 a 65.000, ×1 a ×20), cinco drops raros com o Osso do Sacrifício; token 1 em 10.000 e cada fragmento/Osso 1 em 250.000 na Outland 1 | 8 degraus (até ×8), token 0,05% e fragmentos 0,0005%, quatro drops | ✅ Ferramentas (cálculo e tabela) e a calculadora de tokens dos chefes usam as 40 (`PokeWiki.OUTLANDS`) |
+| Ovo Shiny | 1 em 150.000 na porta de Unova, +0,0000267% por degrau, 1 em 66.964 no Nv 160.300 | 0,00125% + 0,00005% por degrau | ✅ `(25 + degrau) ÷ 3.750.000`, bate com a tabela inteira |
+| Prêmio dos chefes | gira dentro da trinca todo dia às 18:00 (dia zero 17/11) | lista lida do jogo guardada como estava na leitura | ✅ o card mostra o prêmio de hoje (pela mesma conta do jogo, `shared/bosses-lendarios.mjs`) e o que vem depois da virada; a lista guardada é girada sozinha |
+| Bicicletas | +100% a +250% (passo 50% a 29%) | +15% a +100% | ✅ tabela |
+| Dias Sazonais | o tipo nunca repete os 3 dias anteriores; Shield do Novato abaixo do alvo dos Atrasados | "o tipo pode repetir" | ✅ nota da tabela |
+| Lendários | 88 + 23 = 111 | 87 + 23 (faltava o Enamorus) | ✅ `wiki-regras.js` |
+| Lives | XP custa 300 na Twitch e 200 na Kick; pacotes de 3/5/10 h sem desconto; Twitch só com o vídeo tocando | 300 nas duas | ✅ Ferramentas (pontos do canal e tabela) e o resgate automático mostram 200 na Kick |
+| Prey | cartelas do dia: Dano, Defensivo, Capture Boost (+2 a +10%) e Spawn | não existia | ✅ Capture Boost do Prey na Captura; Prey de Dano na calculadora de dano; tabela |
+| Bestiário | +0,05/0,15/0,50% de dano por espécie, somando por tipagem | não existia | ✅ campo na calculadora de dano; tabela |
+| Raid Gigantamax e Boss Raid | até +20% de XP por 12 h; Boss Raid até +5% somado ao bônus do ranking da guild | não existiam | ✅ Bônus de XP; agenda (segunda 16:00 e 20:00) |
+| Sacrifício | pontos por nota, cinco níveis, Osso +100 | só o ×1,2 no Bônus de XP | ✅ tabela; Osso do Sacrifício (id 70018) entrou na lista de itens do Mercado |
+| Campeonato Mundial | inscrições até o fim do dia 28 | fim do dia 29 | ✅ agenda |
+| Boost dos Atrasados | alvo nv 1.207 | 975 | ✅ valor inicial do campo |
+| Chefes por região | Nv 300 a 179.500; TM 0,5% × região; Mega 0,65% e Mega Shiny 0,5% × região; Mystic 0,0005% e Safari 0,25% × região | só na lista lida do jogo | ✅ tabela de referência |
+
+🔎 Conferido e igual: curva de XP, stats, qualidade, potência, captura, ouro por abate, recarga, tabela de tipos, taxas do Mercado e pensão, Market do NPC, casas, ovos, poções.
+
+Sugestões que a Wiki nova abre (💡, ainda não feitas):
+- ✅ **Bestiário por conta** (21/11): aba Guia > Bestiário. A lista de espécies, os degraus e a chave da Pokédex vêm dos módulos públicos do jogo (shared/bestiario.mjs e shared/pokedex.mjs), lidos na conta; os tipos, do catálogo da /hunt. Conferido com os módulos reais: 150.000 Charmanders + 500.000 Charmeleons + 25.000 Charizards = Fogo +0,70%, Voador +0,05%, golpe num Charizard ×1,0075 (o exemplo da Wiki).
+- 💡 **Prey no app**: ler a cartela do dia de cada conta e apontar a hunt da espécie escolhida (e se o nível da conta abre essa hunt).
+- 💡 **Showdown**: marcar, na coleção, quem pode lutar (sem shiny, P5, lendário/mítico, Outland, Z-Move ou TM AoE) e o nível com que luta (teto 150).
+- 💡 **Metas de item**: a Wiki diz que pedra e Boss Token comprados no Mercado ficam presos à conta (não voltam à vitrine); vale um aviso na meta de quem compra para revender.
+- 💡 **Top PvP Mensal**: um relógio do fechamento (último sábado do mês, 23:59) na agenda.
+
+## 11. Rodada de 21/11/2026 (o que o pokeidleguide.io tem e o app pode ter)
+
+| Seção do site | No app | Resultado |
+| --- | --- | --- |
+| /hunt | a extensão inteira, dentro de cada conta | 🔎 já estava (1.0.23) |
+| Shiny WishList | não existia | ✅ aba Guia > Shiny WishList: os pedidos com a recompensa (50% do valor) e os shinies das contas que servem ou chegam perto; a nota é a régua do jogo, calculada na conta (agora e em cada evolução final) |
+| Calculadora de XP (rota otimizada, hunt fixa, ouro por hora, Prey de Spawn) | Fórmulas > Nível e XP e o XP/h medido no Farm | 💡 a rota (trocar de hunt conforme o nível sobe) pode usar o motor da /hunt na conta |
+| Vale a pena? (comparar o seu pokémon com um anúncio, em XP/h) | não existe | 💡 com o motor da /hunt: colar a ficha do anúncio e comparar o XP/h na melhor hunt |
+| Precificar (preço sugerido; shiny pela tabela da staff) | Preços de pokémon (pelas vendas guardadas) | 💡 a tabela de shiny da staff não é pública no site; o resto já existe |
+| Mercado (1,7 mi de vendas: tendências, inflação, Top 50) | Catálogo e histórico de cada item, a partir do que o app leu | 💡 dá para abrir a página do site pelo Guia; os números dele vêm do servidor deles |
+| Pokédex (captura %, abates por captura e por shiny, por bola e boost) | Hunts e chefes e Fórmulas > Captura | 💡 colunas de captura e de shiny na lista de hunts |
+| Guias, Ideias, Tier List | não existem | 💡 só links: são conteúdo e votação da comunidade, com login pelo Discord |
+
+- ✅ **Verificação da Cloudflare travada em "Verificando…"** (21/11, relato do usuário): o app trocava a marca do navegador (cabeçalho Sec-CH-UA, navigator.userAgentData com um getter que não é do navegador, window.chrome falso) em todas as páginas das contas, para o login do Google. A Cloudflare compara a marca dos cabeçalhos, a da página e a do quadro dela (onde nada era trocado) e trava. Agora os ajustes valem só nas páginas do Google; no jogo, na Cloudflare e nas lives o navegador se apresenta como ele é (conferido no perfil de teste: a página do jogo e o quadro da Cloudflare dizem "Chromium", com o getter nativo). O clique no "Confirme que é humano" é sempre do usuário.

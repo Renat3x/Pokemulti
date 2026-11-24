@@ -3,7 +3,7 @@ const { ipcRenderer, webFrame } = require('electron');
 // Lê, das mensagens de ESTADO que o próprio jogo já recebe, (1) os canais oficiais da Twitch e da Kick e (2) o bônus de stream
 // da conta (Twitch e Kick: vínculo, % e até quando cada bônus resgatado vale). A aba Lives usa
 // isso sozinha, sem ninguém precisar abrir janela nem clicar em nada.
-// Só interpreta mensagens "welcome", "estado" e "market" (e "campo", só com a Auto Captura ligada; o tipo vem no começo do texto): o chat do jogo e qualquer outra mensagem
+// Só interpreta mensagens "welcome", "estado", "market" e "pvp" (desta, só o time salvo) (e "campo", só com a Auto Captura ligada; o tipo vem no começo do texto): o chat do jogo e qualquer outra mensagem
 // nunca são lidos. As de "market" alimentam a aba Mercado (ver mais abaixo). A importação dos canais é baseada no game-channels.js do PokeFarm
 // (MIT, © PokeFarm contributors — ver PokeFarm-LICENSE.txt).
 function watchGame() {
@@ -165,14 +165,23 @@ function watchGame() {
   }, 10000);
 
   // Espelho do estado do jogador (a mesma remontagem em delta que o cliente do jogo faz): saldo, pokémon, bolsa e proteções
-  const eu = { campos: null, pokemons: new Map() };
+  const eu = { campos: null, pokemons: new Map(), pokedex: {} };
+  // a Pokédex (abates "k" e capturas "c" por espécie) chega inteira no quadro cheio e depois em delta (dexMud/dexFora), como no cliente do jogo;
+  // só o Bestiário (Mercado > Bestiário) a lê
+  const mesclarDex = (pokedex, dexMud, dexFora, cheio) => {
+    if (cheio || (pokedex && typeof pokedex === 'object')) eu.pokedex = pokedex && typeof pokedex === 'object' ? { ...pokedex } : {};
+    if (dexMud && typeof dexMud === 'object') Object.assign(eu.pokedex, dexMud);
+    for (const chave of lista(dexFora, 5000)) delete eu.pokedex[chave];
+  };
   const mesclar = (parcial) => {
     const { cheio, pokemons: todos, pkMud, pkFora, dexMud, dexFora, pokedex, ...resto } = parcial;
     if (cheio || !eu.campos) {
       eu.campos = resto;
       eu.pokemons = new Map(lista(todos, 5000).map((k) => [k.id, k]));
+      mesclarDex(pokedex, dexMud, dexFora, true);
       return;
     }
+    mesclarDex(pokedex, dexMud, dexFora, false);
     Object.assign(eu.campos, resto);
     if (Array.isArray(todos)) eu.pokemons = new Map(todos.slice(0, 5000).map((k) => [k.id, k]));
     for (const k of lista(pkMud, 5000)) eu.pokemons.set(k.id, k);
@@ -193,6 +202,27 @@ function watchGame() {
     slot: k.slot == null ? null : numero(k.slot), held: numero(k.heldItemId),
   });
   // Leitura sob demanda (a aba pede quando precisa; nada disso fica em disco)
+  // Bestiário (Mercado > Bestiário): a mesma conta da tela do jogo (Mochila → Bestiário). A lista de espécies, os degraus e a chave da Pokédex
+  // vêm dos módulos públicos do próprio jogo (shared/bestiario.mjs e shared/pokedex.mjs, os mesmos que o cliente importa); os tipos de cada
+  // espécie, do catálogo que a /hunt já monta nesta página. Só leitura: nada é enviado ao jogo.
+  let huntsBrutas = [];
+  window.__pimBestiario = async () => {
+    try {
+      const P = window.__pokeidleHunt;
+      if (!eu.campos || !huntsBrutas.length) return JSON.stringify({ ok: false, motivo: 'A conta ainda está carregando.' });
+      if (!P || typeof P.carregarJogo !== 'function') return JSON.stringify({ ok: false, motivo: 'A /hunt não carregou nesta conta (ela traz o catálogo de espécies).' });
+      const [b, dx, jogo] = await Promise.all([import(`${location.origin}/shared/bestiario.mjs`), import(`${location.origin}/shared/pokedex.mjs`), P.carregarJogo()]);
+      const listaB = b.especiesDoBestiario(huntsBrutas, (id) => jogo.especies.get(id));
+      const dex = eu.pokedex || {};
+      // como o cliente lê uma espécie: a entrada da chave e, se o id for outro, a entrada antiga pelo id
+      const abates = (pokeId, chave) => numero(dex[chave] && dex[chave].k) + (pokeId !== chave ? numero(dex[pokeId] && dex[pokeId].k) : 0);
+      const especies = listaB.slice(0, 3000).map((e) => [numero(e.pokeId), texto((jogo.especies.get(e.pokeId) || {}).name), e.tipos.map(texto), numero(e.nivel), abates(e.pokeId, e.chave)]);
+      return JSON.stringify({ ok: true, nivel: numero(eu.campos.level), degraus: b.BESTIARIO_DEGRAUS.map((g) => [numero(g.abates), numero(g.bp)]), especies });
+    } catch (e) {
+      return JSON.stringify({ ok: false, motivo: `Não deu para montar o Bestiário (${texto(String((e && e.message) || e)).slice(0, 120)}).` });
+    }
+  };
+
   window.__pimMercadoDados = () => {
     const c = eu.campos || {};
     return JSON.stringify({
@@ -275,6 +305,206 @@ function watchGame() {
       } catch (_) { /* um pokémon estranho não derruba a lista */ }
     }
     return JSON.stringify({ ok: true, min: { nota: numero(MIN.nota) || 3.5, level: numero(MIN.level) || 50 }, pokemons: r });
+  };
+
+  // Botão "Avaliar" (calculadora): os números do pokémon direto dos dados que o jogo já mandou à conta, sem depender do texto da tela.
+  // Com a ficha de um pokémon SEU aberta, é ele (a ficha mostra "Identidade #id", o mesmo id do jogo, shared/codigo-pokemon.mjs);
+  // sem ficha aberta, é o pokémon em campo. Ficha de pokémon de outro jogador (Mercado, perfil) devolve "alheio" e o app lê o texto.
+  // Stats-base, refino e a nota oficial saem dos módulos públicos do jogo (os mesmos dos Preços). Só leitura.
+  // A espécie como o jogo a vê (formas de Hisui/Alola/Galar, Outland, Orre, Megas): nome, tipos, stats-base, se é lendária e se
+  // ainda evolui. A calculadora só tem as 1025 espécies normais; sem isto um "Hisuian Typhlosion" virava o Typhlosion comum.
+  const especieDoJogo = (J, esp) => {
+    if (!esp || typeof esp !== 'object') return null;
+    const b = J.nota.basesDaEspecie(esp) || {};
+    const chaves = [['hp', 'hp'], ['atk', 'atk'], ['def', 'def'], ['spatk', 'spAtk'], ['spdef', 'spDef'], ['spd', 'speed']];
+    let evolui = Number(esp.evolvesToId) > 0;
+    try { evolui = J.ramif.evolucoesFinais(esp, (id) => J.especies.get(id)).some((a) => a && a.pokeId !== esp.pokeId); } catch (_) { /* fica o evolvesToId */ }
+    let lendario = null;
+    try { lendario = !!J.mist.ehLendarioOuMitico(esp.pokeId); } catch (_) { /* sem a regra do jogo, a calculadora usa a dela */ }
+    const id = numero(esp.pokeId);
+    return {
+      pokeId: id, nome: texto(esp.name), tipos: [esp.type1, esp.type2].map((t) => texto(t).toLowerCase()).filter(Boolean),
+      base: Object.fromEntries(chaves.map(([c, g]) => [c, numero(b[g])])), lendario, evolui,
+      dex: id >= 1 && id <= 1025 ? id : id >= 13000 && id < 14000 ? id % 1000 : 0,
+    };
+  };
+  // ficha de pokémon de outro jogador (Mercado, perfil): a espécie pelo nome no topo da ficha ("HISUIAN TYPHLOSION · APELIDO")
+  const especieDaFichaAlheia = async (ficha) => {
+    try {
+      const J = await carregarNotaJogo();
+      const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+      const porNome = new Map();
+      for (const e of J.especies.values()) if (e && e.name) { const n = norm(e.name); if (!porNome.has(n)) porNome.set(n, e); }
+      for (const l of String(ficha.innerText || '').split('\n').slice(0, 12)) {
+        const n = norm(l.split('·')[0]);
+        if (porNome.has(n)) return especieDoJogo(J, porNome.get(n));
+      }
+    } catch (_) { /* a calculadora tenta pelo texto */ }
+    return null;
+  };
+  window.__pimFichaPokemon = async () => {
+    try {
+      let id = 0, fonte = 'ativo';
+      const ficha = document.querySelector('#ficha');
+      if (ficha && !ficha.classList.contains('hidden')) {
+        const m = /identidade\s*#\s*(\d{1,15})/i.exec(ficha.innerText || '');
+        if (!m) return JSON.stringify({ ok: false, motivo: 'alheio', especieJogo: await especieDaFichaAlheia(ficha) });
+        id = Number(m[1]); fonte = 'ficha';
+      }
+      if (!eu.campos) return JSON.stringify({ ok: false, motivo: 'carregando' });
+      if (fonte === 'ativo') id = numero(eu.campos.activeId);
+      const k = eu.pokemons.get(id) || eu.pokemons.get(String(id));
+      if (!k) return JSON.stringify({ ok: false, motivo: fonte === 'ficha' ? 'alheio' : 'sem-ativo', especieJogo: fonte === 'ficha' ? await especieDaFichaAlheia(ficha) : null });
+      const J = await carregarNotaJogo();
+      const { nota: N, refino, especies } = J;
+      const esp = especies.get(k.speciesId);
+      const base = N.basesDaEspecie(esp) || {};
+      const comRefino = k.refino ? refino.basesComRefino(esp, k.refino) : base;
+      const ivs = k.ivs && typeof k.ivs === 'object' ? k.ivs : {};
+      const chaves = [['hp', 'hp'], ['atk', 'atk'], ['def', 'def'], ['spatk', 'spAtk'], ['spdef', 'spDef'], ['spd', 'speed']];
+      const nota = N.notaMercadoDoPokemon(k, especies);
+      return JSON.stringify({
+        ok: true, fonte, id: numero(k.id), especie: numero(k.speciesId), nome: texto(esp && esp.name), apelido: texto(k.apelido || k.nick),
+        level: numero(k.level), pot: Math.min(5, Math.max(1, numero(k.potencia) || 1)), q: numero(k.quality ?? k.qualidade), shiny: !!k.shiny,
+        iv: Object.fromEntries(chaves.filter(([, g]) => ivs[g] != null).map(([c, g]) => [c, numero(ivs[g])])),
+        base: Object.fromEntries(chaves.map(([c, g]) => [c, numero(comRefino[g])])),
+        refine: Object.fromEntries(chaves.map(([c, g]) => [c, Math.max(0, numero(comRefino[g]) - numero(base[g]))])),
+        nota: Number.isFinite(Number(nota)) ? Math.round(Number(nota) * 1000) / 1000 : null,
+        especieJogo: especieDoJogo(J, esp),
+      });
+    } catch (e) {
+      return JSON.stringify({ ok: false, motivo: 'erro', erro: texto(String((e && e.message) || e)) });
+    }
+  };
+
+  // Guia > Shiny WishList: os shinies da conta com a nota de agora e a nota em cada evolução final possível (a régua do jogo, a mesma
+  // dos Preços), para o app cruzar com os pedidos da lista. Só leitura.
+  window.__pimShinies = async () => {
+    let J;
+    try { J = await carregarNotaJogo(); } catch (e) { return JSON.stringify({ ok: false, erro: texto(e && e.message) || 'erro' }); }
+    if (!eu.campos) return JSON.stringify({ ok: false, erro: 'A conta ainda está carregando.' });
+    const { nota: N, ramif, refino, especies } = J;
+    const get = (id) => especies.get(id);
+    const tres = (x) => (x == null || !Number.isFinite(Number(x)) ? null : Math.round(Number(x) * 1000) / 1000);
+    const out = [];
+    for (const k of [...eu.pokemons.values()].slice(0, 5000)) {
+      if (!k || !k.shiny) continue;
+      try {
+        const esp = get(k.speciesId);
+        const iv = k.iv != null ? k.iv : k.ivTotal != null ? k.ivTotal : k.ivs ? Object.values(k.ivs).reduce((s, v) => s + (Number(v) || 0), 0) : null;
+        const finais = [];
+        if (esp && iv != null && Number.isFinite(Number(iv))) {
+          for (const alvo of ramif.evolucoesFinais(esp, get)) {
+            const bl = N.basesDaEspecie(alvo);
+            const n = tres(N.notaPokemon({
+              iv: Math.round(Number(iv)), ivs: k.ivs, qualidade: Number(k.quality != null ? k.quality : k.qualidade) || 1,
+              potencia: Math.min(N.POTENCIA_MAX || 5, Math.max(N.POTENCIA_MIN || 1, Number(k.potencia) || 1)), shiny: true,
+              bases: k.refino ? refino.basesComRefino(alvo, k.refino) : bl, basesLimites: bl, basesAncestrais: alvo.notaAncestrais || null,
+            }).nota);
+            finais.push([texto(alvo.name), n]);
+          }
+        }
+        out.push({ id: numero(k.id), especie: numero(k.speciesId), nome: texto((esp && esp.name) || k.nome || k.name), apelido: texto(k.apelido || k.nick),
+          nivel: numero(k.level), potencia: numero(k.potencia) || 1, nota: tres(N.notaMercadoDoPokemon(k, especies)), finais });
+      } catch (_) { /* um pokémon estranho não derruba a lista */ }
+    }
+    return JSON.stringify({ ok: true, shinies: out.slice(0, 1000) });
+  };
+
+  // Tela PvP do app: a caixa da conta com o poder na luta e o alcance de cada pokémon, pelas mesmas contas do jogo: o "Poder" do time de PvP
+  // é shared/ginasios.mjs `poderNoGinasio` e o alcance é shared/pvp-tabuleiro.mjs `alcanceDaEspecie`, sobre o catálogo de combate que a /hunt
+  // monta nesta página (stats, tipos e golpes, como o cliente). Também a ficha das espécies que o app pede (as do meta da semana) e onde caçar
+  // cada uma, pelas hunts que o jogo mandou e pelas evoluções do catálogo. Só leitura: o time é montado no app e salvo no jogo pelo jogador.
+  const pvpJogo = { time: null, casas: null };
+  const casasLimpas = (x) => Object.fromEntries(Object.entries(x && typeof x === 'object' ? x : {}).slice(0, 5)
+    .map(([k, v]) => [String(numero(k)), numero(v)]).filter(([k, v]) => Number(k) > 0 && v >= 0 && v < 30));
+  const lerPvp = (txt) => {
+    try {
+      const p = JSON.parse(txt);
+      const time = p.timeSalvo !== undefined ? p.timeSalvo : p.time;
+      const casas = p.timeSalvo !== undefined ? p.casasSalvas : p.casas;
+      if (time !== undefined) pvpJogo.time = lista(time, 5).map(numero).filter(Boolean);
+      if (casas !== undefined) pvpJogo.casas = casasLimpas(casas);
+    } catch (_) { /* mensagem incompleta */ }
+  };
+  window.__pimPvp = async (pedidos) => {
+    try {
+      const P = window.__pokeidleHunt;
+      if (!eu.campos) return JSON.stringify({ ok: false, motivo: 'A conta ainda está carregando.' });
+      if (!P || typeof P.carregarJogo !== 'function') return JSON.stringify({ ok: false, motivo: 'A /hunt não carregou nesta conta (ela traz o catálogo de espécies).' });
+      const imp = (c) => import(`${location.origin}/shared/${c}.mjs`);
+      const [gin, tab, rank, jogo] = await Promise.all([imp('ginasios'), imp('pvp-tabuleiro'), imp('pvp-rank').catch(() => ({})), P.carregarJogo()]);
+      const esp = (id) => jogo.especies.get(Number(id));
+      const tiposDe = (e) => [e.type1, e.type2].map((t) => texto(t).toLowerCase()).filter(Boolean);
+      const nivelMin = numero(rank.PVP_NIVEL_MIN) || 150;
+      const caixa = [];
+      let abaixo = 0;
+      for (const k of [...eu.pokemons.values()].slice(0, 5000)) {
+        const e = k && esp(k.speciesId);
+        if (!e) continue;
+        if (numero(k.level) < nivelMin) { abaixo++; continue; }
+        let poder = 0;
+        try { poder = numero(gin.poderNoGinasio(k, e)); } catch (_) { /* fica sem poder */ }
+        caixa.push([numero(k.id), numero(k.speciesId), texto(e.name || k.nome), texto(k.apelido || k.nick), numero(k.level), !!k.shiny, poder, tab.alcanceDaEspecie(e), tiposDe(e)]);
+      }
+      caixa.sort((a, b) => b[6] - a[6]);
+      // onde caçar: cada espécie das hunts e tudo em que ela evolui (a cadeia direta e as evoluções finais, que cobrem as ramificadas)
+      const onde = new Map();
+      const ids = lista(pedidos, 300).map(numero).filter(Boolean);
+      if (ids.length) {
+        let J = null;
+        try { J = await carregarNotaJogo(); } catch (_) { /* sem evoluções: só a própria espécie */ }
+        const get = (id) => (J && J.especies.get(id)) || esp(id);
+        const quer = new Set(ids);
+        const anotar = (alvo, h, de) => {
+          if (!quer.has(alvo)) return;
+          const atual = onde.get(alvo);
+          if (!atual || numero(h.nivel) < atual.nivel) onde.set(alvo, { nivel: numero(h.nivel), hunt: texto(h.nome), regiao: texto(h.regiao), de });
+        };
+        for (const h of huntsBrutas) {
+          for (const s of lista(h && h.especies, 40)) {
+            const id = numero(s && s.pokeId);
+            const e = get(id);
+            if (!e) continue;
+            const nome = texto(e.name);
+            anotar(id, h, '');
+            let x = e;
+            for (let passo = 0; passo < 4 && x && numero(x.evolvesToId); passo++) { x = get(numero(x.evolvesToId)); if (x) anotar(numero(x.pokeId), h, nome); }
+            if (J) { try { for (const f of J.ramif.evolucoesFinais(e, get)) if (f && f.pokeId !== id) anotar(numero(f.pokeId), h, nome); } catch (_) { /* sem ramificadas */ } }
+          }
+        }
+      }
+      const especies = ids.map((id) => {
+        const e = esp(id);
+        if (!e) return null;
+        const o = onde.get(id);
+        return [id, texto(e.name), tiposDe(e), tab.alcanceDaEspecie(e), o ? [o.hunt, o.nivel, o.regiao, o.de] : null];
+      }).filter(Boolean);
+      return JSON.stringify({ ok: true, nivel: numero(eu.campos.level), nivelMin, abaixo, caixa: caixa.slice(0, 800), especies, jogo: pvpJogo.time ? { time: pvpJogo.time, casas: pvpJogo.casas || {} } : null });
+    } catch (e) {
+      return JSON.stringify({ ok: false, motivo: `Não deu para ler a caixa (${texto(String((e && e.message) || e)).slice(0, 120)}).` });
+    }
+  };
+
+  // O catálogo inteiro de espécies (nome, tipos e alcance no tabuleiro), para a tela PvP reconhecer os nomes de uma luta colada do tracker
+  // (Megas e formas do jogo incluídas). Não depende de login: só da /hunt, que traz o catálogo.
+  window.__pimPvpCatalogo = async () => {
+    try {
+      const P = window.__pokeidleHunt;
+      if (!P || typeof P.carregarJogo !== 'function') return '';
+      const [tab, jogo] = await Promise.all([import(`${location.origin}/shared/pvp-tabuleiro.mjs`), P.carregarJogo()]);
+      const lista = [];
+      for (const e of jogo.especies.values()) {
+        const id = numero(e && e.pokeId);
+        const nome = texto(e && e.name);
+        if (!id || !nome) continue;
+        let alc = 0;
+        try { alc = numero(tab.alcanceDaEspecie(e)); } catch (_) { /* sem alcance */ }
+        lista.push([id, nome, [e.type1, e.type2].map((t) => texto(t).toLowerCase()).filter(Boolean), alc]);
+        if (lista.length >= 6000) break;
+      }
+      return JSON.stringify(lista);
+    } catch (_) { return ''; }
   };
 
   // Em que luta a conta está, pela mesma regra do aviso de "sair da página" do jogo (fora do Centro: arena do boss, Arena Mística ou
@@ -373,7 +603,11 @@ function watchGame() {
       if (!avaliar(pocoes)) return null;
       return pocoes.filter((p) => p.custo < Infinity).sort((a, b) => a.custo - b.custo || b.util - a.util)[0] || null;
     };
-    /** O que comprar de um tipo: abaixo de `abaixo` começa, e compra até `manter` (em várias compras, se for o caso). */
+    /**
+     * O que comprar de um tipo: abaixo de `abaixo` começa, e compra até `manter`. Compra no máximo: o que falta de uma vez (até 9.999 por
+     * pedido, o teto do jogo). Sem ouro para tudo, junta ouro até dar um lote de pelo menos 1/4 do que falta, em vez de comprar de pouco em
+     * pouco enquanto o ouro da caça entra; só com o estoque zerado compra o que der. `{ espera: true }` = está juntando ouro para este tipo.
+     */
     const planejar = (tipo, regra, conta, item) => {
       if (!regra.liga) { enchendo[tipo] = false; return null; }
       const alvo = Math.max(regra.manter, regra.abaixo);
@@ -381,8 +615,16 @@ function watchGame() {
       if (!enchendo[tipo] && conta >= regra.abaixo) return null;
       enchendo[tipo] = true;
       if (!item || !(item.preco > 0)) return null;
-      const qtd = Math.min(MAX_QTD, alvo - conta, Math.floor((numero(eu.campos.gold) - config.ouroMinimo) / item.preco));
-      if (qtd < 1) { anotarUmaVez(`ouro:${tipo}`, `${item.nome}: o ouro está no mínimo (${fmtN(config.ouroMinimo)}); compra quando passar de ${fmtN(config.ouroMinimo + item.preco)}`); return null; }
+      const falta = Math.min(MAX_QTD, alvo - conta);
+      const cabe = Math.max(0, Math.floor((numero(eu.campos.gold) - config.ouroMinimo) / item.preco));
+      const lote = Math.min(falta, Math.max(1, Math.ceil(falta / 4)));
+      let qtd = 0;
+      if (cabe >= falta) qtd = falta;
+      else if (cabe >= lote || (conta <= 0 && cabe >= 1)) qtd = cabe;
+      if (qtd < 1) {
+        anotarUmaVez(`ouro:${tipo}`, `${item.nome}: juntando ouro para comprar ${fmtN(lote)} ou mais de uma vez (precisa passar de ${fmtN(config.ouroMinimo + lote * item.preco)} de ouro)`);
+        return { espera: true, tipo };
+      }
       umaVez.delete(`ouro:${tipo}`);
       return { tipo, item, qtd, conta };
     };
@@ -409,10 +651,22 @@ function watchGame() {
       }
       if (agora < proxima || agora < pausaAte) return;
       const pocoes = loja('heal'), revives = loja('revive');
-      // primeiro o que mantém o pokémon de pé, se o ouro não der para tudo
-      const pedido = planejar('pocoes', config.pocoes, total(pocoes), escolherPocao(pocoes))
-        || planejar('revives', config.revives, total(revives), revives[0])
-        || planejar('bolas', config.bolas, numero(eu.campos.balls && eu.campos.balls[config.bolas.id]), bolaEscolhida());
+      // a ordem pedida pelo jogador: pokébolas, depois poções, depois revives. Enquanto um tipo de cima junta ouro para o lote dele, os de
+      // baixo esperam (o ouro fica guardado para ele); a exceção é um tipo com o estoque zerado, que compra assim mesmo.
+      const ordem = [
+        ['bolas', config.bolas, numero(eu.campos.balls && eu.campos.balls[config.bolas.id]), bolaEscolhida()],
+        ['pocoes', config.pocoes, total(pocoes), escolherPocao(pocoes)],
+        ['revives', config.revives, total(revives), revives[0]],
+      ];
+      let pedido = null, guardando = false;
+      for (const [tipo, regraTipo, conta, item] of ordem) {
+        const p = planejar(tipo, regraTipo, conta, item);
+        if (!p) continue;
+        if (p.espera) { guardando = true; continue; }
+        if (guardando && conta > 0) continue;
+        pedido = p;
+        break;
+      }
       if (!pedido) return;
       pendente = { ...pedido, em: agora };
       proxima = agora + INTERVALO;
@@ -828,7 +1082,15 @@ function watchGame() {
   } catch (_) { /* sem fetch: o aviso de voto só não aparece */ }
 
   // Pedidos aceitos: só consultas de leitura (qualquer outro formato é recusado). Compra, venda, cancelamento e oferenda não existem aqui.
-  window.__pimMercadoPedir = (pedido) => {
+  // O Mercado da Comunidade aberto no jogo (a janela #modal com data-modal="community"): cada resposta de mercado que chega faz o jogo
+  // redesenhar a lista dele, e quem está olhando perde o lugar. As consultas automáticas do monitor esperam enquanto ele estiver aberto.
+  const mercadoDoJogoAberto = () => {
+    const m = document.querySelector('#modal');
+    const caixa = m && m.querySelector('.modal-caixa');
+    return !!(m && caixa && !m.classList.contains('hidden') && caixa.dataset.modal === 'community');
+  };
+  window.__pimMercadoPedir = (pedido, opcoes) => {
+    if (opcoes && opcoes.naoAtrapalhar === true && mercadoDoJogoAberto()) return 'mercado-aberto';
     if (!socketJogo || socketJogo.readyState !== 1 || !pedido || typeof pedido !== 'object') return false;
     const moeda = ['gold', 'orb'].includes(pedido.moeda) ? pedido.moeda : '';
     const filtros = { busca: '', criterios: [], elementos: [], categoria: '', soShiny: false, soP5: false, pagina: 0 };
@@ -867,6 +1129,7 @@ function watchGame() {
     const cab = event.data.slice(0, 40);
     if (cab.includes('"t":"market"')) { lerMercado(event.data); return; }
     if (cab.includes('"t":"batalha"')) { lerBatalha(event.data); return; }
+    if (cab.includes('"t":"pvp"')) { lerPvp(event.data); return; }   // só o time de PvP salvo no jogo (ids e casas), para a tela PvP
     // o campo de batalha (vários por segundo): só a Auto Captura lê, e só quando está ligada
     if (cab.includes('"t":"campo')) { automacao.campo(event.data, cab.includes('"t":"campo.init"')); return; }
     if (cab.includes('"t":"erro"')) {
@@ -918,8 +1181,10 @@ function watchGame() {
         if (Object.keys(bolas).length) emitir({ tipo: 'bolas', bolas });
         const hunts = lista(pacote.hunts, 1500).map((h) => ({ slug: texto(h && h.slug), nome: texto(h && h.nome), nivel: numero(h && h.nivel), regiao: texto(h && h.regiao) })).filter((h) => h.slug && h.nivel);
         if (hunts.length) emitir({ tipo: 'hunts', hunts });
+        huntsBrutas = lista(pacote.hunts, 1500);   // com as espécies de cada hunt: a base do Bestiário
         // os chefes que têm arena (nível, entrada e a chance de cada drop, a mesma tabela com que o servidor sorteia) e a arte do catálogo
         const catalogoBoss = new Map(lista(pacote.bossesCatalogo, 300).map((b) => [texto(b && b.key), b || {}]));
+        const lerDropChefe = (d) => ({ itemId: numero(d && d.itemId), nome: texto(d && (d.nome || d.name)), chance: numero(d && d.chance) });
         const chefes = lista(pacote.bossesJogaveis, 120).map((b) => {
           const c = catalogoBoss.get(texto(b && b.key)) || {};
           const ent = b && b.entrada && typeof b.entrada === 'object' ? b.entrada : null;
@@ -929,7 +1194,10 @@ function watchGame() {
             t1: texto((b && b.type1) || c.type1) || null, t2: texto((b && b.type2) || c.type2) || null,
             regiao: texto((b && b.regiao) || c.regiao), posicao: numero(c.posicao ?? (b && b.posicao)), premio: texto(b && b.premio),
             entrada: ent ? { itemId: numero(ent.itemId), qtd: numero(ent.qtd) || 1, nome: texto(ent.nome) } : null,
-            drops: lista(b && b.drops, 20).map((d) => ({ itemId: numero(d && d.itemId), nome: texto(d && (d.nome || d.name)), chance: numero(d && d.chance) })).filter((d) => d.itemId),
+            drops: lista(b && b.drops, 20).map(lerDropChefe).filter((d) => d.itemId),
+            // o prêmio gira dentro da trinca todo dia às 18:00: os drops de cada prêmio, para o app mostrar o de hoje sem esperar outro welcome
+            porPremio: Object.fromEntries(['tm', 'mega', 'tickets'].map((pr) => [pr, lista(b && b.dropsPorPremio && b.dropsPorPremio[pr], 20).map(lerDropChefe).filter((d) => d.itemId)])
+              .filter(([, l]) => l.length)),
           };
         }).filter((b) => b.k && b.n);
         if (chefes.length) emitir({ tipo: 'bosses', chefes });
@@ -1107,6 +1375,15 @@ if (location.protocol === 'https:' && location.hostname === 'pokeidle.io' && win
     window.addEventListener('message', (event) => {
       if (event.source !== window || event.origin !== location.origin || !event.data || typeof event.data.__pimMercado !== 'object') return;
       ipcRenderer.sendToHost('game-market', event.data.__pimMercado);
+    });
+    // Shiny WishList da /hunt: faz o papel do wishlist-ponte.js da extensão (o pedido vem da página, a lista vem do app)
+    window.addEventListener('message', (event) => {
+      const d = event.data;
+      if (event.source !== window || event.origin !== location.origin || !d || d.tipo !== 'pih:wishlist:pedir' || typeof d.id !== 'string') return;
+      const id = d.id.slice(0, 40);
+      ipcRenderer.invoke('hunt-wishlist')
+        .then((r) => window.postMessage({ tipo: 'pih:wishlist:lista', id, ...(r && typeof r === 'object' ? r : { erro: 'sem resposta' }) }, location.origin))
+        .catch((e) => window.postMessage({ tipo: 'pih:wishlist:lista', id, erro: String((e && e.message) || e) }, location.origin));
     });
     webFrame.executeJavaScript(`(${watchGame.toString()})()`).catch(() => {});
   } catch (_) { /* página ainda não pronta */ }

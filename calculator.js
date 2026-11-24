@@ -3,7 +3,8 @@ const KEYS = ['hp','atk','def','spatk','spdef','spd'];
 const LABEL = {hp:'HP',atk:'ATK',def:'DEF',spatk:'Sp.ATK',spdef:'Sp.DEF',spd:'SPD'};
 const EXP = {hp:.95,atk:.8,def:.8,spatk:.8,spdef:.8,spd:.95};
 const POT = [1,1.05,1.10,1.25,2];
-const SPRITE = (id,shiny)=>`assets/sprites/${shiny?'shiny/':''}${id}.png`;
+// número do jogo ou da PokeAPI -> sprite (sprite.js: formas, Megas, Outland e Orre)
+const SPRITE = (id,shiny)=>window.pimSprite?window.pimSprite(id,shiny):`assets/sprites/${shiny?'shiny/':''}${id}.png`;
 
 const f = (n,d=2)=>Number(n).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
 const fi = n=>Math.round(n).toLocaleString('pt-BR');
@@ -102,7 +103,8 @@ async function buscarEspecie(idOrName){
 }
 function updateSprite(){
   const img=$('spimg');
-  if(cur.id){ img.hidden=false; img.src=SPRITE(cur.id,$('shiny').checked); } else img.hidden=true;
+  const sp=cur.sprite||cur.id;
+  if(sp){ img.hidden=false; img.src=SPRITE(sp,$('shiny').checked); } else img.hidden=true;
   $('spmeta').innerHTML=(cur.types||[]).map(t=>`<span class="tag" style="background:${TYPECOL[t]||'#556'}">${t}</span>`).join('');
 }
 /* autocomplete */
@@ -299,7 +301,7 @@ function render(o){
   const {p,stats,total,s,nota,notaOfficial,v,VT,checks,tips,R,keyStats,ivSum,m}=o;
   $('result').style.display='block'; $('empty').style.display='none';
   $('verdict').className='verdict '+v;
-  $('verdict').innerHTML=`${cur.id?`<img src="${SPRITE(cur.id,p.shiny)}" alt="">`:''}
+  $('verdict').innerHTML=`${(cur.sprite||cur.id)?`<img src="${SPRITE(cur.sprite||cur.id,p.shiny)}" alt="">`:''}
     <div class="vd-lutar"><div class="vt">${ic(VT_IC[v])}Para lutar: ${VT[v][0].charAt(0).toLowerCase()+VT[v][0].slice(1)}</div><div class="vs"><b>${cur.name?pretty(cur.name):'Pokémon'}</b>${cur.types.length?' · '+cur.types.map(t=>t[0].toUpperCase()+t.slice(1)).join('/'):''} · Nv ${p.level} · P${p.pot}${p.shiny?` · ${ic('sparkles')} Shiny`:''}<br>${VT[v][1]}</div></div>
     <div class="notaBox">${p.legend?`<b style="color:#ff6ec7">INESTIMÁVEL</b><small>Nascimento: Lendário/Mítico, ×4 passa do topo da régua</small>`:(()=>{const bi=bandIdx(nota),[bn,bc]=BANDS[bi];return `<b style="color:${bc}">${notaOfficial?'':'≈ '}${f(nota,notaOfficial?3:2)}</b><small>Nascimento: nota / 10 ${notaOfficial?'(oficial)':'(estimada)'}<br><span style="color:${bc}">${bn}</span>${bi<9?` · faltam ${f(bi+1-nota,2)} p/ ${BANDS[bi+1][0]}`:''}</small>`})()}</div>`;
   const ST={ok:'OK',warn:'ALERTA',bad:'RUIM',info:'INFO'};
@@ -407,18 +409,48 @@ async function porNome(nm){
   }
   return false;
 }
-// ordem: linha "Espécie:" da ficha > número da Pokédex > demais nomes (nunca o título/apelido)
+// sprite de uma forma que o banco local não tem ("Hisuian Typhlosion", "Magma Magcargo", "Mega Charizard X"): o da espécie
+// comum cujo nome aparece dentro do nome da forma, o trecho mais longo primeiro
+function dexPorNome(nm){
+  const tk=slug(nm).split('-').filter(Boolean);
+  for(let n=tk.length;n>=1;n--) for(let i=0;i+n<=tk.length;i++){ const hit=POKE_BY_NAME.get(tk.slice(i,i+n).join('-')); if(hit) return hit[0]; }
+  return 0;
+}
+// a espécie como o jogo a vê, lida pelo Pokemulti na conta: vale para formas regionais, Outland, Orre e Megas
+function usarEspecieJogo(e){
+  if(!e||typeof e!=='object'||typeof e.nome!=='string'||!e.nome.trim()) return false;
+  const base={}; for(const k of KEYS){ const v=Number(e.base&&e.base[k]); if(!(v>0)) return false; base[k]=v; }
+  const nome=e.nome.trim().slice(0,60);
+  const dex=Number.isInteger(e.dex)&&POKE_BY_ID.has(e.dex)?e.dex:dexPorNome(nome);
+  const types=(Array.isArray(e.tipos)?e.tipos:[]).map(t=>String(t).toLowerCase()).filter(t=>TYPECOL[t]).slice(0,2);
+  // o número que a calculadora usa: Outland pelo número do jogo (2001+), Mega pelo da PokeAPI (10001+), o resto pela Pokédex nacional;
+  // o sprite é o da própria forma quando a PokeAPI tem (Hisui, Alola, Galar, Megas...)
+  const pid=Number(e.pokeId)||0, forma=(window.PIM_SPRITE_FORMAS||{})[pid];
+  const mega=/^(mega|primal) /i.test(nome)&&forma>10000, outland=pid>=2001&&pid<2059;
+  cur={id:outland?pid:mega?forma:(dex||null),name:slug(nome),types,base,sprite:forma||(pid>=13000&&pid<14000?pid%1000:0)||dex||null};
+  $('species').value=nome;
+  KEYS.forEach(k=>$('b_'+k).value=base[k]);
+  $('stage').value=e.evolui?'mid':'final';
+  $('legend').checked=typeof e.lendario==='boolean'?e.lendario:!!(window.PokeWiki&&window.PokeWiki.ehLendario(nome));
+  updateSprite(); refreshRefTotal(); return true;
+}
+// ordem: espécie lida do jogo > linha "Espécie:" da ficha > número da Pokédex > demais nomes (nunca o título/apelido)
 async function findSpecies(d){
+  if(d.especieJogo&&usarEspecieJogo(d.especieJogo)) return true;
   const n=d.nLinha||0;
   for(const nm of d.names.slice(0,n)) if(await porNome(nm)) return true;
   if(d.dex&&d.dex<=1025&&await pickSpecies(d.dex)) return true;
   for(const nm of d.names.slice(n)) if(await porNome(nm)) return true;
   return false;
 }
-async function importSheet(){
+async function importSheet(especieJogo){
   const st=$('pasteStatus'); st.className=''; const raw=$('paste').value.trim();
   if(!raw){st.textContent='Cole a ficha primeiro.';return}
-  const d=parseSheet(raw); const got=[];
+  await importarDados({...parseSheet(raw),especieJogo:especieJogo||null});
+}
+// preenche a calculadora com os dados de uma ficha: os do texto colado (parseSheet) ou os que o Pokemulti leu direto da conta
+async function importarDados(d,origem){
+  const st=$('pasteStatus'); st.className=''; const got=[];
   window.__ident=d.ident||'';
   if(!SPECIES.length) await loadList();
   const ok=await findSpecies(d);
@@ -455,7 +487,7 @@ async function importSheet(){
     got.push('nota oficial '+f(d.nota,3)+' (entra no histórico e na calibração)');
   }
   st.className=got.some(g=>g.startsWith('⚠'))?'err':'good';
-  st.textContent='Importado: '+got.join(' · ')+'.'+warn;
+  st.textContent=(origem||'Importado')+': '+got.join(' · ')+'.'+warn;
   evaluate(true);
 }
 function setQual(q){ $('qual').value=q; $('qualR').value=q; }
@@ -528,11 +560,24 @@ loadList();
 window.addEventListener('message',async e=>{
   if(e.source!==window.parent) return;
   const d=e.data;
+  // os números do pokémon lidos direto dos dados do jogo na conta (ficha aberta ou o pokémon em campo): não depende do texto da tela
+  if(d&&d.type==='pokeidle-pk'&&d.pk&&typeof d.pk==='object'){
+    const pk=d.pk, num=(x)=>(Number.isFinite(Number(x))?Number(x):undefined);
+    switchTab('eval');
+    window.__acct=d.account?String(d.account).slice(0,40):'';
+    $('paste').value='';
+    const lim=(o)=>Object.fromEntries(Object.entries(o&&typeof o==='object'?o:{}).filter(([k,v])=>KEYS.includes(k)&&Number.isFinite(Number(v))).map(([k,v])=>[k,Number(v)]));
+    const nome=typeof pk.nome==='string'?pk.nome.slice(0,60):'';
+    await importarDados({iv:lim(pk.iv),cur:{},base:lim(pk.base),refine:lim(pk.refine),level:num(pk.level),pot:num(pk.pot),q:num(pk.q),dex:num(pk.especie),
+      ident:pk.id?String(pk.id).replace(/\D/g,'').slice(0,15):'',names:nome?[nome]:[],nLinha:nome?1:0,nota:num(pk.nota)??null,shinyText:pk.shiny===true,especieJogo:pk.especieJogo},
+      (d.account?'['+String(d.account).slice(0,40)+'] ':'')+(pk.fonte==='ficha'?'Lido da ficha aberta no jogo':'Lido do pokémon em campo'));
+    return;
+  }
   if(!d||d.type!=='pokeidle-sheet'||typeof d.text!=='string') return;
   switchTab('eval');
   window.__acct=d.account?String(d.account).slice(0,40):'';
   $('paste').value=d.text.slice(0,20000);
-  await importSheet();
+  await importSheet(d.especieJogo&&typeof d.especieJogo==='object'?d.especieJogo:null);
   if(d.account) $('pasteStatus').textContent='['+String(d.account).slice(0,40)+'] '+$('pasteStatus').textContent;
 });
 

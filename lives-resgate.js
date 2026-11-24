@@ -15,7 +15,7 @@
 
   // o nome de cada bônus nos canais: "Bônus +15% XP PokeIdle (1h)", "Bônus de +15% Capture Boost (1h)", "… Secret Lure (1h)"
   const BONUS = {
-    xp: { nome: '+15% XP', palavra: '\\bxp\\b', custo: 300 },
+    xp: { nome: '+15% XP', palavra: '\\bxp\\b', custo: 300, custoKick: 200 },   // Wiki de 21/11/2026: o XP custa 200 na Kick
     captura: { nome: '+15% Captura', palavra: 'captur', custo: 500 },
     lure: { nome: '+15% Secret Lure', palavra: 'lure|shiny', custo: 1000 },
   };
@@ -23,6 +23,7 @@
   const ESPERA_RECUSA = 30 * 60000;      // resgate recusado: tenta de novo naquele canal em 30 min
   const JANELA_DEVOLUCAO = 30 * 60000;   // saldo que sobe bem mais do que assistir dá, até 30 min depois do resgate, é devolução
   const fmt = (n) => Number(n).toLocaleString('pt-BR');
+  const custoTxt = (b) => (b.custoKick ? `${fmt(b.custo)} na Twitch, ${fmt(b.custoKick)} na Kick` : fmt(b.custo));
   const dorme = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // ---------------- Registro dos resgates ----------------
@@ -86,7 +87,7 @@
       return texto(motivo);
     }
     if (Date.now() < c.retryAt) return texto(`esperando para tentar de novo (${c.erro})`);
-    const custo = c.custo || b.custo;
+    const custo = c.custo || (site === 'kick' && b.custoKick) || b.custo;
     if (t.pontos < custo) return texto(`juntando pontos para o ${b.nome}${c.horas ? ` de ${c.horas} h` : ''} (${fmt(t.pontos)} de ${fmt(custo)})`);
     const r = await chamar(t.chat, { canal, palavra: b.palavra, gastar: true });
     if (A.tiles.get(id) !== t) return false;
@@ -129,7 +130,7 @@
   function linhaConta(A) {
     const sel = el('select', { 'aria-label': `Resgate automático da conta ${A.i + 1}` },
       el('option', { value: 'off', text: 'Desligado' }),
-      ...Object.entries(BONUS).map(([k, b]) => el('option', { value: k, text: `${b.nome} (${fmt(b.custo)} pontos por hora)` })));
+      ...Object.entries(BONUS).map(([k, b]) => el('option', { value: k, text: `${b.nome} (${custoTxt(b)} pontos por hora)` })));
     sel.value = A.data.resgate;
     sel.addEventListener('change', async () => {
       const novo = sel.value, antes = A.data.resgate;
@@ -137,7 +138,7 @@
         const b = BONUS[novo];
         const ok = await window.pimConfirmar({
           titulo: `Resgatar sozinho na conta ${A.i + 1}?`,
-          texto: `O app gasta os pontos do canal desta conta no ${b.nome} (${fmt(b.custo)} pontos por hora), sempre o pacote mais barato do canal: o de 1 h, ou o de 10 h nos canais que só têm esse (${fmt(b.custo * 10)} pontos). Um por live a cada 2 min enquanto o saldo der; as horas somam no jogo. ` +
+          texto: `O app gasta os pontos do canal desta conta no ${b.nome} (${custoTxt(b)} pontos por hora), sempre o pacote mais barato do canal: o de 1 h, ou o de 10 h nos canais que só têm esse (${fmt(b.custo * 10)} pontos). Um por live a cada 2 min enquanto o saldo der; as horas somam no jogo. ` +
             'Só nos canais oficiais com as recompensas do PokeIdle ativas, com a live tocando. Se os pontos voltarem (Twitch ou Kick não vinculada no jogo), para e avisa. ' +
             'Na Twitch o resgate é feito clicando no chat; se não der certo, o motivo vai para o Registro dos resgates.',
           ok: 'Ligar o resgate', cancelar: 'Cancelar',

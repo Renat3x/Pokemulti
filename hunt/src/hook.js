@@ -38,9 +38,11 @@
   // ficam na fila para não perder nenhum delta.
   let mesclar = null;
   const fila = [];
-  import(`${location.origin}/shared/estado-delta.mjs`)
-    .then((m) => {
-      mesclar = m.criarMescladorDeEstado();
+  // A remontagem do estado (`shared/estado-delta.mjs`) vem embutida pelo boot.js, não de um import
+  // remoto. Até os módulos chegarem, os pacotes ficam na fila para não perder nenhum delta.
+  PIH.jogoPronto
+    .then(() => {
+      mesclar = PIH.criarMescladorDeEstado();
       for (const parcial of fila.splice(0)) entregarEstado(parcial);
     })
     .catch((err) => console.error('[pokeidle-hunt] estado-delta indisponível', err));

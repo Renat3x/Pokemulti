@@ -36,6 +36,15 @@ function keepAlive() {
   } catch (_) { /* ignora */ }
 }
 
+/** As lives não usam câmera nem microfone: sem a lista de dispositivos, o Chromium não sobe o serviço de captura de vídeo
+ *  (~140 MB) só porque a Twitch/Kick perguntaram quais câmeras existem. Não muda o player nem os pontos. */
+function semDispositivos() {
+  try {
+    const md = navigator.mediaDevices;
+    if (md) Object.defineProperty(md, 'enumerateDevices', { value: () => Promise.resolve([]), configurable: true });
+  } catch (_) { /* ignora */ }
+}
+
 /** Player: mudo por padrão, volta a tocar se parar, Twitch em 160p e só o vídeo na tela. */
 function player() {
   window.__kmMuted = true;
@@ -368,7 +377,7 @@ function resgatePagina() {
 
 /** Usa o chat já conectado na página do canal; só altera a apresentação. */
 function twitchLayout() {
-  let state = { enabled: false, expanded: false, showChat: true };
+  let state = { enabled: false, expanded: false, showChat: true, hideVideo: false };
   let lastReady;
   const changed = new Map();
   const style = (node, values) => {
@@ -392,6 +401,14 @@ function twitchLayout() {
     for (const node of changed.keys()) if (!node.isConnected) changed.delete(node);
     root.classList.toggle('pf-twitch-shared', state.enabled);
     root.classList.toggle('pf-twitch-points', state.enabled && state.showChat);
+    // lives ultra leves: o vídeo da Twitch some da tela como o da Kick (o player continua tocando; o chat fica à vista)
+    root.classList.toggle('pf-twitch-novideo', state.enabled && state.hideVideo === true);
+    if (!document.getElementById('pf-twitch-novideo-css')) {
+      const css = document.createElement('style');
+      css.id = 'pf-twitch-novideo-css';
+      css.textContent = '.pf-twitch-novideo .km-player video{visibility:hidden!important}';
+      (document.head || root).appendChild(css);
+    }
     window.__pfSetChatCompact?.(!state.expanded || !state.enabled);
     if (!state.enabled) return false;
     // A preferência salva da Twitch pode deixar o chat montado, mas com display:none.
@@ -555,6 +572,7 @@ const host = location.hostname;
 const isChat = /\/popout\//.test(location.pathname) && /chat/.test(location.pathname);
 
 inject(keepAlive);
+if (isChat || host === 'player.kick.com' || host === 'www.twitch.tv') inject(semDispositivos);
 
 // raid, momento e baú clicados na página: vão para o registro dos resgates do app
 window.addEventListener('message', (e) => {

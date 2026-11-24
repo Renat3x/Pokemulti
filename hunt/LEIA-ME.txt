@@ -1,3 +1,11 @@
-Extensão '/hunt for PokeIdle' v1.0.2 (versão userscript), sem alterações no código de src/ (só dividido por arquivo).
+Extensão '/hunt for PokeIdle' v1.0.23 (pacote do Firefox Add-ons de 21/11/2026), sem alterações no código de src/.
 Créditos: made by Liang. Esta pasta só é lida pelo app; os arquivos de src/ são injetados em cada conta do PokeIdle.
-Para atualizar: substitua os arquivos de src/ pela versão nova da extensão.
+
+Acréscimos do Pokemulti (fora de src/):
+- jogo-vivo.js: importa os módulos do jogo direto do pokeidle.io (como a /hunt fazia até a 1.0.2). O src/jogo-bundle.js
+  da loja só roda se isso falhar.
+- float.js e theme.css: a janela solta e o tema do app.
+- A Shiny WishList: o src/wishlist-ponte.js não roda; o mesmo pedido passa pelo webview-preload.js e o main.js busca a lista.
+
+Para atualizar: baixe o pacote novo (addons.mozilla.org/firefox/addon/hunt-for-pokeidle), substitua os arquivos de src/
+e confira em main.js (HUNT_ORDER) se a ordem dos scripts do manifest mudou.

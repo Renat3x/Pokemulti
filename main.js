@@ -108,8 +108,15 @@ const CHROME_FULL = process.versions.chrome;
 const CHROME_MAJOR = CHROME_FULL.split('.')[0];
 const BRANDS_HEADER = `"Chromium";v="${CHROME_MAJOR}", "Google Chrome";v="${CHROME_MAJOR}", "Not?A_Brand";v="99"`;
 const BRANDS_FULL_HEADER = `"Chromium";v="${CHROME_FULL}", "Google Chrome";v="${CHROME_FULL}", "Not?A_Brand";v="99.0.0.0"`;
+// Só nos endereços do login do Google. No jogo, na verificação da Cloudflare (o "Confirme que é humano" do login) e nas lives o navegador
+// se apresenta como ele é: a Cloudflare compara a marca dos cabeçalhos com a da página e a do quadro dela, e marca diferente trava a
+// verificação em "Verificando…".
+const HOSTS_DO_GOOGLE = /(^|\.)(google\.com|youtube\.com|gstatic\.com|googleapis\.com|googleusercontent\.com)$/;
 function applyChromeHints(ses) {
   ses.webRequest.onBeforeSendHeaders({ urls: ['https://*/*'] }, (details, callback) => {
+    let host = '';
+    try { host = new URL(details.url).hostname; } catch (_) { /* sem host */ }
+    if (!HOSTS_DO_GOOGLE.test(host)) { callback({ requestHeaders: details.requestHeaders }); return; }
     const headers = details.requestHeaders;
     for (const name of Object.keys(headers)) {
       const low = name.toLowerCase();
@@ -433,15 +440,20 @@ app.on('web-contents-created', (_e, contents) => {
 
 // Extensão "/hunt for PokeIdle" (pasta hunt/): lida uma vez e entregue ao preload
 // dos quadrantes, que a injeta na página do jogo. Só responde a pokeidle.io.
-const HUNT_ORDER = ['hook.js', 'game.js', 'engine.js', 'geo.js'];
+// A ordem é a do manifest da extensão (1.0.23), com os acréscimos do app no meio:
+// boot.js → módulos do jogo (jogo-vivo.js importa do jogo; o jogo-bundle.js embutido só roda se isso falhar) → o resto.
+const HUNT_ORDER = ['hook.js', 'game.js', 'ritmo.js', 'engine.js', 'geo.js'];
 let huntSources = null;
 function loadHuntSources() {
   if (huntSources) return huntSources;
   const dir = path.join(__dirname, 'hunt');
   const read = (...p) => fs.readFileSync(path.join(dir, ...p), 'utf8');
   try {
-    // src/ = extensão original; float.js (janela solta) entra antes do ui.js
-    const js = [...HUNT_ORDER.map((f) => read('src', f)), read('float.js'), read('src', 'ui.js')].join('\n;\n');
+    // src/ = extensão original; float.js (janela solta) entra antes do ui.js. O pacote embutido vira uma função
+    // guardada, chamada pelo jogo-vivo.js só quando os módulos ao vivo não vêm.
+    const embutido = `(globalThis.__pokeidleHunt ??= {}).__jogoEmbutido = function () {\n${read('src', 'jogo-bundle.js')}\n};`;
+    const js = [read('src', 'boot.js'), embutido, read('jogo-vivo.js'), ...HUNT_ORDER.map((f) => read('src', f)),
+      read('float.js'), read('src', 'ui.js'), read('src', 'prey.js')].join('\n;\n');
     // ui.css é o original; theme.css (tema + janela solta) vem depois e sobrepõe
     const css = read('src', 'ui.css') + '\n' + read('theme.css');
     huntSources = { js, css };
@@ -455,6 +467,104 @@ ipcMain.on('hunt-sources', (event) => {
   try { host = new URL(event.senderFrame.url).hostname; } catch (_) {}
   event.returnValue = host === 'pokeidle.io' ? { ...loadHuntSources(), tema: settings.tema, ritmo: { fps: settings.quadrosMapa, spriteMs: settings.spritesMs } } : { js: '', css: '' };
 });
+
+// Shiny WishList da /hunt (botão no painel "Onde caçar?"): na extensão, quem busca a lista é o wishlist-ponte.js, fora da
+// regra de conexões da página do jogo. Aqui o pedido vem pelo preload da conta e a busca sai daqui: só os dois endereços
+// fixos da extensão, sem cookie e sem nada da conta, e só quando alguém abre a lista. Guarda 5 min (as 4 contas usam a mesma).
+const WISHLIST_URLS = ['https://pokeidleguide.io/api/wishlist', 'https://pokeidle-gg.pages.dev/api/wishlist'];
+let wishlistCache = null;
+ipcMain.handle('hunt-wishlist', async (event) => {
+  let host = '';
+  try { host = new URL(event.senderFrame.url).hostname; } catch (_) {}
+  if (host !== 'pokeidle.io') return { erro: 'origem recusada' };
+  return buscarWishlist(false);
+});
+// a mesma lista para a aba Guia > Shiny WishList do app (o botão Atualizar dela ignora a cópia de 5 min)
+ipcMain.handle('app-wishlist', async (event, forcar) => (fromMain(event) ? buscarWishlist(forcar === true) : { erro: 'origem recusada' }));
+async function buscarWishlist(forcar) {
+  if (!forcar && wishlistCache && Date.now() - wishlistCache.em < 5 * 60 * 1000) return { dados: wishlistCache.dados, em: wishlistCache.em };
+  let erro = 'sem resposta';
+  for (const url of WISHLIST_URLS) {
+    try {
+      const r = await fetch(url, { credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const texto = await r.text();
+      if (texto.length > 2 * 1024 * 1024) throw new Error('resposta grande demais');
+      const dados = JSON.parse(texto);
+      if (!dados || typeof dados !== 'object') throw new Error('formato inesperado');
+      wishlistCache = { em: Date.now(), dados };
+      return { dados, em: wishlistCache.em };
+    } catch (e) { erro = String((e && e.message) || e); }
+  }
+  return { erro };
+}
+
+// Tela PvP: o meta da semana do tracker público do próprio jogo (pokeidle.io/tracker), as 200 espécies mais usadas de uma temporada e faixa de
+// rank. Só leitura, sem cookie e sem nada da conta, e só quando a tela PvP pede. Cada consulta fica guardada 12 h em pvp-meta.json, para não
+// pesar no servidor do jogo: são duas páginas de 100 (uns 70 KB) por temporada e faixa.
+const PVP_META_API = 'https://pokeidle.io/tracker/api/meta';
+const PVP_FAIXAS = ['todas', 'bronze', 'prata', 'ouro', 'platina', 'diamante', 'mestre'];
+const PVP_META_VALIDADE = 12 * 60 * 60 * 1000;
+const PVP_AMOSTRA_MIN = 5e6;   // a temporada que acabou de começar tem poucas partidas: até lá, vale a anterior
+let pvpMetaCache = null;
+const pvpMetaArquivo = () => path.join(app.getPath('userData'), 'pvp-meta.json');
+function pvpMetaGuardado() {
+  if (pvpMetaCache) return pvpMetaCache;
+  try { pvpMetaCache = JSON.parse(fs.readFileSync(pvpMetaArquivo(), 'utf8')); } catch (_) { pvpMetaCache = {}; }
+  if (!pvpMetaCache || typeof pvpMetaCache !== 'object') pvpMetaCache = {};
+  return pvpMetaCache;
+}
+async function pvpMetaPagina(temporada, faixa, pagina, limite) {
+  const q = new URLSearchParams({ ordem: 'uso', limite: String(limite), pagina: String(pagina) });
+  if (temporada) q.set('temporada', temporada);
+  if (faixa !== 'todas') q.set('faixa', faixa);
+  const r = await fetch(`${PVP_META_API}?${q}`, { credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const texto = await r.text();
+  if (texto.length > 2 * 1024 * 1024) throw new Error('resposta grande demais');
+  const j = JSON.parse(texto);
+  if (!j || !Array.isArray(j.linhas)) throw new Error('formato inesperado');
+  return j;
+}
+async function buscarMetaPvp(temporada, faixa, forcar) {
+  const tp = /^\d{4}-\d{2}-\d{2}$/.test(temporada) ? temporada : '';
+  const fx = PVP_FAIXAS.includes(faixa) ? faixa : 'todas';
+  const guardado = pvpMetaGuardado();
+  const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  try {
+    let alvo = tp;
+    let temporadas = null;
+    if (!alvo) {
+      // sem temporada pedida: a mais recente que já tem partidas suficientes
+      const lista = (await pvpMetaPagina('', fx, 0, 1)).temporadas;
+      temporadas = Array.isArray(lista) ? lista : [];
+      alvo = String((temporadas.find((t) => n(t && t.amostra) >= PVP_AMOSTRA_MIN) || temporadas[0] || {}).temporada || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(alvo)) throw new Error('sem temporada');
+    }
+    const chave = `${alvo}|${fx}`;
+    const g = guardado[chave];
+    if (!forcar && g && Date.now() - g.em < PVP_META_VALIDADE) return g;
+    const [a, b] = [await pvpMetaPagina(alvo, fx, 0, 100), await pvpMetaPagina(alvo, fx, 1, 100)];
+    const linhas = [...a.linhas, ...b.linhas].slice(0, 200).map((l) => [
+      n(l.id), String(l.nome || '').slice(0, 60), (Array.isArray(l.tipos) ? l.tipos : []).slice(0, 2).map((t) => String(t).toLowerCase().slice(0, 12)),
+      n(l.partidas), n(l.winrate), n(l.danoPorEntrada), n(l.recebidoPorEntrada), n(l.sobrevivencia), n(l.abatesPorEntrada),
+    ]).filter((l) => l[0] > 0);
+    const dados = {
+      em: Date.now(), temporada: alvo, faixa: fx, amostra: n(a.amostra), total: n(a.total), linhas,
+      temporadas: (temporadas || a.temporadas || []).slice(0, 20).map((t) => ({ temporada: String((t && t.temporada) || ''), amostra: n(t && t.amostra) })).filter((t) => /^\d{4}-\d{2}-\d{2}$/.test(t.temporada)),
+    };
+    guardado[chave] = dados;
+    // fica só o que foi usado por último (até 12 consultas)
+    for (const k of Object.keys(guardado).sort((x, y) => guardado[y].em - guardado[x].em).slice(12)) delete guardado[k];
+    try { fs.writeFileSync(pvpMetaArquivo(), JSON.stringify(guardado)); } catch (_) { /* fica só na memória */ }
+    return dados;
+  } catch (e) {
+    // sem rede: a última cópia guardada desta temporada e faixa, avisando que é antiga
+    const velho = Object.values(guardado).filter((d) => d && d.faixa === fx && (!tp || d.temporada === tp)).sort((x, y) => y.em - x.em)[0];
+    return velho ? { ...velho, antigo: true, erro: String((e && e.message) || e) } : { erro: String((e && e.message) || e) };
+  }
+}
+ipcMain.handle('pvp-meta', (event, temporada, faixa, forcar) => (fromMain(event) ? buscarMetaPvp(String(temporada || ''), String(faixa || ''), forcar === true) : { erro: 'origem recusada' }));
 
 // Configurações (só a interface do próprio app pode ler/alterar)
 ipcMain.handle('get-settings', (event) => {
@@ -559,6 +669,8 @@ ipcMain.handle('live-status-diag', (e) => (fromMain(e) ? liveStatus.diag() : nul
 const SAFE_EDGE_URL = /^https:\/\/([a-z0-9-]+\.)*(kick\.com|twitch\.tv|pokeidle\.io)(\/[A-Za-z0-9_\-/]*)?$/;
 // a página de voto do TopIdle que o próprio jogo informa (com o nick da conta na consulta)
 const SAFE_TOPIDLE_URL = /^https:\/\/(www\.)?topidle\.com\/[A-Za-z0-9_\-/]*(\?[A-Za-z0-9_\-=&%.]*)?$/;
+// as páginas do pokeidleguide.io que o Guia indica (Shiny WishList e as outras seções do site, todas por âncora)
+const SAFE_GUIA_URL = /^https:\/\/pokeidleguide\.io\/(#[a-z-]+)?$/;
 /** O chrome.exe instalado (para todos os usuários ou só para este), ou null. */
 function caminhoChrome() {
   for (const base of [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA]) {
@@ -584,7 +696,7 @@ function abrirNoNavegador(url) {
   padrao();
 }
 ipcMain.on('abrir-navegador', (e, url) => {
-  if (!fromMain(e) || typeof url !== 'string' || !(SAFE_EDGE_URL.test(url) || SAFE_TOPIDLE_URL.test(url))) return;
+  if (!fromMain(e) || typeof url !== 'string' || !(SAFE_EDGE_URL.test(url) || SAFE_TOPIDLE_URL.test(url) || SAFE_GUIA_URL.test(url))) return;
   abrirNoNavegador(url);
 });
 

@@ -26,10 +26,11 @@
 
 /* estado vazio dentro de uma lista ("Precisa de uma conta jogando"): o mesmo da tela cheia, no fluxo e menor */
 .vazio-cena.vazio-bloco { position: static; padding: 24px 16px 30px; pointer-events: auto; }
-.vazio-bloco .vazio-sprite { width: 96px; height: 96px; margin-bottom: -6px; }
+.vazio-bloco .vazio-sprite { width: 96px; height: 96px; margin-bottom: -6px; object-fit: scale-down; image-rendering: pixelated; }
 
 /* sprite de pokémon numa linha da lista: tamanho natural recortado ao centro (pixel nítido, sem reescala) */
-.mc-sprite { flex: none; width: 56px; height: 56px; margin: -8px 0; object-fit: none; image-rendering: pixelated; }
+/* sprites aparados (só o pokémon): o pequeno fica no tamanho natural, o grande encolhe até caber, sem cortar a cabeça */
+.mc-sprite { flex: none; width: 56px; height: 56px; margin: -8px 0; object-fit: scale-down; image-rendering: pixelated; }
 
 .mc-barra { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; }
 .mc-campo { display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-2); color: var(--tinta-2); min-width: 0; }
@@ -151,7 +152,7 @@ div.mc-estado:empty { display: none; }
 .mc-boss-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
 .mc-boss { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
 .mc-boss-topo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.mc-boss-img { width: 64px; height: 64px; object-fit: none; image-rendering: pixelated; background: var(--sup-campo); border: 1px solid var(--filete); border-radius: var(--r-2); flex: none; }
+.mc-boss-img { width: 64px; height: 64px; object-fit: scale-down; image-rendering: pixelated; background: var(--sup-campo); border: 1px solid var(--filete); border-radius: var(--r-2); flex: none; }
 .mc-boss-nome { display: flex; flex-direction: column; flex: 1; min-width: 80px; }
 .mc-boss-nome b { font-size: var(--fs-4); }
 .mc-boss-tipos { display: flex; gap: 4px; width: 100%; }
@@ -159,6 +160,7 @@ div.mc-estado:empty { display: none; }
 .mc-boss-linha b { font-variant-numeric: tabular-nums; }
 .mc-boss-drops { display: flex; flex-direction: column; }
 .mc-boss-drops > small { margin-bottom: 4px; font-size: var(--fs-1); font-weight: 600; }
+.mc-boss-drops > small.mc-boss-rot { margin: 6px 0 0; font-weight: 400; }
 .mc-boss .btn { width: 100%; }
 #mc-b-cartoes { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); margin-top: 12px; }
 
@@ -183,3 +185,28 @@ div.mc-estado:empty { display: none; }
   .pr-lote-linha { flex-wrap: wrap; }
   .pr-lote-preco { min-width: 0; align-items: flex-start; text-align: left; flex: 1 1 100%; }
 }
+
+/* Bestiário: os 18 tipos (bônus de agora) e a lista de espécies com a barra até o próximo degrau */
+.mc-bst-tipos { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin: 4px 0 6px; }
+.mc-bst-tipo { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; text-align: left; cursor: pointer; color: var(--tinta); font: inherit; }
+.mc-bst-tipo:hover { border-color: var(--filete-forte); }
+.mc-bst-tipo.on { border-color: var(--sol); box-shadow: inset 0 0 0 1px var(--sol); }
+.mc-bst-tipo-nome { font-size: var(--fs-1); font-weight: 600; color: var(--tinta-2); }
+.mc-bst-tipo b { font-size: var(--fs-4); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ok); }
+.mc-bst-tipo.zero b { color: var(--tinta-2); }
+.mc-bst-tipo small { font-size: var(--fs-1); }
+.mc-bst-prog { flex: none; width: 220px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.mc-bst-prog small { font-size: var(--fs-1); }
+.mc-bst-barra { width: 100%; height: 6px; border-radius: 3px; background: var(--sup-2); overflow: hidden; }
+.mc-bst-barra i { display: block; height: 100%; background: var(--mar); border-radius: 3px; }
+.mc-bst-max { color: var(--ok); }
+@media (max-width: 640px) { .mc-bst-prog { width: 140px; } }
+
+/* Shiny WishList: o pedido, a recompensa e os shinies das contas que servem */
+.mc-wl-intro { margin-top: 0; }
+.mc-wl-linha { align-items: flex-start; }
+.mc-wl-linha.tem { box-shadow: inset 3px 0 0 var(--ok); padding-left: 10px; }
+.mc-wl-serve { color: var(--ok); font-weight: 600; }
+.mc-wl-valor { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; text-align: right; }
+.mc-wl-valor b { font-size: var(--fs-4); font-variant-numeric: tabular-nums; }
+.mc-wl-valor small { font-size: var(--fs-1); }

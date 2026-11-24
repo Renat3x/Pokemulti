@@ -44,15 +44,21 @@ function setCalcOpen(open) {
 btnCalc.addEventListener('click', () => setCalcOpen(calcPanel.hidden));
 setCalcOpen(!!state.calcOpen);
 
-// Roda dentro da página do jogo: devolve o texto do menor bloco que contém a
-// ficha do pokémon (tem "Stats-base" e "IV somado"). Só texto, nunca HTML.
+// Roda dentro da página do jogo: devolve o texto da ficha de pokémon aberta (a janela #ficha do jogo). Sem ela, o do menor bloco
+// que tem "IV somado" e os stats ("Stats-base" na ficha de um pokémon seu, só "Stats atuais" na de um anúncio do Mercado). Só texto.
 const EXTRACT_SHEET = `(() => {
+  const ficha = document.querySelector('#ficha');
+  if (ficha && !ficha.classList.contains('hidden')) {
+    const t = ficha.innerText || '';
+    if (/iv somado/i.test(t)) return t.slice(0, 40000);
+  }
+  const stats = /stats-base|stats atuais/i;
   let best = '';
   for (const el of document.querySelectorAll('div,section,article,aside,main')) {
     const raw = el.textContent || '';
-    if (raw.length > 40000 || !/stats-base/i.test(raw) || !/iv somado/i.test(raw)) continue;
+    if (raw.length > 40000 || !stats.test(raw) || !/iv somado/i.test(raw)) continue;
     const t = el.innerText || '';
-    if (/stats-base/i.test(t) && /iv somado/i.test(t) && (!best || t.length < best.length)) best = t;
+    if (stats.test(t) && /iv somado/i.test(t) && (!best || t.length < best.length)) best = t;
   }
   return best;
 })()`;
@@ -456,16 +462,29 @@ function buildCell(i) {
   pintarSom();
   const focus = btn('arrows-maximize', `Ampliar esta conta (Ctrl+${i + 1})`, () => setFocus(grid.dataset.focus === String(i) ? -1 : i));
   ref.focusBtn = focus;
-  const calc = btn('calculator', 'Avaliar o pokémon com a ficha aberta nesta conta (abra a ficha no jogo primeiro)', async () => {
+  const calc = btn('calculator', 'Avaliar na calculadora o pokémon da ficha aberta nesta conta (sem ficha aberta, o pokémon em campo)', async () => {
     if (!ref.wv) return;
-    let text = '';
-    try { text = await ref.wv.executeJavaScript(EXTRACT_SHEET); } catch (_) {}
-    if (typeof text !== 'string' || !text.trim()) {
-      window.pimAvisar({ titulo: 'Nenhuma ficha aberta nesta conta', texto: 'No jogo, abra a ficha do pokémon (a tela com "Stats-base" e "IV somado") e clique de novo neste botão.' });
+    // 1º: os números direto dos dados que o jogo já mandou à conta (ficha de um pokémon seu, ou o pokémon em campo)
+    let dados = null;
+    try { dados = JSON.parse(await ref.wv.executeJavaScript('window.__pimFichaPokemon ? window.__pimFichaPokemon() : ""') || 'null'); } catch (_) { dados = null; }
+    if (dados && dados.ok) {
+      setCalcOpen(true);
+      calcFrame.contentWindow.postMessage({ type: 'pokeidle-pk', pk: dados, account: c.name }, '*');
       return;
     }
-    setCalcOpen(true);
-    calcFrame.contentWindow.postMessage({ type: 'pokeidle-sheet', text, account: c.name }, '*');
+    // 2º: ficha de pokémon de outro jogador (Mercado, perfil): o texto da ficha na tela
+    let text = '';
+    try { text = await ref.wv.executeJavaScript(EXTRACT_SHEET); } catch (_) {}
+    if (typeof text === 'string' && text.trim()) {
+      setCalcOpen(true);
+      calcFrame.contentWindow.postMessage({ type: 'pokeidle-sheet', text, account: c.name, especieJogo: (dados && dados.especieJogo) || null }, '*');
+      return;
+    }
+    const carregando = dados && dados.motivo === 'carregando';
+    window.pimAvisar({
+      titulo: carregando ? 'A conta ainda está carregando' : 'Nenhum pokémon para avaliar',
+      texto: carregando ? 'Espere a conta entrar no jogo e clique de novo.' : 'Coloque um pokémon em campo ou abra a ficha de um pokémon no jogo e clique de novo neste botão.',
+    });
   }, '', 'Avaliar');
 
   // O que se usa pouco fica no menu "⋯" da conta: tela inicial, recarregar, zoom do jogo e sair

@@ -575,7 +575,7 @@
   // sprite do pokémon da hunt (a hunt nova do jogo sem espécie na base fica com o quadro vazio, para a lista não desalinhar)
   function sprite(pid) {
     const img = el('img', 'mc-sprite'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
-    if (pid) img.src = `assets/sprites/${pid}.png`;
+    if (pid) img.src = window.pimSprite(pid);
     img.addEventListener('error', () => { img.removeAttribute('src'); });
     return img;
   }
@@ -633,7 +633,21 @@
   const parDoChefe = (i) => Math.floor(i / 2) + 1;
   // com a lista do jogo, a chance é a da tabela dele (fração por vitória); 0 = este chefe não solta isso
   const IDS_DROP = { peca: [59194, 40530], mega: [70014], megash: [70015], mystic: [70090], safari: [70095] };
-  const dropDoJogo = (b, tipo) => (b.drops || []).find((d) => IDS_DROP[tipo].includes(d.itemId)) || null;
+  // O prêmio de cada chefe gira dentro da trinca todo dia às 18:00 (Wiki de 21/11/2026): o de hoje sai da posição dele na trinca, pela mesma
+  // conta do jogo. Os drops vêm da tabela do próprio chefe para esse prêmio; numa lista lida antes da virada, sem essa tabela, vêm do chefe
+  // da mesma trinca que tinha esse prêmio na leitura (a chance é a da região, igual para os três). W = window.PokeWiki (declarado acima).
+  const premioHoje = (b, t = Date.now()) => (b && Number.isFinite(b.posicao) && b.regiao && W ? W.premioDoChefe(b.posicao, t) : (b && b.premio) || null);
+  function dropsNoDia(b, t = Date.now()) {
+    if (!b) return [];
+    const pr = premioHoje(b, t);
+    if (pr && b.porPremio && b.porPremio[pr] && b.porPremio[pr].length) return b.porPremio[pr];
+    if (pr && b.premio && pr !== b.premio) {
+      const outro = BOSSES.find((x) => x.regiao === b.regiao && x.premio === pr && x.drops && x.drops.length);
+      if (outro) return outro.drops;
+    }
+    return b.drops || [];
+  }
+  const dropDoJogo = (b, tipo) => dropsNoDia(b).find((d) => IDS_DROP[tipo].includes(d.itemId)) || null;
   const chanceDoDrop = (i, tipo) => {
     const b = BOSSES[i];
     if (chefesDoJogo) { const d = b && dropDoJogo(b, tipo); return d ? Number((d.chance * 100).toFixed(6)) : 0; }
@@ -648,8 +662,8 @@
     const p = Math.min(1, Math.max(0.000001, (Number($('#mc-b-chance').value) || 0) / 100));
     const media = Math.ceil(meta / p);
     const sorte = quantilEntradas(meta, p, -0.6745), seguro = quantilEntradas(meta, p, 1.2816);
-    // cada entrada gasta 1 Bronze Boss Token; ele cai na Outland (0,05% por abate no degrau 1, multiplicado pelo degrau e pelo loot)
-    const pToken = Math.min(1, 0.0005 * Number($('#mc-b-out').value) * ($('#mc-b-loot').checked ? 1.4 : 1));
+    // cada entrada gasta 1 Bronze Boss Token; ele cai na Outland (1 em 10.000 abates na Outland 1, multiplicado pelo degrau e pelo loot)
+    const pToken = Math.min(1, (W ? W.TOKEN_OUTLAND : 0.0001) * (Number($('#mc-b-out').value) || 1) * ($('#mc-b-loot').checked ? 1.4 : 1));
     const abates = (tokens) => fmt(Math.ceil(tokens / pToken));
     // custo no Mercado: o menor preço do Bronze Boss Token em Coins, se o Catálogo já o leu (id 70000)
     const precoToken = M.menorPreco(70000, 'gold');
@@ -696,7 +710,7 @@
     BOSSES.forEach((b, i) => {
       const card = el('div', 'card mc-boss');
       const topo = el('div', 'mc-boss-topo');
-      const img = el('img', 'mc-boss-img'); img.alt = ''; img.src = `assets/sprites/${b.pid}.png`; img.loading = 'lazy';
+      const img = el('img', 'mc-boss-img'); img.alt = ''; img.src = window.pimSprite(b.pid); img.loading = 'lazy';
       img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
       const nome = el('div', 'mc-boss-nome');
       nome.append(el('b', '', b.n), el('small', 'lv-muted', chefesDoJogo
@@ -708,12 +722,19 @@
       const custo = el('div', 'mc-boss-linha');
       custo.append(el('span', 'lv-muted', 'Custo por entrada'), el('b', '', b.entrada ? `${fmt(b.entrada.qtd)}× ${b.entrada.nome || M.nomeItem(b.entrada.itemId)}` : '1× Bronze Boss Token'));
       const drops = el('div', 'mc-boss-drops');
-      drops.appendChild(el('small', 'lv-muted', chefesDoJogo ? `${PREMIO_CHEFE[b.premio] || 'Drops'} · chance por vitória` : 'Drops oficiais · chance por vitória'));
+      drops.appendChild(el('small', 'lv-muted', chefesDoJogo ? `${PREMIO_CHEFE[premioHoje(b)] || 'Drops'} hoje · chance por vitória` : 'Drops oficiais · chance por vitória'));
       if (chefesDoJogo) {
-        for (const d of b.drops.slice().sort((x, y) => y.chance - x.chance)) {
+        for (const d of dropsNoDia(b).slice().sort((x, y) => y.chance - x.chance)) {
           const l = el('div', 'mc-boss-linha');
           l.append(el('span', '', d.nome || M.nomeItem(d.itemId)), el('b', '', pctTxt(Number((d.chance * 100).toFixed(6)))));
           drops.appendChild(l);
+        }
+        // a virada das 18:00: o que este chefe dá a seguir
+        if (W && Number.isFinite(b.posicao) && b.regiao) {
+          const vira = W.proximaRotacao();
+          const amanha = premioHoje(b, vira + 60000);
+          const quando = new Date(vira).toLocaleString('pt-BR', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+          drops.appendChild(el('small', 'lv-muted mc-boss-rot', `A partir de ${quando}: ${(PREMIO_CHEFE[amanha] || '').replace(/^Prêmio: /, '')}`));
         }
       } else for (const k of Object.keys(DROPS_CHEFE)) {
         const l = el('div', 'mc-boss-linha');
@@ -777,6 +798,12 @@
     $('#mc-h-outmodo').addEventListener('change', (e) => {
       try { localStorage.setItem('pim-ocultar-outland', e.target.value === 'ocultar' ? '1' : '0'); } catch (_) { /* sem armazenamento */ }
     });
+    // as 40 Outlands da Wiki de 21/11/2026 no seletor da calculadora de tokens (o valor é o multiplicador do degrau)
+    if (W && W.OUTLANDS) {
+      const selOut = $('#mc-b-out');
+      limpar(selOut);
+      for (const [n, lv, x] of W.OUTLANDS) { const o = el('option', '', `${n} · Nv ${fmt(lv)} (×${x.toLocaleString('pt-BR')})`); o.value = String(x); selOut.appendChild(o); }
+    }
     preencherChefes();
     $('#mc-b-chefe').addEventListener('change', chanceDoChefeNaTela);
     $('#mc-b-drop').addEventListener('change', chanceDoChefeNaTela);

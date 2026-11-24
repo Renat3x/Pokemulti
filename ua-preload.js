@@ -2,12 +2,15 @@
 // Preload de sessão (contas do jogo e contas das lives): faz o navigator.userAgentData listar a marca "Google Chrome",
 // como num Chrome de verdade. O Google usa isso para decidir se aceita o login ("navegador ou app não seguro").
 // O mesmo ajuste vai no cabeçalho Sec-CH-UA (main.js). Não lê nem envia nada.
+// Só nas páginas do Google (o login "Entrar com o Google"). No jogo, na verificação da Cloudflare e nas lives nada é alterado: a
+// Cloudflare percebe a troca (getter que não é do navegador, marca diferente da do quadro dela) e trava em "Verificando…".
 const { webFrame } = require('electron');
 
 const FULL = process.versions.chrome || '130.0.0.0';
 const MAJOR = FULL.split('.')[0];
+const paginaDoGoogle = /(^|\.)(google\.com|youtube\.com)$/.test(location.hostname);
 
-try {
+if (paginaDoGoogle) try {
   webFrame.executeJavaScript(`(() => {
     try {
       const uad = navigator.userAgentData;

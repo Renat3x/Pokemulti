@@ -8,6 +8,10 @@ contextBridge.exposeInMainWorld('api', {
   optimizeMemory: () => ipcRenderer.invoke('optimize-memory'),
   getCacheSize: () => ipcRenderer.invoke('get-cache-size'),
   buffAviso: (titulo, texto) => ipcRenderer.invoke('buff-aviso', titulo, texto),
+  // Guia > Shiny WishList: a lista pública do pokeidleguide.io (a mesma da /hunt)
+  wishlist: (forcar) => ipcRenderer.invoke('app-wishlist', forcar === true),
+  // tela PvP: o meta da semana do tracker do jogo (guardado 12 h)
+  pvpMeta: (temporada, faixa, forcar) => ipcRenderer.invoke('pvp-meta', String(temporada || ''), String(faixa || ''), forcar === true),
   // aba Lives
   liveStatus: (platform, channels) => ipcRenderer.invoke('live-status', platform, channels),
   liveStatusDiag: () => ipcRenderer.invoke('live-status-diag'),

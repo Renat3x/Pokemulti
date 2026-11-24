@@ -10,7 +10,6 @@
 
   const SEM_CACHE = { cache: 'no-cache' };
   const url = (caminho) => `${location.origin}/${caminho}`;
-  const importar = (caminho) => import(url(caminho));
   const json = (caminho, opcional = false) =>
     fetch(url(caminho), SEM_CACHE).then((r) => {
       if (r.ok) return r.json();
@@ -34,37 +33,46 @@
     golpesOrre: 'shared/herdar-golpes-orre.mjs',
     megas: 'shared/megas.mjs',
     evolucoes: 'shared/evolucoes-cruzadas.mjs',
-    alias: 'shared/alias-item.mjs',
-    tm: 'shared/tm-elemental.mjs',
     recompensa: 'shared/recompensa-hunt.mjs',
     ajustes: 'shared/ajustes-especie-espelho.mjs',
-    vendaNpc: 'shared/venda-npc-item.mjs',
     analyser: 'hunt-analyser.mjs',
+    // O pódio dos ginásios (+25/10/5% de dano na hunt, jogo 1.377.0): a regra é a do jogo.
+    ginasios: 'shared/ginasios.mjs',
+    // O dia sazonal (desde 20/10/2026): a tipagem do dia fica 2× mais forte nas hunts do Mapa.
+    sazonal: 'shared/dia-sazonal.mjs',
+    // A chance de captura pelo estágio evolutivo (desde 17/10/2026) e o Fragmento de Ovo Shiny (Unova em diante).
+    captura: 'shared/captura-degrau.mjs',
+    ovoShiny: 'shared/ovo-shiny.mjs',
+    // O Prey e o Bestiário (desde 20/11/2026): bônus contra a espécie do dia e dano por tipagem pelos abates da Pokédex.
+    prey: 'shared/prey.mjs',
+    bestiario: 'shared/bestiario.mjs',
   };
   const CATALOGOS = {
     cr: 'assets/creatures.json',
     novos: 'assets/creatures-novos.json',
     outlandNovos: 'assets/creatures-outland-novos.json',
+    formas: 'assets/creatures-formas.json',
     overrides: 'assets/creatures-audit-overrides.json',
-    itens: 'assets/items.json',
   };
   PIH.MODULOS_DO_JOGO = MODULOS;
   PIH.CATALOGOS_DO_JOGO = CATALOGOS;
 
-  async function carregarModulos() {
-    const pares = await Promise.all(Object.entries(MODULOS).map(async ([k, caminho]) => [k, await importar(caminho)]));
-    return Object.fromEntries(pares);
-  }
+  // Os módulos do jogo vêm do pacote (jogo-bundle.js) ou do carregador do userscript, via boot.js —
+  // nunca de um import remoto, que o Manifest V3 proíbe. Os catálogos (JSON) seguem buscados ao vivo.
+  const carregarModulos = () => PIH.jogoPronto;
 
   /**
    * O catálogo de espécies como o cliente monta — só os passos que mexem em combate:
    * stats-base, tipos e golpes. Evolução, teto de captura e valor de mercado ficam de fora.
    */
   function montarCatalogo(mod, fontes) {
-    const { cr, novos, outlandNovos, overrides } = fontes;
+    const { cr, novos, outlandNovos, formas, overrides } = fontes;
     const lista = [...(cr?.creatures ?? [])];
     if (novos?.creatures?.length) lista.push(...novos.creatures);
     if (outlandNovos?.creatures?.length) lista.push(...outlandNovos.creatures);
+    // As formas (Heat Rotom, Castform Rainy, Alolan…) têm ficha própria e hunts próprias desde a
+    // 1.31x; entram na mesma lista e no mesmo ponto do cliente, antes do remap e das planilhas.
+    if (formas?.creatures?.length) lista.push(...formas.creatures);
     mod.outland.aplicarRemapOutlandLista(lista);
 
     for (const o of overrides?.overrides ?? []) {
@@ -76,6 +84,8 @@
       if (Array.isArray(o.attacks)) c.attacks = o.attacks.map((a) => ({ ...a }));
     }
 
+    // A ordem dos tipos que o espelho trouxe trocada (Lucario, jogo 1.408): antes de tudo que lê o tipo, como o cliente.
+    mod.ajustes?.aplicarAjustesTipos?.((id) => lista.filter((c) => c.pokeId === id));
     mod.planilhas.aplicarGolpesDasPlanilhas((id) => lista.filter((c) => c.pokeId === id));
     mod.baseOutland.herdarBaseOutland(lista);
     // Cadeias truncadas antes da injeção dos golpes de 600: é o que tira o ultimate de quem
@@ -89,9 +99,6 @@
     const especies = new Map();
     for (const c of lista) {
       if (mod.outland.isEspelhoFantasmaPokeId(c.pokeId)) continue;
-      for (const l of c.loot ?? []) l.name = mod.alias.resolverNomeItem(l.name);
-      // Item que o NPC não compra mais não entra no ouro por hora.
-      if (c.loot?.length && mod.vendaNpc?.itemMortoPorNome) c.loot = c.loot.filter((l) => !mod.vendaNpc.itemMortoPorNome(l.name));
       mod.especiais.injetarGolpesEspeciais(c);
       especies.set(c.pokeId, c);
     }
@@ -100,36 +107,25 @@
     return especies;
   }
 
-  function precosDeItem(itens) {
-    const precoItem = new Map();
-    for (const i of itens?.items ?? itens ?? []) {
-      if (i?.name) precoItem.set(i.name, Number(i.npcPrice) || 0);
-    }
-    return precoItem;
-  }
-
   // Para os testes montarem o mesmo catálogo fora do navegador.
   PIH._montarCatalogo = montarCatalogo;
-  PIH._precosDeItem = precosDeItem;
 
   let promessa = null;
   /** Carrega uma vez por página; as chamadas seguintes recebem o mesmo resultado. */
   PIH.carregarJogo = () => (promessa ??= (async () => {
     const inicio = performance.now();
-    const [mod, cr, novos, outlandNovos, overrides, itens] = await Promise.all([
+    const [mod, cr, novos, outlandNovos, formas, overrides] = await Promise.all([
       carregarModulos(),
       json(CATALOGOS.cr),
       json(CATALOGOS.novos, true),
       json(CATALOGOS.outlandNovos, true),
+      json(CATALOGOS.formas, true),
       json(CATALOGOS.overrides, true),
-      json(CATALOGOS.itens, true),
     ]);
-    const especies = montarCatalogo(mod, { cr, novos, outlandNovos, overrides });
-    const precoItem = precosDeItem(itens);
+    const especies = montarCatalogo(mod, { cr, novos, outlandNovos, formas, overrides });
     return {
       mod,
       especies,
-      precoItem,
       versao: PIH.versaoDoJogo(),
       msCarga: Math.round(performance.now() - inicio),
     };
