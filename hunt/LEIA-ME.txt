@@ -3,7 +3,8 @@ Créditos: made by Liang. Esta pasta só é lida pelo app; os arquivos de src/ s
 
 Acréscimos do Pokemulti (fora de src/):
 - jogo-vivo.js: importa os módulos do jogo direto do pokeidle.io (como a /hunt fazia até a 1.0.2). O src/jogo-bundle.js
-  da loja só roda se isso falhar.
+  da loja só roda se isso falhar. Ele não vai para o repositório (são módulos do jogo): sem ele, a /hunt
+  funciona igual, só sem essa reserva.
 - float.js e theme.css: a janela solta e o tema do app.
 - A Shiny WishList: o src/wishlist-ponte.js não roda; o mesmo pedido passa pelo webview-preload.js e o main.js busca a lista.
 

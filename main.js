@@ -451,7 +451,9 @@ function loadHuntSources() {
   try {
     // src/ = extensão original; float.js (janela solta) entra antes do ui.js. O pacote embutido vira uma função
     // guardada, chamada pelo jogo-vivo.js só quando os módulos ao vivo não vêm.
-    const embutido = `(globalThis.__pokeidleHunt ??= {}).__jogoEmbutido = function () {\n${read('src', 'jogo-bundle.js')}\n};`;
+    // sem o pacote embutido (ele pode ficar fora do repositório) a /hunt segue com os módulos ao vivo; só perde a reserva
+    let embutido = '';
+    try { embutido = `(globalThis.__pokeidleHunt ??= {}).__jogoEmbutido = function () {\n${read('src', 'jogo-bundle.js')}\n};`; } catch (_) { /* sem reserva */ }
     const js = [read('src', 'boot.js'), embutido, read('jogo-vivo.js'), ...HUNT_ORDER.map((f) => read('src', f)),
       read('float.js'), read('src', 'ui.js'), read('src', 'prey.js')].join('\n;\n');
     // ui.css é o original; theme.css (tema + janela solta) vem depois e sobrepõe

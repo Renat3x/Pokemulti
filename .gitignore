@@ -4,3 +4,4 @@ dist/
 *.log
 .impeccable/
 _critique-*.js
+hunt/src/jogo-bundle.js
