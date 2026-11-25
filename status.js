@@ -8,7 +8,7 @@
   const HIST_MAX = 240;
   const RAPIDO_MS = 3000;     // tela Ajustes à vista
   const LENTO_MS = 15000;     // fora dela: só o suficiente para manter o gráfico e o alerta
-  const COR = { jogo: '#ffc24d', lives: '#5cc8ff', interface: '#ff9a4d', nucleo: '#8591c2' };   // sol, mar, poente e tinta-3 (tokens.css)
+  const COR = { jogo: '#ffc24d', lives: '#5cc8ff', interface: '#ff9a4d', nucleo: '#8591c2', dividida: '#5a6494' };   // sol, mar, poente e tinta-3 (tokens.css); dividida: tinta-3 mais escura
 
   const gb = (b) => (b / GB).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const mb = (b) => Math.round(b / MB).toLocaleString('pt-BR') + ' MB';
@@ -74,9 +74,14 @@
     chip.textContent = nivel === 'bad' ? (lim ? 'acima do limite' : 'muito alto') : nivel === 'warn' ? 'alto' : 'normal';
 
     const partes = [['jogo', 'Jogo', jogo], ['lives', 'Lives', lives], ['interface', 'Interface', m.interface], ['nucleo', 'Base do app', m.outros]];
+    if (m.dividida) partes.push(['dividida', 'Dividida', m.dividida]);
     const soma = partes.reduce((s, p) => s + p[2], 0) || 1;
     $('sys-stack').innerHTML = partes.map(([k, , b]) => `<i style="width:${((b / soma) * 100).toFixed(1)}%;background:${COR[k]}"></i>`).join('');
     $('sys-legend').innerHTML = partes.map(([k, rot, b]) => `<span><i style="background:${COR[k]}"></i>${rot} ${gb(b)} GB</span>`).join('');
+
+    $('sys-nota').textContent = m.separada
+      ? 'Cada item mostra só a memória dele, como no Gerenciador de Tarefas. O que os processos dividem entra uma vez só.'
+      : 'O Windows não informou o que os processos dividem: essa parte entra mais de uma vez na soma, então o uso real é menor.';
 
     // por item: cada conta do jogo, cada conta das lives, interface e núcleo
     const itens = [];
@@ -84,6 +89,7 @@
     (m.lives || []).forEach((c) => { if (c.aberta) itens.push({ nome: `Lives · conta ${c.id + 1} (${c.paginas} ${c.paginas === 1 ? 'página' : 'páginas'})`, bytes: c.bytes, aberta: true, cor: COR.lives, rotulo: mb(c.bytes), cpu: cpuDe(c.cpu) }); });
     itens.push({ nome: 'Interface e calculadora', bytes: m.interface, aberta: true, cor: COR.interface, rotulo: mb(m.interface), cpu: m.cpu ? cpuDe(m.cpu.interface) : '' });
     itens.push({ nome: 'Base do app (navegador, vídeo e rede)', bytes: m.outros, aberta: true, cor: COR.nucleo, rotulo: mb(m.outros), cpu: m.cpu ? cpuDe(m.cpu.outros) : '' });
+    if (m.dividida) itens.push({ nome: 'Dividida entre os processos', bytes: m.dividida, aberta: true, cor: COR.dividida, rotulo: mb(m.dividida), cpu: '' });
     const maior = Math.max(...itens.map((i) => i.bytes), 1);
     $('sys-list').innerHTML = itens.map((i) => `<div class="sys-item${i.aberta ? '' : ' off'}"><span>${i.nome.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</span><div class="sys-barra"><i style="width:${((i.bytes / maior) * 100).toFixed(1)}%;background:${i.cor}"></i></div><b>${i.rotulo}</b><em class="sys-cpu" title="CPU (% do PC)">${i.cpu || ''}</em></div>`).join('');
 
@@ -134,7 +140,7 @@
   async function amostrar() {
     if (!(window.api && window.api.getMemory)) return;
     let m = null;
-    try { m = await window.api.getMemory(); } catch (_) { /* tenta na próxima */ }
+    try { m = await window.api.getMemory(naTela()); } catch (_) { /* tenta na próxima */ }
     if (!m) return;
     ultima = m;
     const jogo = m.contas.reduce((s, c) => s + c.bytes, 0);

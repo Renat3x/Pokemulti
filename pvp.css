@@ -76,6 +76,8 @@ select.pv-campo { width: auto; padding-right: 26px; }
 
 /* Seu time */
 .pv-resumo { padding: 12px 16px 14px; display: grid; gap: 10px; }
+.pv-resumo > * { min-width: 0; }
+.pv-resumo .chip { white-space: normal; line-height: 1.4; }
 .pv-num { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .pv-num b { font-size: var(--fs-6); font-weight: 700; line-height: 1.1; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
 .pv-num span { font-size: var(--fs-2); color: var(--tinta-2); }

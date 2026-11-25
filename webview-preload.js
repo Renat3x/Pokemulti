@@ -166,6 +166,7 @@ function watchGame() {
 
   // Espelho do estado do jogador (a mesma remontagem em delta que o cliente do jogo faz): saldo, pokémon, bolsa e proteções
   const eu = { campos: null, pokemons: new Map(), pokedex: {} };
+  const PK_MAX = 7000;   // o jogo aceita 3.000 no depot e 3.000 na coleção (shared/teto-pokemon.mjs), mais a equipe
   // a Pokédex (abates "k" e capturas "c" por espécie) chega inteira no quadro cheio e depois em delta (dexMud/dexFora), como no cliente do jogo;
   // só o Bestiário (Mercado > Bestiário) a lê
   const mesclarDex = (pokedex, dexMud, dexFora, cheio) => {
@@ -177,15 +178,15 @@ function watchGame() {
     const { cheio, pokemons: todos, pkMud, pkFora, dexMud, dexFora, pokedex, ...resto } = parcial;
     if (cheio || !eu.campos) {
       eu.campos = resto;
-      eu.pokemons = new Map(lista(todos, 5000).map((k) => [k.id, k]));
+      eu.pokemons = new Map(lista(todos, PK_MAX).map((k) => [k.id, k]));
       mesclarDex(pokedex, dexMud, dexFora, true);
       return;
     }
     mesclarDex(pokedex, dexMud, dexFora, false);
     Object.assign(eu.campos, resto);
-    if (Array.isArray(todos)) eu.pokemons = new Map(todos.slice(0, 5000).map((k) => [k.id, k]));
-    for (const k of lista(pkMud, 5000)) eu.pokemons.set(k.id, k);
-    for (const id of lista(pkFora, 5000)) eu.pokemons.delete(id);
+    if (Array.isArray(todos)) eu.pokemons = new Map(todos.slice(0, PK_MAX).map((k) => [k.id, k]));
+    for (const k of lista(pkMud, PK_MAX)) eu.pokemons.set(k.id, k);
+    for (const id of lista(pkFora, PK_MAX)) eu.pokemons.delete(id);
   };
   let ultimoSaldo = '';
   let saldoTimer = null;
@@ -228,9 +229,9 @@ function watchGame() {
     return JSON.stringify({
       ok: !!eu.campos, ativo: c.activeId == null ? null : numero(c.activeId),
       itens: c.items && typeof c.items === 'object' ? c.items : {},
-      vitrine: lista(c.vitrine, 600).map(numero), travados: lista(c.automation && c.automation.pokemonTravado, 5000).map(numero),
+      vitrine: lista(c.vitrine, 600).map(numero), travados: lista(c.automation && c.automation.pokemonTravado, PK_MAX).map(numero),
       autoLock: numero(c.automation && c.automation.autoLockNotaMin), casas: numero(c.oferenda && c.oferenda.casas),
-      pokemons: [...eu.pokemons.values()].slice(0, 5000).map(pokeLite),
+      pokemons: [...eu.pokemons.values()].slice(0, PK_MAX).map(pokeLite),
     });
   };
 
@@ -283,7 +284,7 @@ function watchGame() {
     const get = (id) => especies.get(id);
     const tres = (x) => (x == null || !Number.isFinite(Number(x)) ? null : Math.round(Number(x) * 1000) / 1000);
     const r = {};
-    for (const k of [...eu.pokemons.values()].slice(0, 5000)) {
+    for (const k of [...eu.pokemons.values()].slice(0, PK_MAX)) {
       try {
         const esp = get(k.speciesId);
         const notaAgora = tres(N.notaMercadoDoPokemon(k, especies));
@@ -387,7 +388,7 @@ function watchGame() {
     const get = (id) => especies.get(id);
     const tres = (x) => (x == null || !Number.isFinite(Number(x)) ? null : Math.round(Number(x) * 1000) / 1000);
     const out = [];
-    for (const k of [...eu.pokemons.values()].slice(0, 5000)) {
+    for (const k of [...eu.pokemons.values()].slice(0, PK_MAX)) {
       if (!k || !k.shiny) continue;
       try {
         const esp = get(k.speciesId);
@@ -436,16 +437,19 @@ function watchGame() {
       const [gin, tab, rank, jogo] = await Promise.all([imp('ginasios'), imp('pvp-tabuleiro'), imp('pvp-rank').catch(() => ({})), P.carregarJogo()]);
       const esp = (id) => jogo.especies.get(Number(id));
       const tiposDe = (e) => [e.type1, e.type2].map((t) => texto(t).toLowerCase()).filter(Boolean);
+      // o nível mínimo do PvP é o do TREINADOR; no time entra qualquer pokémon da conta, como no seletor do jogo (equipe, depot e coleção)
       const nivelMin = numero(rank.PVP_NIVEL_MIN) || 150;
+      const porNome = new Map();
+      for (const e of jogo.especies.values()) { const n = texto(e && e.name); if (n && !porNome.has(n)) porNome.set(n, e); }
       const caixa = [];
-      let abaixo = 0;
-      for (const k of [...eu.pokemons.values()].slice(0, 5000)) {
-        const e = k && esp(k.speciesId);
-        if (!e) continue;
-        if (numero(k.level) < nivelMin) { abaixo++; continue; }
+      for (const k of [...eu.pokemons.values()].slice(0, PK_MAX)) {
+        if (!k || !numero(k.id)) continue;
+        // a mesma busca do jogo (pelo número e, sem ele, pelo nome); fora do catálogo entra com o que o jogo mandou, sem poder
+        const e = esp(k.speciesId) || porNome.get(texto(k.nome)) || null;
         let poder = 0;
-        try { poder = numero(gin.poderNoGinasio(k, e)); } catch (_) { /* fica sem poder */ }
-        caixa.push([numero(k.id), numero(k.speciesId), texto(e.name || k.nome), texto(k.apelido || k.nick), numero(k.level), !!k.shiny, poder, tab.alcanceDaEspecie(e), tiposDe(e)]);
+        try { if (e) poder = numero(gin.poderNoGinasio(k, e)); } catch (_) { /* fica sem poder */ }
+        const tipos = e ? tiposDe(e) : lista(k.tipos, 2).map((t) => texto(t).toLowerCase()).filter(Boolean);
+        caixa.push([numero(k.id), numero(k.speciesId) || numero(e && e.pokeId), texto((e && e.name) || k.nome) || 'Sem nome', texto(k.apelido || k.nick), numero(k.level), !!k.shiny, poder, numero(tab.alcanceDaEspecie(e)), tipos]);
       }
       caixa.sort((a, b) => b[6] - a[6]);
       // onde caçar: cada espécie das hunts e tudo em que ela evolui (a cadeia direta e as evoluções finais, que cobrem as ramificadas)
@@ -480,7 +484,7 @@ function watchGame() {
         const o = onde.get(id);
         return [id, texto(e.name), tiposDe(e), tab.alcanceDaEspecie(e), o ? [o.hunt, o.nivel, o.regiao, o.de] : null];
       }).filter(Boolean);
-      return JSON.stringify({ ok: true, nivel: numero(eu.campos.level), nivelMin, abaixo, caixa: caixa.slice(0, 800), especies, jogo: pvpJogo.time ? { time: pvpJogo.time, casas: pvpJogo.casas || {} } : null });
+      return JSON.stringify({ ok: true, nivel: numero(eu.campos.level), nivelMin, caixa, especies, jogo: pvpJogo.time ? { time: pvpJogo.time, casas: pvpJogo.casas || {} } : null });
     } catch (e) {
       return JSON.stringify({ ok: false, motivo: `Não deu para ler a caixa (${texto(String((e && e.message) || e)).slice(0, 120)}).` });
     }
@@ -804,7 +808,7 @@ function watchGame() {
       const p = ligarPih();
       if (!p) { conta.erro = 'a extensão /hunt não carregou nesta conta (as duas ajudas dependem da conta dela)'; return; }
       if (!pihWelcome || !pihEu) { conta.erro = 'esperando o jogo'; return; }
-      const pk = lista(pihEu.pokemons, 5000).find((x) => x && x.id === pihEu.activeId);
+      const pk = lista(pihEu.pokemons, PK_MAX).find((x) => x && x.id === pihEu.activeId);
       if (!pk) { conta.erro = 'nenhum pokémon em campo'; conta.em = Date.now(); return; }
       conta.calculando = true;
       try {

@@ -184,7 +184,7 @@
   const alcK = (k) => alcValido((peca(k) || {}).alc);
   function caixaSim() {
     const lista = S.sim.pecas;
-    return { em: Date.now(), nivel: 0, nivelMin: 0, abaixo: 0, lista, porUid: new Map(lista.map((p) => [p.uid, p])), jogo: null, sim: true };
+    return { em: Date.now(), nivel: 0, nivelMin: 0, lista, porUid: new Map(lista.map((p) => [p.uid, p])), jogo: null, sim: true };
   }
 
   // ---------- leitura ----------
@@ -219,7 +219,7 @@
       if (!d.ok) { S.caixas.set(c, { erro: d.motivo || 'Não deu para ler a caixa agora.' }); return; }
       guardarEspecies(d.especies);
       const lst = d.caixa.map(([uid, id, nome, apelido, nivel, shiny, poder, alc, tipos]) => ({ uid, id, nome, apelido, nivel, shiny, poder, alc: alcValido(alc), tipos }));
-      S.caixas.set(c, { em: Date.now(), nivel: d.nivel, nivelMin: d.nivelMin, abaixo: d.abaixo, lista: lst, porUid: new Map(lst.map((p) => [p.uid, p])), jogo: d.jogo });
+      S.caixas.set(c, { em: Date.now(), nivel: d.nivel, nivelMin: d.nivelMin, lista: lst, porUid: new Map(lst.map((p) => [p.uid, p])), jogo: d.jogo });
     } catch (_) { S.caixas.set(c, { erro: 'Não deu para ler a caixa desta conta agora.' }); }
   }
 
@@ -454,7 +454,7 @@
     $('#pv-caixa-tit').textContent = sim ? 'Peças da simulação' : 'Sua caixa';
     $('#pv-sim-add').hidden = !sim;
     $('#pv-caixa-sub').textContent = !c ? '' : sim ? `${S.sim.pecas.length ? `${fmt(S.sim.pecas.length)} da luta colada ou escolhidos aqui. ` : ''}Não são da sua caixa: o poder não aparece.`
-      : `${fmt(c.lista.length)} com Nv ${fmt(c.nivelMin)} ou mais, por poder na luta${c.abaixo ? ` · ${fmt(c.abaixo)} abaixo disso ficam de fora` : ''}`;
+      : `${fmt(c.lista.length)} pokémon, por poder na luta${c.nivel && c.nivel < c.nivelMin ? `. O PvP do jogo abre no nível ${fmt(c.nivelMin)} de treinador: esta conta está no ${fmt(c.nivel)}` : ''}`;
     const filtrados = c ? c.lista.filter((p) => (!S.filtroAlc || p.alc === S.filtroAlc)
       && (!q || p.nome.toLowerCase().includes(q) || (p.apelido && p.apelido.toLowerCase().includes(q)) || p.tipos.some((t) => (NOME_TIPO[t] || '').toLowerCase().includes(q)))) : [];
     const linhas = filtrados.slice(0, MAX_CAIXA).map((p) => {
@@ -468,7 +468,7 @@
           <div class="pv-tipos">${tiposHTML(p.tipos)}${no ? '<span class="pv-tag">no time</span>' : ''}</div></div>
         ${alcHTML(p.alc)}${sim ? `<button type="button" class="pv-tira" data-sim-tira="${p.uid}" title="Tirar da simulação" aria-label="Tirar ${esc(p.nome)} da simulação"><i class="ic ic-x" aria-hidden="true"></i></button>` : ''}</div>`;
     });
-    if (c && !filtrados.length) linhas.push(`<p class="pv-mais">${sim ? (c.lista.length ? 'Nenhum pokémon neste filtro.' : 'Nenhuma peça ainda: escolha um pokémon no campo acima ou cole uma luta do tracker.') : c.lista.length ? 'Nenhum pokémon neste filtro.' : `Nenhum pokémon com Nv ${fmt(c.nivelMin)} ou mais nesta conta: o PvP do jogo só aceita a partir daí.`}</p>`);
+    if (c && !filtrados.length) linhas.push(`<p class="pv-mais">${sim ? (c.lista.length ? 'Nenhum pokémon neste filtro.' : 'Nenhuma peça ainda: escolha um pokémon no campo acima ou cole uma luta do tracker.') : c.lista.length ? 'Nenhum pokémon neste filtro.' : 'Esta conta não tem pokémon.'}</p>`);
     if (filtrados.length > MAX_CAIXA) linhas.push(`<p class="pv-mais">e mais ${fmt(filtrados.length - MAX_CAIXA)}: use a busca ou o filtro de alcance.</p>`);
     $('#pv-lista').innerHTML = linhas.join('');
   }
@@ -864,6 +864,8 @@
     let arrastando = null;
     let arrastandoAdv = null;
     const tela = $('#view-pvp');
+    // espécie ainda sem sprite (recém-lançada): some o ícone quebrado, o nome continua
+    tela.addEventListener('error', (e) => { if (e.target instanceof HTMLImageElement) e.target.style.visibility = 'hidden'; }, true);
     tela.addEventListener('dragstart', (e) => {
       const a = e.target.closest('[data-adv][draggable="true"]');
       if (a) { arrastandoAdv = a.dataset.adv; arrastando = null; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', arrastandoAdv); return; }

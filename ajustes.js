@@ -16,6 +16,7 @@
     $('cfg-navegador').value = s.navegador || 'edge';
     const chrome = document.querySelector('#cfg-navegador option[value="chrome"]');
     if (chrome && !s.temChrome) chrome.textContent = 'Chrome (não encontrado: abre no padrão)';
+    $('cfg-versao').checked = s.avisarVersao;
     $('cfg-auto').disabled = !s.packaged;
     $('cfg-hidden').disabled = !s.trayOnClose || !s.packaged || !s.autoStart;
     $('cfg-auto-nota').textContent = s.packaged ? 'Abre o app quando você entra no Windows.' : 'Só funciona no programa .exe.';
@@ -46,8 +47,41 @@
     titulo: 'O que fica guardado, e só neste computador',
     texto: 'Logins e cookies de cada conta do jogo e das lives (cada uma isolada), nomes das contas, preferências, canais das lives, metas e avisos do Mercado, os valores da recompra, a lista de chefes lida do jogo, números do Farm e o histórico da calculadora. Nada disso é enviado: o app não tem servidor, telemetria nem atualização automática. Para apagar tudo, feche o app e apague a pasta %APPDATA%\\pokeidle-multi.',
   }));
-  window.ajustesAbriu = carregar;   // lives.js chama ao abrir a tela
-  carregar();
+  // versão do app e aviso de versão nova (desligado em versao.js, só o número aparece)
+  function mostrarVersao(v) {
+    if (!v) return;
+    $('aj-versao-num').textContent = `Pokemulti ${v.atual}`;
+    for (const id of ['aj-versao-ver', 'aj-versao-linha', 'aj-versao-estado']) $(id).hidden = !v.ligado;
+    $('aj-dot').hidden = !v.nova || !$('cfg-versao').checked;
+    $('aj-nova').hidden = !v.nova;
+    if (v.nova) {
+      $('aj-nova-titulo').textContent = `Saiu a versão ${v.nova}`;
+      $('aj-nova-texto').textContent = `Você está na ${v.atual}. Baixe o novo programa, feche o Pokemulti e troque o arquivo: logins e preferências continuam.`;
+    }
+    const quando = v.em ? new Date(v.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+    $('aj-versao-estado').textContent = v.erro === 'rede' ? 'Não deu para consultar o GitHub agora. Confira a internet e tente de novo em um minuto.'
+      : !v.em ? 'Ainda não procurou versão nova.'
+      : v.erro === 'sem-release' ? `Nenhuma versão publicada ainda (${quando}).`
+      : v.nova ? `A ${v.nova} já saiu (${quando}).`
+      : `É a mais nova (${quando}).`;
+  }
+  const lerVersao = async () => { try { mostrarVersao(await window.api.versao()); } catch (_) { /* fica sem o número */ } };
+  $('aj-versao-ver').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    $('aj-versao-estado').textContent = 'Procurando…';
+    try { mostrarVersao(await window.api.versao(true)); } catch (_) { lerVersao(); }
+    b.disabled = false;
+  });
+  $('aj-nova-baixar').addEventListener('click', () => window.api.baixarVersao());
+  $('cfg-versao').addEventListener('change', async (e) => {
+    try { await window.api.setSettings({ avisarVersao: e.target.checked }); } catch (_) { /* fica só nesta sessão */ }
+    lerVersao();
+  });
+  window.api.onVersaoMudou(lerVersao);
+
+  window.ajustesAbriu = () => carregar().then(lerVersao);   // lives.js chama ao abrir a tela
+  window.ajustesAbriu();
 })();
 
 /* ---------- largura da calculadora: arraste a alça (duplo clique alterna 480 / 760) ---------- */

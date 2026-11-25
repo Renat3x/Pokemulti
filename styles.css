@@ -308,7 +308,16 @@ body.resizing .calc iframe, body.resizing webview { pointer-events: none; }
 .aj-sec:first-child { margin-top: 18px; }
 .aj-lista { padding: 4px 16px; }
 .aj-linha { display: flex; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--filete); font-size: var(--fs-3); cursor: pointer; }
-.aj-linha:last-child { border-bottom: 0; }
+.aj-linha:last-child, .aj-linha:has(+ .aj-linha[hidden]) { border-bottom: 0; }
+.aj-linha[hidden] { display: none; }
+.aj-linha.aj-fixa { cursor: default; }
+.aj-versao { margin-bottom: 12px; }
+/* versão nova do app: no topo dos Ajustes, só quando há uma */
+.aj-nova { display: flex; align-items: center; gap: 16px; margin-top: 18px; border-color: var(--sol); font-size: var(--fs-3); }
+.aj-nova[hidden] { display: none; }
+.aj-nova > span { flex: 1; }
+.aj-nova small { display: block; margin-top: 3px; max-width: 75ch; font-size: var(--fs-2); color: var(--tinta-2); line-height: 1.45; }
+.aj-nova > .btn { flex: none; }
 .aj-linha > span:first-child { flex: 1; }
 .aj-linha small { display: block; margin-top: 3px; max-width: 75ch; font-size: var(--fs-2); font-weight: 400; color: var(--tinta-2); line-height: 1.45; cursor: default; }
 .aj-linha > .btn { flex: none; }
@@ -331,6 +340,7 @@ body.resizing .calc iframe, body.resizing webview { pointer-events: none; }
 .sys-legend { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: var(--fs-1); color: var(--tinta-2); }
 .sys-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .sys-legend i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+.sys-nota { margin: 9px 0 0; font-size: var(--fs-1); line-height: 1.4; }
 .sys-label { font-size: var(--fs-1); color: var(--tinta-2); margin-bottom: 6px; }
 .sys-chart svg { width: 100%; height: auto; display: block; }
 .sys-grade { stroke: rgba(255, 255, 255, .07); stroke-width: 1; }

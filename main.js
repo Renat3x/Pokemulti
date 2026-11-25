@@ -3,6 +3,8 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { createLiveStatusService } = require('./live-status');
+const { createVersaoService } = require('./versao');
+const { createMemoriaReal } = require('./memoria-real');
 
 // Dados locais (logins, preferências) numa pasta fixa, independente do nome do app:
 // o executável e o "npm start" usam os mesmos dados e renomear o app não apaga nada.
@@ -129,7 +131,7 @@ function applyChromeHints(ses) {
     headers['Sec-CH-UA-Platform'] = '"Windows"';
     callback({ requestHeaders: headers });
   });
-  ses.setPreloads([path.join(__dirname, 'ua-preload.js')]);
+  ses.registerPreloadScript({ type: 'frame', id: 'pim-ua', filePath: path.join(__dirname, 'ua-preload.js') });
 }
 
 // Lives rodando por muito tempo: vídeo e chat atrás de outra aba/janela não são pausados nem desacelerados
@@ -151,7 +153,7 @@ let mainContentsId = null;
 // de dados do usuário; nada disso sai do computador.
 // ---------------------------------------------------------------------------
 const SETTINGS_FILE = path.join(app.getPath('userData'), 'settings.json');
-const SETTINGS_PADRAO = { trayOnClose: false, autoStart: false, startHidden: false, menosAnimacoes: true, limpezaHoras: 6, tema: 'moderno', navegador: 'edge', quadrosMapa: 15, spritesMs: 660 };
+const SETTINGS_PADRAO = { trayOnClose: false, autoStart: false, startHidden: false, menosAnimacoes: true, limpezaHoras: 6, tema: 'moderno', navegador: 'edge', quadrosMapa: 15, spritesMs: 660, avisarVersao: true };
 // quantas vezes por segundo o mapa da caça é desenhado (60 = sem limite) e de quanto em quanto tempo os sprites trocam de quadro
 // (220 = o do jogo). A caça roda no servidor: só a pintura fica mais lenta. Ideia e valores de fábrica do PokeIdle Deck (MIT).
 const QUADROS_OK = [60, 30, 20, 15, 10];
@@ -317,7 +319,7 @@ function createWindow() {
     webPreferences.contextIsolation = true;
     webPreferences.webSecurity = true;
     webPreferences.allowRunningInsecureContent = false;
-    if (lives) webPreferences.sandbox = true;
+    webPreferences.sandbox = true;
 
     const partitionOk = lives || ACCOUNT_IDS.some((id) => params.partition === partitionName(id));
     if (!(lives ? isLiveUrl(params.src) : isAllowedUrl(params.src)) || !partitionOk) {
@@ -614,22 +616,35 @@ ipcMain.handle('clear-account', async (event, id) => {
 
 // Uso de memória do app (aba "Status"): só lê as métricas dos processos do próprio app e a RAM do
 // sistema. Nada é gravado nem enviado. Valores em bytes.
-ipcMain.handle('get-memory', (event) => {
+// Cada processo entra com a memória só dele; o que os processos dividem entra uma vez (ver memoria-real.js).
+const memoriaReal = createMemoriaReal();
+app.on('will-quit', () => memoriaReal.encerrar());
+ipcMain.handle('get-memory', async (event, naTela) => {
   if (!fromMain(event)) return null;
-  const porPid = new Map(), cpuPid = new Map();
+  let porPid = new Map();
+  const cpuPid = new Map();
   // CPU: % de um núcleo desde a leitura anterior; dividida pelos núcleos, fica como no Gerenciador de Tarefas
   const nucleos = Math.max(1, os.cpus().length);
   for (const m of app.getAppMetrics()) {
     porPid.set(m.pid, (m.memory && m.memory.workingSetSize ? m.memory.workingSetSize : 0) * 1024);
     cpuPid.set(m.pid, (m.cpu && m.cpu.percentCPUUsage ? m.cpu.percentCPUUsage : 0) / nucleos);
   }
+  const real = await memoriaReal.ler(porPid, naTela === true);
+  if (!mainWindow || mainWindow.isDestroyed()) return null;   // fechou enquanto media
+  if (real) porPid = real.porPid;
+  const dividida = real ? real.dividida : 0;
   const soma = (pids) => [...new Set(pids)].reduce((t, pid) => t + (porPid.get(pid) || 0), 0);
   const cpu = (pids) => [...new Set(pids)].reduce((t, pid) => t + (cpuPid.get(pid) || 0), 0);
   const todos = webContents.getAllWebContents();
-  const pidsDaSessao = (part) => {
-    const ses = session.fromPartition(part);
-    return todos.filter((w) => !w.isDestroyed() && w.getType() === 'webview' && w.session === ses).map((w) => w.getOSProcessId());
+  // a página e os quadros dela: um iframe de outro site (chat, player, verificação da tela de entrada) roda em processo próprio
+  const pidsDaPagina = (w) => {
+    try { return [w.getOSProcessId(), ...w.mainFrame.framesInSubtree.map((f) => f.osProcessId)]; } catch (_) { return [w.getOSProcessId()]; }
   };
+  const paginasDaSessao = (part) => {
+    const ses = session.fromPartition(part);
+    return todos.filter((w) => !w.isDestroyed() && w.getType() === 'webview' && w.session === ses);
+  };
+  const pidsDaSessao = (part) => paginasDaSessao(part).flatMap(pidsDaPagina);
   const contas = ACCOUNT_IDS.map((id) => {
     const pids = pidsDaSessao(partitionName(id));
     return { id, aberta: pids.length > 0, bytes: soma(pids), cpu: cpu(pids) };
@@ -637,17 +652,17 @@ ipcMain.handle('get-memory', (event) => {
   // lives: as páginas da Twitch/Kick de cada conta das lives
   const lives = LIVES_PARTITIONS.map((part, id) => {
     const pids = pidsDaSessao(part);
-    return { id, aberta: pids.length > 0, paginas: pids.length, bytes: soma(pids), cpu: cpu(pids) };
+    return { id, aberta: pids.length > 0, paginas: paginasDaSessao(part).length, bytes: soma(pids), cpu: cpu(pids) };
   });
   const interfaceBytes = soma([mainWindow.webContents.getOSProcessId()]);
   const interfaceCpu = cpu([mainWindow.webContents.getOSProcessId()]);
   const cpuTotal = [...cpuPid.values()].reduce((t, c) => t + c, 0);
-  const total = [...porPid.values()].reduce((t, b) => t + b, 0);
+  const total = [...porPid.values()].reduce((t, b) => t + b, 0) + dividida;
   const usadoContas = contas.reduce((t, c) => t + c.bytes, 0);
   const usadoLives = lives.reduce((t, c) => t + c.bytes, 0);
   return {
-    total, contas, lives, interface: interfaceBytes,
-    outros: Math.max(0, total - usadoContas - usadoLives - interfaceBytes),
+    total, contas, lives, interface: interfaceBytes, dividida, separada: !!real,
+    outros: Math.max(0, total - dividida - usadoContas - usadoLives - interfaceBytes),
     cpu: { total: cpuTotal, interface: interfaceCpu,
       outros: Math.max(0, cpuTotal - interfaceCpu - [...contas, ...lives].reduce((t, c) => t + c.cpu, 0)) },
     processos: porPid.size,
@@ -701,6 +716,22 @@ ipcMain.on('abrir-navegador', (e, url) => {
   if (!fromMain(e) || typeof url !== 'string' || !(SAFE_EDGE_URL.test(url) || SAFE_TOPIDLE_URL.test(url) || SAFE_GUIA_URL.test(url))) return;
   abrirNoNavegador(url);
 });
+
+// Aviso de versão nova (ver versao.js; desligado enquanto o repositório de releases não é informado lá). O endereço que abre
+// é montado aqui, nunca o que veio na resposta.
+const versao = createVersaoService({ atual: require('./package.json').version });
+async function verificarVersao() {
+  const v = await versao.verificar();
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('versao-mudou');
+  return v;
+}
+ipcMain.handle('versao', (e, verificar) => (fromMain(e) ? (verificar === true ? verificarVersao() : versao.estado()) : null));
+ipcMain.on('versao-baixar', (e) => { const url = fromMain(e) && versao.pagina(); if (url) abrirNoNavegador(url); });
+function agendarVersao() {
+  const ver = () => { if (settings.avisarVersao) verificarVersao(); };
+  setTimeout(ver, 30 * 1000);   // depois de as contas carregarem
+  setInterval(ver, 12 * 60 * 60 * 1000);
+}
 
 // Login numa janela própria (o Google recusa login dentro de webview): pop-ups do OAuth viram janelas-filhas
 // na mesma sessão das lives, então o login vale para todos os blocos.
@@ -874,6 +905,7 @@ app.whenReady().then(() => {
   if (settings.trayOnClose) ensureTray();
   if (!(LAUNCHED_HIDDEN && settings.trayOnClose)) showSplash();
   createWindow();
+  if (versao.estado().ligado) agendarVersao();
 });
 
 app.on('window-all-closed', () => {

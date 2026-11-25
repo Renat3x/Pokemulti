@@ -4,7 +4,7 @@ contextBridge.exposeInMainWorld('api', {
   clearAccount: (id) => ipcRenderer.invoke('clear-account', id),
   getSettings: () => ipcRenderer.invoke('get-settings'),
   setSettings: (s) => ipcRenderer.invoke('set-settings', s),
-  getMemory: () => ipcRenderer.invoke('get-memory'),
+  getMemory: (naTela) => ipcRenderer.invoke('get-memory', naTela === true),
   optimizeMemory: () => ipcRenderer.invoke('optimize-memory'),
   getCacheSize: () => ipcRenderer.invoke('get-cache-size'),
   buffAviso: (titulo, texto) => ipcRenderer.invoke('buff-aviso', titulo, texto),
@@ -12,6 +12,10 @@ contextBridge.exposeInMainWorld('api', {
   wishlist: (forcar) => ipcRenderer.invoke('app-wishlist', forcar === true),
   // tela PvP: o meta da semana do tracker do jogo (guardado 12 h)
   pvpMeta: (temporada, faixa, forcar) => ipcRenderer.invoke('pvp-meta', String(temporada || ''), String(faixa || ''), forcar === true),
+  // versão do app e aviso de versão nova (Ajustes)
+  versao: (verificar) => ipcRenderer.invoke('versao', verificar === true),
+  baixarVersao: () => ipcRenderer.send('versao-baixar'),
+  onVersaoMudou: (cb) => ipcRenderer.on('versao-mudou', () => cb()),
   // aba Lives
   liveStatus: (platform, channels) => ipcRenderer.invoke('live-status', platform, channels),
   liveStatusDiag: () => ipcRenderer.invoke('live-status-diag'),

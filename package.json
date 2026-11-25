@@ -10,7 +10,7 @@
                     "dist":  "electron-builder --win portable"
                 },
     "devDependencies":  {
-                            "electron":  "^33.0.0",
+                            "electron":  "45.4.1",
                             "electron-builder":  "^25.0.0"
                         },
     "build":  {
@@ -23,6 +23,8 @@
                                 "lives-preload.js",
                                 "ua-preload.js",
                                 "live-status.js",
+                                "versao.js",
+                                "memoria-real.js",
                                 "index.html",
                                 "renderer.js",
                                 "ajustes.js",

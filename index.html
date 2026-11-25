@@ -27,7 +27,7 @@
       <button type="button" class="rail-btn" data-view="guia" title="Guia: farm da sessão, hunts e chefes, altar de oferendas e fórmulas da Wiki"><i class="ic ic-map" aria-hidden="true"></i><span>Guia</span></button>
       <button type="button" class="rail-btn" data-view="pvp" title="PvP: monte o time do tabuleiro com os seus pokémon e veja o meta da semana"><i class="ic ic-swords" aria-hidden="true"></i><span>PvP</span></button>
       <span class="rail-sp"></span>
-      <button type="button" class="rail-btn" data-view="ajustes" title="Ajustes, memória e sobre"><i class="ic ic-settings" aria-hidden="true"></i><span>Ajustes</span></button>
+      <button type="button" class="rail-btn" data-view="ajustes" title="Ajustes, memória e sobre"><i class="ic ic-settings" aria-hidden="true"></i><span>Ajustes</span><b class="rail-dot" id="aj-dot" hidden role="img" aria-label="(saiu versão nova do Pokemulti)" title="Saiu versão nova do Pokemulti"></b></button>
     </nav>
 
     <div class="shell">
@@ -632,6 +632,7 @@
             <div class="tt-titulo"><h1>Ajustes</h1><p>Como a janela abre, as lives, o Modo Economia e o ULTRA de cada conta e quanto o app gasta do PC.</p></div>
           </header>
           <div class="aj-wrap">
+            <div class="card aj-nova" id="aj-nova" role="status" hidden><span><b id="aj-nova-titulo"></b><small id="aj-nova-texto"></small></span><button type="button" class="btn pr" id="aj-nova-baixar">Abrir a página para baixar</button></div>
             <h2 class="aj-sec">Janela e inicialização</h2>
             <p class="aj-desc">Com o app aberto, o Windows não entra em suspensão sozinho: a caça só roda enquanto a página do jogo está aberta e conectada. A tela pode apagar normalmente.</p>
             <div class="card aj-lista">
@@ -666,6 +667,7 @@
                   <div class="sys-big"><b id="sys-total">–</b><span id="sys-sub" class="lv-muted">Coletando dados…</span><span class="lv-spacer"></span><span id="sys-nivel" class="chip"></span></div>
                   <div id="sys-stack" class="sys-stack"></div>
                   <div id="sys-legend" class="sys-legend"></div>
+                  <p id="sys-nota" class="lv-muted sys-nota"></p>
                 </div>
                 <div class="card">
                   <div class="sys-label">Últimos minutos</div>
@@ -694,6 +696,10 @@
             </div>
 
             <h2 class="aj-sec">Sobre</h2>
+            <div class="card aj-lista aj-versao">
+              <div class="aj-linha aj-fixa"><span><span id="aj-versao-num">Pokemulti</span><small id="aj-versao-estado" aria-live="polite" hidden></small></span><button type="button" class="btn" id="aj-versao-ver" hidden>Procurar agora</button></div>
+              <label class="aj-linha" id="aj-versao-linha" hidden><span>Avisar quando sair versão nova<small>Pergunta ao GitHub, ao abrir o app e a cada 12 horas, qual é a última versão publicada. Só avisa: baixar e trocar o programa é com você.</small></span><input id="cfg-versao" class="sw" type="checkbox" /></label>
+            </div>
             <div class="card aj-sobre">
               <p>Aplicação desenvolvida por <b>Renatex</b>. Extensão /hunt desenvolvida por <b>Liang</b>. Modelo de calculadora desenvolvido pelo <b>Guia PokeIdle</b> da guild <b>HardToCapture</b>. A recompra, a lista de bloqueio das lives e outras ideias vêm do <b>PokeIdle Deck</b>, de <b>Artur Bruno</b> (MIT), usados com a permissão dele.</p>
               <p>Jogo: <b>PokeIdle.io</b>. Pokémon © Nintendo / Game Freak / Creatures / The Pokémon Company. Projeto de fã, sem vínculo oficial.</p>
