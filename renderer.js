@@ -296,7 +296,6 @@ function ensureWebview(i) {
   wv.addEventListener('dom-ready', () => {
     aplicarZoom(i);
     wv.setAudioMuted(c.muted);
-    temaWebview(wv);
     // só na primeira carga desta conta aberta: se você desligar a economia dentro do jogo, os próximos carregamentos não a religam à força
     if (c.economia && !ref.ecoFeito) { ref.ecoFeito = true; aplicarEconomia(i, true); }
     if (c.ultra && !ref.ultraFeito) { ref.ultraFeito = true; aplicarUltra(i); }
@@ -688,14 +687,11 @@ document.addEventListener('keydown', (e) => {
   if (typeof window.livesSetView === 'function' && document.getElementById('views').dataset.view !== 'pokeidle') window.livesSetView('pokeidle');
   setFocus(n === 0 || grid.dataset.focus === String(n - 1) ? -1 : n - 1);
 });
-/* ---------- visual único ----------
-   O app tem uma aparência só desde 25/10/2026 (Moderno e Pixel art saíram). Quem tinha escolhido Pixel art volta
-   ao padrão, e o /hunt dentro das contas, que segue o tema do app, recebe "moderno". */
-function temaWebview(wv) {
-  try { wv.executeJavaScript("document.documentElement.dataset.pihTema = 'moderno'").catch(() => {}); } catch (_) { /* webview ainda carregando */ }
-}
-if (state.tema) {
-  delete state.tema;
-  save();
-  if (window.api && window.api.setSettings) window.api.setSettings({ tema: 'moderno' }).catch(() => {});
+// escolha de tema de versões antigas (o app tem uma aparência só desde 25/10/2026)
+if (state.tema) { delete state.tema; save(); }
+/* ---------- tela cheia: o botão de sair só aparece nela ---------- */
+if (window.api && window.api.onTelaCheia) {
+  const sair = document.getElementById('sair-tela-cheia');
+  window.api.onTelaCheia((sim) => { sair.hidden = !sim; });
+  sair.addEventListener('click', () => window.api.sairTelaCheia());
 }

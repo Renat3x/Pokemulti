@@ -16,6 +16,9 @@ contextBridge.exposeInMainWorld('api', {
   versao: (verificar) => ipcRenderer.invoke('versao', verificar === true),
   baixarVersao: () => ipcRenderer.send('versao-baixar'),
   onVersaoMudou: (cb) => ipcRenderer.on('versao-mudou', () => cb()),
+  // tela cheia (F11): o botão de sair
+  sairTelaCheia: () => ipcRenderer.send('sair-tela-cheia'),
+  onTelaCheia: (cb) => ipcRenderer.on('tela-cheia', (_e, sim) => cb(sim === true)),
   // aba Lives
   liveStatus: (platform, channels) => ipcRenderer.invoke('live-status', platform, channels),
   liveStatusDiag: () => ipcRenderer.invoke('live-status-diag'),

@@ -215,10 +215,10 @@ O que a Wiki de 21/11 mudou em relação ao que o app tinha, e o que foi feito:
 
 Sugestões que a Wiki nova abre (💡, ainda não feitas):
 - ✅ **Bestiário por conta** (21/11): aba Guia > Bestiário. A lista de espécies, os degraus e a chave da Pokédex vêm dos módulos públicos do jogo (shared/bestiario.mjs e shared/pokedex.mjs), lidos na conta; os tipos, do catálogo da /hunt. Conferido com os módulos reais: 150.000 Charmanders + 500.000 Charmeleons + 25.000 Charizards = Fogo +0,70%, Voador +0,05%, golpe num Charizard ×1,0075 (o exemplo da Wiki).
-- 💡 **Prey no app**: ler a cartela do dia de cada conta e apontar a hunt da espécie escolhida (e se o nível da conta abre essa hunt).
+- ✅ **Prey no app** (25/11; aba Guia > Prey): ler a cartela do dia de cada conta e apontar a hunt da espécie escolhida (e se o nível da conta abre essa hunt).
 - 💡 **Showdown**: marcar, na coleção, quem pode lutar (sem shiny, P5, lendário/mítico, Outland, Z-Move ou TM AoE) e o nível com que luta (teto 150).
 - 💡 **Metas de item**: a Wiki diz que pedra e Boss Token comprados no Mercado ficam presos à conta (não voltam à vitrine); vale um aviso na meta de quem compra para revender.
-- 💡 **Top PvP Mensal**: um relógio do fechamento (último sábado do mês, 23:59) na agenda.
+- ✅ **Top PvP Mensal** (25/11): um relógio do fechamento (último sábado do mês, 23:59) na agenda.
 
 ## 11. Rodada de 21/11/2026 (o que o pokeidleguide.io tem e o app pode ter)
 
@@ -227,10 +227,46 @@ Sugestões que a Wiki nova abre (💡, ainda não feitas):
 | /hunt | a extensão inteira, dentro de cada conta | 🔎 já estava (1.0.23) |
 | Shiny WishList | não existia | ✅ aba Guia > Shiny WishList: os pedidos com a recompensa (50% do valor) e os shinies das contas que servem ou chegam perto; a nota é a régua do jogo, calculada na conta (agora e em cada evolução final) |
 | Calculadora de XP (rota otimizada, hunt fixa, ouro por hora, Prey de Spawn) | Fórmulas > Nível e XP e o XP/h medido no Farm | 💡 a rota (trocar de hunt conforme o nível sobe) pode usar o motor da /hunt na conta |
-| Vale a pena? (comparar o seu pokémon com um anúncio, em XP/h) | não existe | 💡 com o motor da /hunt: colar a ficha do anúncio e comparar o XP/h na melhor hunt |
+| Vale a pena? (comparar o seu pokémon com um anúncio, em XP/h) | aba Mercado > Vale a pena? | ✅ (25/11) anúncios que a conta já viu, busca no Mercado ou números digitados, com o motor da /hunt e os stats da fórmula do jogo |
 | Precificar (preço sugerido; shiny pela tabela da staff) | Preços de pokémon (pelas vendas guardadas) | 💡 a tabela de shiny da staff não é pública no site; o resto já existe |
 | Mercado (1,7 mi de vendas: tendências, inflação, Top 50) | Catálogo e histórico de cada item, a partir do que o app leu | 💡 dá para abrir a página do site pelo Guia; os números dele vêm do servidor deles |
 | Pokédex (captura %, abates por captura e por shiny, por bola e boost) | Hunts e chefes e Fórmulas > Captura | 💡 colunas de captura e de shiny na lista de hunts |
 | Guias, Ideias, Tier List | não existem | 💡 só links: são conteúdo e votação da comunidade, com login pelo Discord |
 
 - ✅ **Verificação da Cloudflare travada em "Verificando…"** (21/11, relato do usuário): o app trocava a marca do navegador (cabeçalho Sec-CH-UA, navigator.userAgentData com um getter que não é do navegador, window.chrome falso) em todas as páginas das contas, para o login do Google. A Cloudflare compara a marca dos cabeçalhos, a da página e a do quadro dela (onde nada era trocado) e trava. Agora os ajustes valem só nas páginas do Google; no jogo, na Cloudflare e nas lives o navegador se apresenta como ele é (conferido no perfil de teste: a página do jogo e o quadro da Cloudflare dizem "Chromium", com o getter nativo). O clique no "Confirme que é humano" é sempre do usuário.
+
+## 12. Limpeza de 25/11/2026 (o que saiu do app)
+
+- Guia > Fórmulas e as tabelas de referência: ficou só a **Agenda** (as linhas acima que citam "Ferramentas" ou "Fórmulas" são históricas). As regras que as outras telas usam continuam em `wiki-regras.js`.
+- Guia > Prey (o /hunt já mostra), PvP > Simulação e as formações Canto, Espalhada, Escolta e Isca, Auto Captura, o modo experimento da calculadora e o resto do tema Pixel art.
+- Mudaram de lugar: Vale a pena? (Mercado > Preços de pokémon) e Caça e Recompra (nova tela **Automação**).
+
+## 13. Rodada de 26/11/2026 (Wiki nova: o PvP das passivas)
+
+| O que a Wiki mudou | No app |
+| --- | --- |
+| **Passivas do PvP**: 18 passivas, uma por tipo, numa lista fixa de 345 espécies (BST até 500, última evolução, sem lendário, mítico nem mega); valem no Treinamento e no Amistoso já, e no Ranqueado, torneios e Ginásio a partir de 29/11 (o Mundial de 30/11 fica sem) | ✅ `data/pvp-passivas.js` com a lista e o efeito de cada uma; selo na caixa, no time e no adversário; quadro **Passivas do time** com Swarm, Intimidate e Rain Dance |
+| Bestiário: degraus 25.000 / **50.000** / **100.000** (antes 150.000 / 500.000) | ✅ os degraus já vinham do jogo; textos corrigidos |
+| Tabuleiro: HP ×1,5 para todos, 30 casas, alcance pela folga do SP.ATK | 🔎 já estava (alcance e casas são os do `shared/pvp-tabuleiro.mjs`) |
+| Formações salvas do jogo (até 5, com placar) e tabuleiro secreto na ficha pública | 🔎 o app guarda os times dele à parte; "Time do jogo" continua trazendo o time salvo |
+| Top PvP Mensal, Mini Games sem diamante, Prey por regiões, Auto Venda DEPOT, Pastas da Coleção | 💡 só consulta; nada no app depende disso |
+
+## 14. Rodada de 27/11/2026 (Wiki nova: as passivas do PvP por dentro)
+
+O jogo mudou a lista de passivas no mesmo dia (`shared/pvp-passivas.mjs`), porque a passiva segue o tipo com mais golpes no moveset.
+
+| O que a Wiki mudou | No app |
+| --- | --- |
+| **Lista nova**: Carracosta vai para Rain Dance; Crustle e Leavanny, para Swarm; Aegislash (as duas formas), para Iron Defense; Toxic Toxicroak, para Poison; Stunfisk, para Dig; Sigilyph, para Confusion; Brave Noctowl, Dodrio, Farfetchd, Noctowl, Squawkabilly, Toucannon e Unfezant saem do Recover para o Whirlwind | ✅ `data/pvp-passivas.js` com a lista nova, e o app passa a usar **a lista do próprio jogo** quando uma conta lê o catálogo (`__pimPvpCatalogo` traz a passiva de cada espécie; relido a cada 12 h). O Simular luta já lia a passiva direto do jogo |
+| **Intimidate**: o time inteiro toma 20% menos dano de todo ataque inimigo (Z-Move e Investida inclusive), mesmo depois de ele cair; não reduz o golpe de um aliado confuso | ✅ motor e texto do quadro **Passivas do time** |
+| **Rocky Helmet** não devolve o golpe de um aliado confuso; **Confusion** não aciona o Rocky Helmet nem sofre o Intimidate | ✅ motor (`pvp-luta.js`) |
+| **Burn, Poison, Leech Seed, Rock Smash**: a mesma passiva no mesmo alvo **não soma**, só renova o prazo (venha de quem vier) | ✅ motor (antes somava quando eram donos diferentes) |
+| **Paralyze**: já paralisado, outro só renova os 12 s, sem o atraso de 3 s; a falha vale também para Z-Move e Investida | ✅ motor |
+| **As contas**: o que mexe no mesmo número soma (Paralyze + Rain Dance = recarga 20% mais lenta), com piso de 50% em dano, DEF e recarga | ✅ motor (a recarga multiplicava; agora soma) |
+| **Recover**: dois Recover curam duas vezes; só sai se houver alguém ferido; Rain Dance e Recover só valem para BST até 500 | ✅ motor; o quadro do time avisa quem fica de fora (BST acima de 500, megas inclusive) e quando há dois Recover |
+| **Alvo da passiva**: no começo, o inimigo mais perto e, no empate, o mais à frente; o **Charm** puxa o mais longe (empate: o mais ao fundo) para a casa livre da frente **mais perto de quem usou** | ✅ motor |
+| **Ritmo**: o intervalo entre ataques (0,9 s) e a Investida (2 s) perdem 10 ms por ponto de IV de Speed | ✅ era o que o motor não explicava (750 ms ou 1 s; Investida 1,75 s ou 2 s, nos passos de 250 ms do PvP). O seu lado do Simular luta usa o IV de Speed da conta; o adversário segue sorteado como no tracker |
+| Mundial de 30/11 sem passiva; torneio vale a regra do dia em que começou | 🔎 os textos do app já diziam |
+
+O teste de acerto sem passivas continua igual (69,6% / 73,3% / 75,8% nas 395 lutas). As passivas só dá para conferir em lutas reais depois de 29/11, quando o Ranqueado as ganha.
+

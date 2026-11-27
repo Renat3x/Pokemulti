@@ -1,4 +1,4 @@
-// Recompra (aba Mercado): os valores de cada conta, o estoque e o registro das compras. Quem compra é a página do jogo (recompra, em
+// Recompra (Automação > Recompra): os valores de cada conta, o estoque e o registro das compras. Quem compra é a página do jogo (recompra, em
 // webview-preload.js): aqui só se escolhe o que manter e se liga ou desliga, conta por conta. A configuração fica neste computador.
 (() => {
   'use strict';
@@ -58,7 +58,7 @@
     registro[i].length = Math.min(registro[i].length, 100);
     if (d.alerta && Date.now() - alertou[i] > 1800000 && window.api && window.api.buffAviso) {
       alertou[i] = Date.now();
-      window.api.buffAviso('Recompra pausada', `${nome(i)}: 3 compras seguidas não deram certo. A recompra tenta de novo em 2 min; o motivo está em Mercado > Recompra.`).catch(() => {});
+      window.api.buffAviso('Recompra pausada', `${nome(i)}: 3 compras seguidas não deram certo. A recompra tenta de novo em 2 min; o motivo está em Automação > Recompra.`).catch(() => {});
     }
     if (visivel() && i === conta) desenharRegistro();
   });
@@ -188,7 +188,7 @@
   // o atalho do menu da conta: abre direto nesta conta
   window.abrirRecompra = (i) => {
     conta = i;
-    if (typeof window.livesSetView === 'function') window.livesSetView('mercado');
+    if (typeof window.livesSetView === 'function') window.livesSetView('automacao');
     document.querySelector('#mc-abas button[data-aba="recompra"]')?.click();
   };
 })();

@@ -34,7 +34,7 @@ button, input, select, textarea { font-family: inherit; }
 .rail-sp { flex: 1; }
 .rail-btn {
   position: relative;
-  width: 60px;
+  width: 66px;
   padding: 8px 0 7px;
   display: flex;
   flex-direction: column;
@@ -49,6 +49,7 @@ button, input, select, textarea { font-family: inherit; }
   cursor: pointer;
   transition: background-color .15s, color .15s;
 }
+.rail-btn[hidden] { display: none; }
 .rail-btn .ic { font-size: 22px; }
 .rail-btn:hover { background: rgba(255, 255, 255, .09); color: #fff; }
 .rail-btn.on { background: var(--sol); color: var(--sol-tinta); font-weight: 700; }
@@ -120,6 +121,7 @@ button, input, select, textarea { font-family: inherit; }
 .tela-topo[data-faixa="lives"] { --faixa-y: 6%; }
 .tela-topo[data-faixa="guia"] { --faixa-y: 24%; }
 .tela-topo[data-faixa="mercado"] { --faixa-y: 50%; }
+.tela-topo[data-faixa="automacao"] { --faixa-y: 43%; }
 .tela-topo[data-faixa="pvp"] { --faixa-y: 36%; }
 .tela-topo[data-faixa="ajustes"] { --faixa-y: 64%; }
 /* faixa das telas de rolar (Mercado, Guia, Ajustes): fica no topo ao rolar e o título alinha com a coluna de conteúdo (.aj-wrap) */

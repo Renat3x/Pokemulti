@@ -451,29 +451,6 @@
     acvGravar([]);
   });
 
-  /* ---------- modo experimento: registrar um ponto da calculadora do jogo sem colar ficha ---------- */
-  $('expOn').addEventListener('change', () => { $('expBox').hidden = !$('expOn').checked; if (!$('expBox').hidden) $('expNota').focus(); });
-  function expSalvar() {
-    const msg = $('expMsg'), p = readParams();
-    const erro = (t) => { msg.className = 'note err'; msg.textContent = t; };
-    if (!KEYS.every((k) => p.base[k] > 0)) return erro('Escolha a espécie primeiro (os stats-base precisam estar preenchidos).');
-    if (p.legend) return erro('Lendário/Mítico não tem nota: não dá para registrar.');
-    const nota = parseFloat(String($('expNota').value).replace(',', '.'));
-    if (!(nota >= 0 && nota <= 10)) return erro('Digite a nota oficial que a calculadora do jogo mostrou (de 0 a 10, ex.: 3,268).');
-    const antes = estNota(p);   // previsão do modelo ANTES de aprender este ponto
-    const r = acvNormalizar({
-      origem: 'experimento', t: Date.now(), especie: { id: cur.id, sprite: cur.sprite || undefined, name: cur.name, types: cur.types || [] }, p,
-      notaOficial: nota, notaEstimada: antes, final: $('stage').value === 'final', role: $('role').value,
-    });
-    if (!r) return erro('Os valores não parecem válidos (IVs de 1 a 32, qualidade de 0,8 a 1,8).');
-    const tipo = acvRegistrar(r), st = acvEstatisticas();
-    msg.className = 'note ok';
-    msg.textContent = `Salvo (${tipo === 'novo' ? 'registro novo' : 'atualizou o mesmo pokémon'}). Estimada antes de aprender ${f(antes, 3)} × oficial ${f(nota, 3)} (erro ${sinal(antes - nota)}). Fichas usadas: ${st.n} · erro médio ${f(st.mae, 3)}.`;
-    $('expNota').value = '';
-  }
-  $('expSalvar').addEventListener('click', expSalvar);
-  $('expNota').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); expSalvar(); } });
-
   /* ================= ligação com a calculadora ================= */
   window.extrasAfterRender = function (o) {
     montarEvo(o);

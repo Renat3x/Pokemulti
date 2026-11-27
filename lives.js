@@ -1194,10 +1194,10 @@
 
   // ---------------- Telas (Jogo / Lives / Ajustes), escolhidas na barra lateral ----------------
 
-  // "guia" usa a mesma tela do Mercado com as abas do Guia (farm, hunts e chefes, altar, calculadoras)
+  // "guia" e "automacao" usam a mesma tela do Mercado, cada um com as suas abas
   function setView(v) {
-    S.view = ['lives', 'mercado', 'guia', 'pvp', 'ajustes'].includes(v) ? v : 'pokeidle';
-    const tela = S.view === 'guia' ? 'mercado' : S.view;
+    S.view = ['lives', 'mercado', 'guia', 'automacao', 'pvp', 'ajustes'].includes(v) ? v : 'pokeidle';
+    const tela = S.view === 'guia' || S.view === 'automacao' ? 'mercado' : S.view;
     $('#views').dataset.view = tela;
     // as telas de trás continuam rodando, mas saem do Tab e do leitor de tela
     const TELAS = { pokeidle: '.views > .main', lives: '#view-lives', mercado: '#view-mercado', pvp: '#view-pvp', ajustes: '#view-ajustes' };

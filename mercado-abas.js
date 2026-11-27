@@ -410,7 +410,7 @@
     salvarFarm();
   });
   const porHora = (valor, tempo) => (tempo >= 60000 ? Math.round(valor / (tempo / 3600000)) : 0);
-  // ritmo medido da conta (a seção Ferramentas usa para estimar tempo)
+  // ritmo medido da conta (as Hunts usam para estimar o rendimento)
   M.farmTaxas = (conta) => {
     const s = F.sessao[conta];
     return { tempo: s.tempo, xpT: porHora(s.xpT, s.tempo), xpP: porHora(s.xpP, s.tempo), ouro: porHora(s.ouro, s.tempo), abates: porHora(s.abates, s.tempo), bolas: s.bolas };

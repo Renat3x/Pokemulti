@@ -1,5 +1,5 @@
 // Tela Ajustes: janela e inicialização (bandeja, iniciar com o Windows). As opções ficam em settings.json (via main.js).
-// Também cuida da alça de largura da calculadora. A memória e o cache ficam em status.js; o tema, em renderer.js.
+// Também cuida da alça de largura da calculadora. A memória e o cache ficam em status.js.
 (function () {
   const $ = (id) => document.getElementById(id);
   try { localStorage.removeItem('pokeidle-multi-profiles-v1'); } catch (_) { /* a função de perfis foi removida: apaga o que ela guardava */ }

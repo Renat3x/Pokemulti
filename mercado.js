@@ -340,7 +340,7 @@
     if (S.som) bipe();
     if (vistaAtual() !== 'mercado') $('#mc-dot').hidden = false;
   }
-  // a tela à vista pela barra lateral (o Guia ocupa a mesma área do Mercado, mas a meta só aparece na aba do Mercado)
+  // a tela à vista pela barra lateral (o Guia e a Automação ocupam a mesma área do Mercado, mas a meta só aparece na aba do Mercado)
   const vistaAtual = () => { const b = document.querySelector('.rail-btn.on[data-view]'); return b ? b.dataset.view : ''; };
 
   // ---------------- tela ----------------
@@ -603,7 +603,7 @@
 
   // ---------------- seções (abas) ----------------
   const aoAbrirAba = {};
-  const ultimaAba = { mercado: 'metas', guia: 'farm' };
+  const ultimaAba = { mercado: 'metas', guia: 'farm', automacao: 'automacao' };
   function abrirAba(nome) {
     document.querySelectorAll('#mc-abas button').forEach((b) => {
       const on = b.dataset.aba === nome;
@@ -615,18 +615,21 @@
     document.querySelectorAll('.mc-aba').forEach((p) => { p.hidden = p.dataset.aba !== nome; });
     for (const fn of aoAbrirAba[nome] || []) { try { fn(); } catch (_) { /* seção com erro não trava a troca */ } }
   }
-  // Mercado e Guia dividem a tela: cada um mostra só as suas abas e volta para a última aba usada nele
+  const GRUPOS = {
+    mercado: ['Mercado', 'Metas de preço, preços da comunidade e os seus anúncios. Na comunidade é só consulta: comprar e vender é sempre no jogo.'],
+    guia: ['Guia', 'O que suas contas rendem, onde caçar, o Bestiário, o Altar e a agenda do jogo. Tudo calculado neste computador.'],
+    automacao: ['Automação', 'O que o app faz sozinho em cada conta. Tudo vem desligado de fábrica; o Mercado da Comunidade continua só consulta.'],
+  };
+  // Mercado, Guia e Automação dividem a tela: cada um mostra só as suas abas e volta para a última aba usada nele
   window.mercadoGrupo = (grupo) => {
-    const g = grupo === 'guia' ? 'guia' : 'mercado';
+    const g = GRUPOS[grupo] ? grupo : 'mercado';
     const tela = $('#view-mercado');
     const mudou = tela.dataset.grupo !== g;
     tela.dataset.grupo = g;
-    tela.setAttribute('aria-label', g === 'guia' ? 'Guia' : 'Mercado');
+    tela.setAttribute('aria-label', GRUPOS[g][0]);
     $('#mc-topo').dataset.faixa = g;
-    $('#mc-titulo').textContent = g === 'guia' ? 'Guia' : 'Mercado';
-    $('#mc-proposito').textContent = g === 'guia'
-      ? 'O que suas contas rendem, onde caçar, o Bestiário, o Altar e as fórmulas da Wiki. Tudo calculado neste computador.'
-      : 'Metas de preço, preços da comunidade e os seus anúncios. Na comunidade é só consulta: comprar e vender é sempre no jogo.';
+    $('#mc-titulo').textContent = GRUPOS[g][0];
+    $('#mc-proposito').textContent = GRUPOS[g][1];
     document.querySelectorAll('#mc-abas button').forEach((b) => { b.hidden = b.dataset.grupo !== g; });
     if (mudou || !document.querySelector(`#mc-abas button.on[data-grupo="${g}"]`)) abrirAba(ultimaAba[g]);
   };

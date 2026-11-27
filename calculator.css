@@ -239,7 +239,7 @@ details.dica>summary:hover{color:var(--tinta)}
 .crit b{color:var(--tinta)}
 .footer{color:var(--tinta-2);font-size:var(--fs-1);text-align:center;margin-top:10px}
 
-/* ---------- calibração, validação, filtro e modo experimento ---------- */
+/* ---------- calibração, validação e filtro ---------- */
 .calib-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
 .calib-k{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;border:1px solid var(--filete);border-radius:var(--r-2);background:var(--poco)}
 .calib-k span{margin:0 0 4px;font-size:var(--fs-2);font-weight:600;line-height:1.2;color:var(--tinta-2)}
@@ -257,8 +257,6 @@ details.dica>summary:hover{color:var(--tinta)}
 .erro-val.ok{color:var(--ok)} .erro-val.warn{color:var(--poente)} .erro-val.bad{color:var(--perigo)}
 .toggle.filtro{width:auto}
 .note.ok{color:var(--ok)} .note.err{color:var(--poente)}
-.exp-box{margin-top:10px;padding:12px 14px;border:1px dashed rgba(255,194,77,.5);border-radius:var(--r-2);background:rgba(255,194,77,.06)}
-.exp-box[hidden]{display:none}
 @media(max-width:560px){.calib-grid{grid-template-columns:1fr 1fr}}
 
 /* ---------- seções com ícone ---------- */

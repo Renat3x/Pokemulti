@@ -153,19 +153,17 @@ let mainContentsId = null;
 // de dados do usuário; nada disso sai do computador.
 // ---------------------------------------------------------------------------
 const SETTINGS_FILE = path.join(app.getPath('userData'), 'settings.json');
-const SETTINGS_PADRAO = { trayOnClose: false, autoStart: false, startHidden: false, menosAnimacoes: true, limpezaHoras: 6, tema: 'moderno', navegador: 'edge', quadrosMapa: 15, spritesMs: 660, avisarVersao: true };
+const SETTINGS_PADRAO = { trayOnClose: false, autoStart: false, startHidden: false, menosAnimacoes: true, limpezaHoras: 6, navegador: 'edge', quadrosMapa: 15, spritesMs: 660, avisarVersao: true };
 // quantas vezes por segundo o mapa da caça é desenhado (60 = sem limite) e de quanto em quanto tempo os sprites trocam de quadro
 // (220 = o do jogo). A caça roda no servidor: só a pintura fica mais lenta. Ideia e valores de fábrica do PokeIdle Deck (MIT).
 const QUADROS_OK = [60, 30, 20, 15, 10];
 const SPRITES_OK = [220, 440, 660, 1000, 1500];
 const NAVEGADORES = ['edge', 'chrome', 'padrao'];   // onde abrem os links de fora do app (canal da live, voto no TopIdle)
-const TEMAS_OK = ['moderno', 'pixel'];
 const LIMPEZA_OK = [0, 3, 6, 12];   // horas entre as limpezas automáticas do cache (0 = não limpar sozinho)
 let settings = { ...SETTINGS_PADRAO };
 try {
   const lido = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
   for (const k of Object.keys(SETTINGS_PADRAO)) if (typeof lido[k] === 'boolean') settings[k] = lido[k];
-  if (TEMAS_OK.includes(lido.tema)) settings.tema = lido.tema;
   if (NAVEGADORES.includes(lido.navegador)) settings.navegador = lido.navegador;
   if (QUADROS_OK.includes(lido.quadrosMapa)) settings.quadrosMapa = lido.quadrosMapa;
   if (SPRITES_OK.includes(lido.spritesMs)) settings.spritesMs = lido.spritesMs;
@@ -299,6 +297,7 @@ function createWindow() {
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       webviewTag: true,
+      disableHtmlFullscreenWindowResize: true,   // o pedido de um webview também passa por aqui
       backgroundThrottling: false,
       contextIsolation: true,
       nodeIntegration: false,
@@ -320,12 +319,24 @@ function createWindow() {
     webPreferences.webSecurity = true;
     webPreferences.allowRunningInsecureContent = false;
     webPreferences.sandbox = true;
+    // a tela cheia de um vídeo ou do jogo fica dentro do bloco dele, sem levar a janela junto
+    webPreferences.disableHtmlFullscreenWindowResize = true;
 
     const partitionOk = lives || ACCOUNT_IDS.some((id) => params.partition === partitionName(id));
     if (!(lives ? isLiveUrl(params.src) : isAllowedUrl(params.src)) || !partitionOk) {
       event.preventDefault();
     }
   });
+
+  // Tela cheia (F11): um botão na barra lateral e o Esc (na interface ou dentro de uma conta) saem dela
+  const telaCheia = (sim) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('tela-cheia', sim); };
+  mainWindow.on('enter-full-screen', () => telaCheia(true));
+  mainWindow.on('leave-full-screen', () => telaCheia(false));
+  const escSai = (_e, tecla) => {
+    if (tecla.type === 'keyDown' && tecla.key === 'Escape' && mainWindow && mainWindow.isFullScreen()) mainWindow.setFullScreen(false);
+  };
+  mainWindow.webContents.on('before-input-event', escSai);
+  mainWindow.webContents.on('did-attach-webview', (_e, wc) => wc.on('before-input-event', escSai));
 
   // A janela principal (a interface do app) nunca navega para outro lugar
   mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
@@ -342,6 +353,8 @@ function createWindow() {
 
   mainWindow.loadFile('index.html');
 }
+
+ipcMain.on('sair-tela-cheia', (e) => { if (fromMain(e) && mainWindow) mainWindow.setFullScreen(false); });
 
 // Menos animações: a página vê o "reduzir movimento" do sistema ligado, e o próprio site desliga as animações que rodam sem parar (o jogo tem
 // centenas). Vale para o jogo (opção em Ajustes) e sempre para as lives, onde ninguém fica olhando. Não muda nada na conta. Ideia do PokeIdle Deck.
@@ -458,7 +471,7 @@ function loadHuntSources() {
     try { embutido = `(globalThis.__pokeidleHunt ??= {}).__jogoEmbutido = function () {\n${read('src', 'jogo-bundle.js')}\n};`; } catch (_) { /* sem reserva */ }
     const js = [read('src', 'boot.js'), embutido, read('jogo-vivo.js'), ...HUNT_ORDER.map((f) => read('src', f)),
       read('float.js'), read('src', 'ui.js'), read('src', 'prey.js')].join('\n;\n');
-    // ui.css é o original; theme.css (tema + janela solta) vem depois e sobrepõe
+    // ui.css é o original; theme.css (visual do app + janela solta) vem depois e sobrepõe
     const css = read('src', 'ui.css') + '\n' + read('theme.css');
     huntSources = { js, css };
   } catch (_) {
@@ -469,7 +482,7 @@ function loadHuntSources() {
 ipcMain.on('hunt-sources', (event) => {
   let host = '';
   try { host = new URL(event.senderFrame.url).hostname; } catch (_) {}
-  event.returnValue = host === 'pokeidle.io' ? { ...loadHuntSources(), tema: settings.tema, ritmo: { fps: settings.quadrosMapa, spriteMs: settings.spritesMs } } : { js: '', css: '' };
+  event.returnValue = host === 'pokeidle.io' ? { ...loadHuntSources(), ritmo: { fps: settings.quadrosMapa, spriteMs: settings.spritesMs } } : { js: '', css: '' };
 });
 
 // Shiny WishList da /hunt (botão no painel "Onde caçar?"): na extensão, quem busca a lista é o wishlist-ponte.js, fora da
@@ -578,7 +591,6 @@ ipcMain.handle('get-settings', (event) => {
 ipcMain.handle('set-settings', (event, novo) => {
   if (!fromMain(event) || !novo || typeof novo !== 'object') return null;
   for (const k of Object.keys(SETTINGS_PADRAO)) if (typeof novo[k] === 'boolean') settings[k] = novo[k];
-  if (TEMAS_OK.includes(novo.tema)) settings.tema = novo.tema;
   if (NAVEGADORES.includes(novo.navegador)) settings.navegador = novo.navegador;
   if (LIMPEZA_OK.includes(novo.limpezaHoras)) { settings.limpezaHoras = novo.limpezaHoras; agendarLimpeza(); }
   if (QUADROS_OK.includes(novo.quadrosMapa)) settings.quadrosMapa = novo.quadrosMapa;

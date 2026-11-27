@@ -34,7 +34,6 @@
   // Captura: chance = 0,0075 × (eficiência ÷ fator do degrau) × (1,4 − HP atual/máx), entre 0,30% e 10%
   const FATOR = { primeiro: 2.87, meio: 3.57, ultima: 4.47 };
   const NOME_DEGRAU = { primeiro: '1º de uma cadeia de três', meio: 'meio da cadeia (ou 1º de dois)', ultima: 'última evolução (ou não evolui)' };
-  const BOLAS = [['Poké Ball', 1, '5 Coins'], ['Great Ball', 2, '20 Coins'], ['Super Ball', 3, '50 Coins'], ['Ultra Ball', 4, '130 Coins'], ['Beast Ball', 8, 'só com diamante']];
   function chanceCaptura(degrau, eficiencia, hpFracao = 0, mult = 1) {
     const bruta = 0.0075 * (eficiencia / FATOR[degrau]) * (1.4 - hpFracao) * mult;
     return Math.min(0.10, Math.max(0.003, bruta));
@@ -108,7 +107,6 @@
     [26, 21000, 7], [27, 24000, 7.5], [28, 28000, 8], [29, 32000, 8.5], [30, 36000, 9], [31, 38000, 9.5], [32, 40000, 10], [33, 41000, 10.5],
     [34, 43000, 11], [35, 45000, 12], [36, 48000, 13], [37, 52000, 14], [38, 58000, 16], [39, 60000, 17], [40, 65000, 20]];
   const TOKEN_OUTLAND = 1 / 10000;
-  const RARO_OUTLAND = 1 / 250000;
   const outlandDoNivel = (nivel) => OUTLANDS.filter(([, lv]) => lv <= nivel).pop() || OUTLANDS[0];
 
   // Prêmio dos chefes: gira dentro da trinca da região todo dia às 18:00 de Brasília (shared/bosses-lendarios.mjs do jogo, dia zero 17/11/2026).
@@ -122,8 +120,8 @@
   const proximaRotacao = (t = Date.now()) => (Math.floor((Number(t) + 3 * 3600000) / DIA_MS) + 1) * DIA_MS - 3 * 3600000;
 
   window.PokeWiki = {
-    PEDRA, pedrasDosTipos, cadeia, degrauCaptura, FATOR, NOME_DEGRAU, BOLAS, chanceCaptura, chancePedra, ouroPorAbate,
+    PEDRA, pedrasDosTipos, cadeia, degrauCaptura, FATOR, NOME_DEGRAU, chanceCaptura, chancePedra, ouroPorAbate,
     TABELA, TIPOS, efetividade, amplificar, ehLendario, ehMitico, nivelArena,
-    OUTLANDS, TOKEN_OUTLAND, RARO_OUTLAND, outlandDoNivel, PREMIOS_CHEFE, premioDoChefe, proximaRotacao,
+    OUTLANDS, TOKEN_OUTLAND, outlandDoNivel, PREMIOS_CHEFE, premioDoChefe, proximaRotacao,
   };
 })();

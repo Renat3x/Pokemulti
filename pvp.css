@@ -29,6 +29,8 @@ select.pv-campo { width: auto; padding-right: 26px; }
 /* caixa */
 .pv-caixa { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .pv-caixa-ctl { display: flex; flex-direction: column; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--filete); }
+.pv-min { display: flex; align-items: center; gap: 10px; font-size: var(--fs-1); color: var(--tinta-2); white-space: nowrap; }
+.pv-min .pv-campo { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
 .pv-caixa-ctl .filtros { gap: 4px; flex-wrap: nowrap; }
 .pv-caixa-ctl .filtros button, .pv-meta-ctl .filtros button { padding: 4px 8px; display: inline-flex; align-items: center; gap: 4px; }
 .pv-lista { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px 8px; scrollbar-width: thin; scrollbar-color: var(--sup-3) transparent; }
@@ -43,12 +45,18 @@ select.pv-campo { width: auto; padding-right: 26px; }
 .pv-pk-info { font-size: var(--fs-1); color: var(--tinta-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pv-tipos { display: flex; gap: 3px; margin-top: 3px; flex-wrap: wrap; }
 .pv-tp { font-size: 11px; font-weight: 700; letter-spacing: .02em; padding: 1px 6px; border-radius: 4px; color: #fff; }
+.pv-pas { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px; background: rgba(92, 200, 255, .12); color: var(--tinta); cursor: help; white-space: nowrap; }
+.pv-fun { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px; background: rgba(255, 194, 77, .12); color: var(--tinta); white-space: nowrap; }
+.pv-troca-op { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: var(--fs-1); }
+.pv-troca-op img { width: 32px; height: 32px; object-fit: scale-down; image-rendering: pixelated; }
+.pv-troca-op span { flex: 1; min-width: 0; }
 .pv-tag { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px; background: rgba(255, 255, 255, .07); color: var(--tinta-2); }
 .pv-mais { padding: 10px 8px; font-size: var(--fs-1); color: var(--tinta-2); }
 
 /* selo de alcance: espada (corpo a corpo) ou alvo + número de casas */
 .pv-alc { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-1); font-weight: 700; color: var(--tinta); background: var(--sup-campo); border: 1px solid var(--filete-forte); border-radius: var(--r-1); padding: 1px 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pv-alc .ic { font-size: 13px; }
+.pv-alc.incerto { color: var(--poente); border-color: rgba(255, 154, 77, .5); }
 
 /* tabuleiro */
 .pv-mesa { display: flex; flex-direction: column; align-items: center; gap: 12px; min-height: 0; overflow-y: auto; padding: 14px 16px 16px; }
@@ -138,12 +146,9 @@ select.pv-campo { width: auto; padding-right: 26px; }
 .pv-ruim { color: var(--poente); }
 .pv-nota { margin: 0; font-size: var(--fs-1); color: var(--tinta-2); line-height: 1.5; padding: 0 2px; }
 
-/* ---------- adversário, formações e a simulação ---------- */
+/* ---------- adversário e formações ---------- */
 .pv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.pv-pk.com-x { grid-template-columns: 48px minmax(0, 1fr) auto 22px; gap: 6px; }
-.pv-pk.com-x .pv-spr { width: 48px; height: 48px; }
-.pv-pk.com-x .pv-pk-nome { white-space: normal; }
-.pv-pk.com-x .pv-tira { width: 22px; height: 22px; }
+
 .pv-mesa { container-type: inline-size; }
 .pv-adv { width: 100%; max-width: 1040px; display: flex; flex-direction: column; gap: 8px; }
 .pv-adv-cab, .pv-mesa-ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -176,6 +181,12 @@ select.pv-campo.pv-adv-form { height: 30px; padding: 4px 26px 4px 8px; font-size
 .pv-fmini i.longe { background: var(--mar); }
 .pv-form-desc { margin: 0; min-height: 76px; font-size: var(--fs-1); color: var(--tinta-2); line-height: 1.45; }
 .pv-form-desc b { color: var(--tinta); }
+
+/* times guardados */
+.pv-salvos:has(#pv-salvo[hidden]) { margin-top: -2px; }
+#pv-salvo { flex: 1 1 130px; min-width: 0; max-width: 236px; }
+.pim-dialogo.pv-nome { width: min(440px, calc(100vw - 32px)); }
+.pv-nome .pv-campo { margin-top: 12px; }
 
 /* fraquezas repetidas */
 .pv-fq { display: grid; gap: 6px; }
@@ -224,4 +235,106 @@ select.pv-campo.pv-adv-form { height: 30px; padding: 4px 26px 4px 8px; font-size
 }
 @media (max-width: 1400px) { .pv-montar { grid-template-columns: 272px minmax(0, 1fr) 316px; gap: 12px; } }
 @media (max-height: 860px) { .pv-tab { --c: 42px; gap: 3px; } .pv-mesa { gap: 8px; padding-top: 10px; padding-bottom: 8px; } .pv-dica { min-height: 0; font-size: var(--fs-1); } }
+/* telas de 1366x768: o tabuleiro inteiro aparece sem rolar, mesmo com os 5 do adversário em duas linhas */
+@media (max-height: 780px) { .pv-tab { --c: 38px; } .pv-topo { padding-top: 8px; gap: 4px; } .pv-adv { gap: 4px; } .pv-adv-pecas { min-height: 30px; gap: 4px; } }
+@media (max-height: 730px) { .pv-tab { --c: 34px; } }
 @media (prefers-reduced-motion: reduce) { .pv-pk, .pv-casa, .pv-fcard, .pv-tabela th button .ic { transition: none; } }
+
+/* ---------- Simular luta (pvp-simular.js) ---------- */
+.pv-sim-barra { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; }
+.pv-sim-barra .btn.pr { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; font-weight: 700; }
+.pv-sim-nota { font-size: var(--fs-1); color: var(--tinta-2); }
+
+.pim-dialogo.pv-sim { width: min(1120px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 16px 20px 18px; overflow: auto; }
+.pv-sim-cab { display: flex; align-items: baseline; gap: 12px; }
+.pv-sim-cab h3 { margin: 0; }
+.pv-sim-vs { color: var(--tinta-2); font-size: var(--fs-2); }
+.pv-sim-x { margin-left: auto; align-self: center; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-2); border: 1px solid var(--filete); background: var(--sup-2); color: var(--tinta); cursor: pointer; }
+.pv-sim-x:hover { background: var(--sup-3); }
+.pv-sim-ctl { display: flex; align-items: center; gap: 10px 18px; flex-wrap: wrap; margin: 12px 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--filete); font-size: var(--fs-2); }
+.pv-sim-ctl small { color: var(--tinta-2); font-size: var(--fs-1); }
+.pv-sim-chk { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.pv-sim-chk input { accent-color: var(--sol); width: 16px; height: 16px; }
+.pv-sim-nv { display: inline-flex; align-items: center; gap: 8px; }
+.pv-sim-nv input { width: 84px; }
+.pv-sim-ctl .btn { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+.pv-sim-corpo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: 20px; align-items: start; }
+@media (max-width: 900px) { .pv-sim-corpo { grid-template-columns: minmax(0, 1fr); } }
+.pv-sim-carregando, .pv-sim-erro { margin: 24px 0; font-size: var(--fs-3); color: var(--tinta-2); }
+.pv-sim-erro { color: var(--tinta); }
+
+.pv-sim-placar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; }
+.pv-sim-num { display: grid; line-height: 1.1; }
+.pv-sim-num b { font-size: var(--fs-6); font-variant-numeric: tabular-nums; color: var(--mar); }
+.pv-sim-num.ele { text-align: right; }
+.pv-sim-num.ele b { color: var(--poente); }
+.pv-sim-num span { font-size: var(--fs-1); color: var(--tinta-2); }
+.pv-sim-barra-ch { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--sup-campo); }
+.pv-sim-barra-ch i { display: block; height: 100%; }
+.pv-sim-barra-ch .eu { background: var(--mar); }
+.pv-sim-barra-ch .emp { background: var(--tinta-3); }
+.pv-sim-barra-ch .ele { background: var(--poente); }
+.pv-sim-leitura { margin: 10px 0 14px; font-size: var(--fs-2); color: var(--tinta-2); line-height: 1.5; }
+
+.pv-sim-tab { width: 100%; border-collapse: collapse; font-size: var(--fs-2); margin-bottom: 14px; font-variant-numeric: tabular-nums; }
+.pv-sim-tab caption { text-align: left; font-weight: 700; font-size: var(--fs-2); color: var(--tinta); padding-bottom: 4px; }
+.pv-sim-tab th, .pv-sim-tab td { padding: 4px 6px; border-bottom: 1px solid var(--filete); text-align: right; white-space: nowrap; }
+.pv-sim-tab thead th { font-size: var(--fs-1); font-weight: 600; color: var(--tinta-2); cursor: help; }
+.pv-sim-tab th[scope="row"], .pv-sim-tab thead th:first-child { text-align: left; font-weight: 500; cursor: auto; }
+.pv-sim-pk { display: inline-flex; align-items: center; gap: 6px; }
+.pv-sim-pk > span { display: grid; line-height: 1.2; }
+.pv-sim-pk b { font-weight: 500; }
+.pv-sim-pk small { font-size: 11px; color: var(--tinta-2); font-weight: 400; }
+.pv-sim-pk img { width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated; }
+.pv-sim-pas { cursor: help; }
+.pv-sim-aviso { font-size: var(--fs-1); color: var(--poente); margin: 0 0 10px; }
+.pv-sim-sup { font-size: var(--fs-2); color: var(--tinta-2); }
+.pv-sim-sup summary { cursor: pointer; color: var(--tinta); font-weight: 600; }
+.pv-sim-sup ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.5; }
+.pv-sim-sup li { margin-bottom: 4px; }
+.pv-sim-sup b { color: var(--tinta); }
+.pv-sim-rodape { margin: 6px 0 0; font-size: var(--fs-1); color: var(--tinta-3); }
+
+.pv-sim-replay { display: grid; gap: 8px; }
+.pv-sim-rep-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--fs-2); }
+.pv-sim-palco { position: relative; background: var(--sup-campo); border: 1px solid var(--filete); border-radius: var(--r-3); padding: 6px; }
+.pv-sim-svg { display: block; width: 100%; height: auto; }
+.pv-sim-chao rect.meu { fill: rgba(92, 200, 255, .07); }
+.pv-sim-chao rect.dele { fill: rgba(255, 154, 77, .07); }
+.pv-sim-meio { stroke: var(--filete-forte); stroke-dasharray: 4 4; }
+.pv-sim-un .anel { fill: rgba(10, 15, 43, .6); stroke-width: 2; }
+.pv-sim-un.meu .anel { stroke: var(--mar); }
+.pv-sim-un.dele .anel { stroke: var(--poente); }
+.pv-sim-un image { image-rendering: pixelated; }
+.pv-sim-un .vida-f { fill: rgba(0, 0, 0, .55); }
+.pv-sim-un .vida { fill: var(--ok); }
+.pv-sim-un .vida.baixa { fill: var(--perigo); }
+.pv-sim-un.caiu { opacity: .22; }
+.pv-sim-raio { stroke-width: 2.5; stroke-linecap: round; }
+.pv-sim-raio.inv { stroke-width: 1.5; stroke-dasharray: 3 3; }
+.pv-sim-raio.z { stroke-width: 6; }
+.pv-sim-n { font: 700 11px var(--fonte); text-anchor: middle; fill: #fff; paint-order: stroke; stroke: rgba(4, 6, 22, .9); stroke-width: 3px; }
+.pv-sim-n.forte { fill: var(--sol); font-size: 13px; }
+.pv-sim-n.fraco { fill: var(--tinta-2); }
+.pv-sim-n.z { font-size: 16px; fill: var(--sol); }
+.pv-sim-n.cura { fill: var(--ok); }
+.pv-sim-n.ic { font-size: 15px; stroke-width: 0; }
+.pv-sim-n.aviso { fill: var(--mar); font-size: 10px; }
+.pv-sim-fim { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); white-space: nowrap; padding: 8px 16px; border-radius: var(--r-2); background: var(--sup-1); border: 1px solid var(--filete-forte); font-weight: 700; font-size: var(--fs-3); box-shadow: var(--sombra-menu); }
+.pv-sim-fim[hidden] { display: none; }
+.pv-sim-fim.eu { color: var(--mar); }
+.pv-sim-fim.ele { color: var(--poente); }
+.pv-sim-tl { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; }
+.pv-sim-tl .btn { display: inline-flex; align-items: center; gap: 4px; min-width: 78px; }
+.pv-sim-tempo { width: 100%; accent-color: var(--sol); }
+.pv-sim-hora { font-size: var(--fs-1); color: var(--tinta-2); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 88px; text-align: right; }
+.pv-sim-vel { grid-column: 1 / -1; justify-self: start; }
+.pv-sim-qual button, .pv-sim-vel button, .pv-sim-forca button { font-size: var(--fs-1); }
+.pv-sim-log { list-style: none; margin: 0; padding: 4px 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-1); height: 190px; overflow-y: auto; overscroll-behavior: contain; background: var(--sup-campo); border: 1px solid var(--filete); border-radius: var(--r-2); }
+.pv-sim-log li { display: flex; gap: 8px; padding: 2px 6px; border-left: 2px solid transparent; color: var(--tinta-2); }
+.pv-sim-log li span { color: var(--tinta-3); font-variant-numeric: tabular-nums; min-width: 42px; }
+.pv-sim-log li.meu { border-left-color: var(--mar); }
+.pv-sim-log li.dele { border-left-color: var(--poente); }
+.pv-sim-log li:last-child { color: var(--tinta); }
+.pv-sim-log li.cai { color: var(--tinta); font-weight: 600; }
+.pv-sim-log li { flex: none; }

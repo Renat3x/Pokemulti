@@ -31,7 +31,7 @@ Um único app que junta as várias contas, os bônus de stream e as ferramentas 
 
 - 1 a 4 contas do jogo em `<webview>` com partições isoladas; Modo Economia e ULTRA por conta; menos animações; conta que cai volta sozinha; Memória e cache com "Otimizar agora"; uma instância só; bandeja.
 - Lives: bônus de stream lido das mensagens do próprio jogo; lives desligadas (consumo zero), lives automáticas, contas das lives casadas com as contas do jogo; 2 lives da Twitch e 2 da Kick por conta de fábrica; propaganda e rastreadores sempre bloqueados.
-- Mercado: metas de item e de pokémon, catálogo com histórico de 7 dias, aviso de queda forte, preço sugerido, farm, hunts, chefes, altar de oferendas e ferramentas da Wiki. Recompra opcional no Market do NPC, conta por conta. No Mercado da Comunidade é só leitura: o app não compra, vende, cancela nem oferece nada; o jogador faz à mão no jogo.
+- Mercado: metas de item e de pokémon, catálogo com histórico de 7 dias, aviso de queda forte, preço sugerido, farm, hunts, chefes, altar de oferendas e agenda do jogo. Automação opcional (caça, poção e recompra no Market do NPC), conta por conta. No Mercado da Comunidade é só leitura: o app não compra, vende, cancela nem oferece nada; o jogador faz à mão no jogo.
 - Calculadora "Nasceu bom?": funciona offline, com abas Avaliar, Comparar, Histórico e Critérios.
 - Interface em português do Brasil, com os termos do próprio jogo (Coins, Gemas, Outland, hunts, Boss Tokens).
 - Aparência única (desde 25/10/2026): paisagem 16-bit ao pôr do sol como fundo do Jogo e faixa de cada tela; tokens em `tokens.css`.

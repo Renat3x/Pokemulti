@@ -114,37 +114,14 @@ div.mc-estado:empty { display: none; }
 .mc-cartao small { font-size: var(--fs-1); }
 .mc-lista > .mc-linha > .btn { flex: none; }
 
-/* ferramentas (calculadoras) */
-.ft-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; align-items: start; }
-.ft-card h3 { margin: 0 0 4px; font-size: var(--fs-3); font-weight: 700; }
-.ft-dica { margin: 0 0 12px; font-size: var(--fs-1); line-height: 1.45; }
-.ft-card .mc-campos { margin-bottom: 4px; }
-.ft-card .mc-campo input:not(.sw) { width: 150px; }
-.ft-card .mc-campo select { min-width: 150px; }
-.ft-saida + .mc-campos { margin-top: 14px; }
-.ft-saida { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--filete); display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-2); }
-.ft-l { display: flex; justify-content: space-between; gap: 14px; }
-.ft-l b { text-align: right; font-variant-numeric: tabular-nums; }
 /* agenda: o evento ocupa o espaço; à direita, quanto falta e a data, cada um numa linha sem quebrar */
-.ft-ag > span:first-child { flex: 1; min-width: 0; }
-.ft-quando { flex: none; display: flex; flex-direction: column; align-items: flex-end; }
-.ft-quando b, .ft-quando small { display: block; white-space: nowrap; }
-.ft-quando small { font-size: var(--fs-1); }
-.ft-ag + .ft-ag { padding-top: 4px; border-top: 1px solid var(--filete); }
-.ft-nota { font-size: var(--fs-1); margin-top: 4px; }
-/* eventos da agenda: os switches numa linha própria abaixo do "Avisar com antecedência", no mesmo formato do card Bônus de XP */
-.ft-eventos { display: flex; flex-wrap: wrap; gap: 12px 20px; margin-top: 14px; }
-/* a fórmula da Wiki fica atrás de "Como é calculado" */
-.ft-formula { margin-top: 12px; font-size: var(--fs-1); color: var(--tinta-2); }
-.ft-formula summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; list-style: none; }
-.ft-formula summary::-webkit-details-marker { display: none; }
-.ft-formula summary:hover { color: var(--tinta); }
-.ft-formula summary .ic { width: 14px; height: 14px; }
-.ft-formula p { margin: 6px 0 0; line-height: 1.5; font-variant-numeric: tabular-nums; }
-.ft-tab { width: 100%; border-collapse: collapse; font-size: var(--fs-2); }
-.ft-tab th { text-align: left; font-size: var(--fs-1); color: var(--tinta-2); padding: 6px 8px; border-bottom: 1px solid var(--filete); }
-.ft-tab td { padding: 6px 8px; border-bottom: 1px solid var(--filete); font-variant-numeric: tabular-nums; }
-.ft-nota { margin-top: 8px; font-size: var(--fs-1); line-height: 1.45; }
+.ag-l { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 9px 2px; font-size: var(--fs-2); }
+.ag-l + .ag-l { border-top: 1px solid var(--filete); }
+.ag-l > span:first-child { flex: 1; min-width: 0; }
+.ag-quando { flex: none; display: flex; flex-direction: column; align-items: flex-end; }
+.ag-quando b, .ag-quando small { display: block; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ag-quando small { font-size: var(--fs-1); }
+.ag-eventos { display: flex; flex-wrap: wrap; gap: 12px 20px; margin-top: 14px; }
 
 /* Hunts e chefes: sub-abas e cartões dos chefes diários */
 .mc-sub { margin: 18px 0 0; }
@@ -210,3 +187,49 @@ div.mc-estado:empty { display: none; }
 .mc-wl-valor { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; text-align: right; }
 .mc-wl-valor b { font-size: var(--fs-4); font-variant-numeric: tabular-nums; }
 .mc-wl-valor small { font-size: var(--fs-1); }
+
+/* ---------- Mercado > Preços de pokémon > Vale a pena? (mercado-vale.js) ---------- */
+.vl-intro { margin: 0 2px 12px; }
+.vl-resumo { margin: 4px 0 8px; padding: 9px 12px; border-radius: var(--r-2); line-height: 1.45; background: rgba(255, 154, 77, .1); color: var(--tinta); }
+.vl-resumo.ok { background: rgba(74, 217, 145, .13); }
+.vl-resumo.bad { background: rgba(255, 95, 109, .13); }
+.vl-lados { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 8px; }
+.vl-lados[hidden], .vl-acao[hidden] { display: none; }
+.vl-lado { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.vl-lado h3 { margin: 0; font-size: var(--fs-3); font-weight: 700; }
+.vl-lado > .seg { align-self: flex-start; }
+.vl-lado [data-modo] { display: flex; flex-direction: column; gap: 10px; }
+.vl-lado [data-modo][hidden] { display: none; }
+.vl-busca { width: 100%; height: 38px; box-sizing: border-box; padding: 7px 10px; background: var(--sup-campo); border: 1px solid var(--filete-forte); border-radius: var(--r-2); color: var(--tinta); font: inherit; font-size: var(--fs-2); }
+.vl-busca:focus { outline: none; border-color: var(--mar); box-shadow: 0 0 0 3px rgba(92, 200, 255, .2); }
+.vl-form { display: flex; gap: 8px; }
+.vl-form .btn { flex: none; }
+.vl-lista { height: 236px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; scrollbar-width: thin; scrollbar-color: var(--sup-3) transparent; }
+.vl-item { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border: 1px solid transparent; border-radius: var(--r-2); background: none; color: var(--tinta); font: inherit; text-align: left; cursor: pointer; flex: none; }
+.vl-item:hover { background: var(--sup-2); }
+.vl-item.on { border-color: var(--sol); background: rgba(255, 194, 77, .08); }
+.vl-item:focus-visible { outline: 2px solid var(--mar); outline-offset: -2px; }
+.vl-item img, .vl-col-cab img { flex: none; width: 48px; height: 48px; object-fit: scale-down; image-rendering: pixelated; }
+.vl-item-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.vl-item-info b { font-size: var(--fs-2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vl-item-info small { font-size: var(--fs-1); font-variant-numeric: tabular-nums; }
+.vl-item-extra { flex: none; font-size: var(--fs-1); color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+.vl-vazio { margin: 0; padding: 12px 8px; font-size: var(--fs-2); line-height: 1.45; }
+.vl-campos .mc-campo input:not(.sw) { width: 100%; }
+.vl-campos .mc-campo:not(.mc-grande):not(.mc-sw) { flex: 1 1 110px; }
+.vl-campos .mc-grande { flex: 1 1 100%; }
+.vl-acao { display: flex; align-items: center; gap: 12px; margin: 14px 0; font-size: var(--fs-2); }
+.vl-veredito { font-size: var(--fs-3); font-weight: 600; }
+.vl-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+.vl-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.vl-col.melhor { border-color: var(--ok); }
+.vl-col > small { font-size: var(--fs-1); }
+.vl-col-cab { display: flex; align-items: center; gap: 10px; }
+.vl-col-cab div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vl-col-cab b { font-size: var(--fs-2); }
+.vl-col-cab small { font-size: var(--fs-1); }
+.vl-xp { font-size: var(--fs-5, 20px); font-weight: 700; font-variant-numeric: tabular-nums; }
+.vl-hunt { display: flex; flex-direction: column; gap: 1px; padding-top: 6px; border-top: 1px solid var(--filete); font-size: var(--fs-2); }
+.vl-hunt small { font-size: var(--fs-1); font-variant-numeric: tabular-nums; }
+.vl-nota { margin: 8px 2px 0; font-size: var(--fs-1); line-height: 1.45; }
+@media (max-width: 820px) { .vl-lados { grid-template-columns: minmax(0, 1fr); } }

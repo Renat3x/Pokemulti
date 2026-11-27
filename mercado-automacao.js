@@ -1,4 +1,4 @@
-// Automação (aba Mercado): caça automática, poção pelo risco e Auto Captura, conta por conta. Quem age é a página do jogo
+// Automação > Caça: caça automática e poção pelo risco, conta por conta. Quem age é a página do jogo
 // (automacao, em webview-preload.js); aqui só se liga, desliga e escolhe. A configuração fica neste computador.
 // Ideia da extensão "Pokeidle Bot Manager" (samufelassis-bit); o código é deste app.
 (() => {
@@ -10,7 +10,6 @@
   const padrao = () => ({
     caca: { ligada: false, ordem: 'xp', regiao: '', minutos: 5, evitarAlerta: false },
     pocao: { ligada: false },
-    captura: { ligada: false, soShiny: false, guardar: 0 },
   });
   const inteiro = (v, min, max, base) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : base; };
   // configuração guardada, relida campo a campo (dado antigo ou estragado não liga nada sozinho)
@@ -19,12 +18,11 @@
     try { salvo = JSON.parse(localStorage.getItem(CHAVE)) || []; } catch (_) { /* padrão */ }
     return [0, 1, 2, 3].map((i) => {
       const s = salvo[i] || {}, p = padrao();
-      const k = s.caca || {}, po = s.pocao || {}, b = s.captura || {};
+      const k = s.caca || {}, po = s.pocao || {};
       return {
         caca: { ligada: k.ligada === true, ordem: k.ordem === 'ouro' ? 'ouro' : 'xp', regiao: typeof k.regiao === 'string' ? k.regiao.slice(0, 40) : '',
           minutos: inteiro(k.minutos, 2, 60, p.caca.minutos), evitarAlerta: k.evitarAlerta === true },
         pocao: { ligada: po.ligada === true },
-        captura: { ligada: b.ligada === true, soShiny: b.soShiny === true, guardar: inteiro(b.guardar, 0, 1e6, 0) },
       };
     });
   };
@@ -58,7 +56,7 @@
     registro[i].length = Math.min(registro[i].length, 100);
     if (d.alerta && Date.now() - alertou[i] > 1800000 && window.api && window.api.buffAviso) {
       alertou[i] = Date.now();
-      window.api.buffAviso('Automação pausada', `${nome(i)}: ${String(d.texto || '').replace(/^\S+\s/, '')}. Veja em Mercado > Automação.`).catch(() => {});
+      window.api.buffAviso('Automação pausada', `${nome(i)}: ${String(d.texto || '').replace(/^\S+\s/, '')}. Veja em Automação > Caça.`).catch(() => {});
     }
     if (visivel() && i === conta) desenharRegistro();
   });
@@ -83,14 +81,6 @@
     const i = document.createElement('input');
     i.type = 'checkbox'; i.className = 'sw'; i.checked = ligado;
     i.addEventListener('change', () => aoMudar(i.checked, i));
-    l.appendChild(i);
-    return l;
-  }
-  function campoNumero(rotulo, valor, aoMudar) {
-    const l = el('label', 'mc-campo', rotulo);
-    const i = document.createElement('input');
-    i.type = 'text'; i.inputMode = 'numeric'; i.value = fmt(valor);
-    i.addEventListener('change', () => { const n = Number(i.value.replace(/\D/g, '')) || 0; i.value = fmt(aoMudar(n)); });
     l.appendChild(i);
     return l;
   }
@@ -146,7 +136,7 @@
     if (!abertas.length) { alvo.appendChild(el('div', 'lv-muted mc-vazio', 'Abra uma conta para configurar a automação.')); return; }
     if (!abertas.includes(conta)) conta = abertas[0];
     const c = config[conta], r = resumo || {};
-    const ligadas = (i) => ['caca', 'pocao', 'captura'].filter((k) => config[i][k].ligada).length;
+    const ligadas = (i) => ['caca', 'pocao'].filter((k) => config[i][k].ligada).length;
 
     const topo = el('div', 'card mc-form');
     const linhaTopo = el('div', 'mc-campos');
@@ -180,19 +170,9 @@
       [chaveComConfirmacao('Ligada nesta conta', c.pocao, null)],
       [`Barra no jogo agora: ${pct(rp.limiar)}${rp.alvo != null ? ` · alvo ${pct(rp.alvo)} (risco ${rp.risco}%)` : ''}`, `Situação: ${rp.motivo || 'desligada'}`]);
 
-    // Auto Captura
-    const b = c.captura, rb = r.captura || {};
-    const cartaoCaptura = cartao('Auto Captura',
-      'Joga uma bola em cada pokémon caído, o mesmo clique da lista "Proximidade para Capturar": uma vez só por pokémon, shiny primeiro, no máximo uma a cada 1,3 s. Usa a bola ligada na automação do jogo (só as compradas com ouro). Com VIP ativo fica parada, porque o jogo já lança. Funciona também no Modo Economia: enquanto ela estiver ligada, o servidor continua mandando os pokémon em campo (um pouco mais de internet), e a cena continua desligada.',
-      [chaveComConfirmacao('Ligada nesta conta', b, { titulo: `Ligar a Auto Captura em "${nome(conta)}"?`,
-        texto: 'O app vai gastar pokébolas desta conta sozinho. No jogo, o lançamento automático é um benefício do VIP: usar isto sem VIP é decisão sua.', ok: 'Ligar a Auto Captura' }),
-      interruptor('Só shiny', b.soShiny, (v) => { b.soShiny = v; mudou(); }),
-      campoNumero('Guardar bolas', b.guardar, (n) => { b.guardar = Math.min(n, 1e6); mudou(); return b.guardar; })],
-      [`Situação: ${rb.motivo || 'desligada'}${rb.lancadas ? ` · ${fmt(rb.lancadas)} bola${rb.lancadas > 1 ? 's' : ''} desde que a conta entrou` : ''}${rb.ultima ? ` · última: ${rb.ultima.nome || 'pokémon'}${rb.ultima.shiny ? ' (shiny)' : ''}` : ''}`]);
-
     const registroBox = el('div', 'card mc-lista');
     registroBox.id = 'au-registro';
-    alvo.append(topo, cartaoCaca, cartaoPocao, cartaoCaptura, el('h2', 'aj-sec', 'Registro'), registroBox);
+    alvo.append(topo, cartaoCaca, cartaoPocao, el('h2', 'aj-sec', 'Registro'), registroBox);
     desenharRegistro();
   }
 
@@ -212,7 +192,7 @@
   // o atalho do menu da conta: abre direto nesta conta
   window.abrirAutomacao = (i) => {
     conta = i;
-    if (typeof window.livesSetView === 'function') window.livesSetView('mercado');
+    if (typeof window.livesSetView === 'function') window.livesSetView('automacao');
     document.querySelector('#mc-abas button[data-aba="automacao"]')?.click();
   };
 })();
