@@ -2,7 +2,7 @@
 
 ![Pokemulti](docs/banner.webp)
 
-**[Baixar o Pokemulti 1.1.0](https://github.com/Renat3x/Pokemulti/releases/latest)** (Windows, portátil: não precisa instalar)
+**[Baixar o Pokemulti.exe](https://github.com/Renat3x/Pokemulti/releases/latest/download/Pokemulti.exe)** (versão 1.1.0, Windows, portátil: não precisa instalar) · [notas da versão](https://github.com/Renat3x/Pokemulti/releases/latest)
 
 App desktop (Electron) que mostra de 1 a 4 contas do [PokeIdle](https://pokeidle.io) ao mesmo tempo,
 cada uma com login e cookies isolados. Inclui uma calculadora de pokémon ("Nasceu bom?") e a janela
