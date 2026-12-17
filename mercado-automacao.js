@@ -10,6 +10,7 @@
   const padrao = () => ({
     caca: { ligada: false, ordem: 'xp', regiao: '', minutos: 5, evitarAlerta: false },
     pocao: { ligada: false },
+    rota: { ligada: false, minutos: 10 },
   });
   const inteiro = (v, min, max, base) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : base; };
   // configuração guardada, relida campo a campo (dado antigo ou estragado não liga nada sozinho)
@@ -18,11 +19,12 @@
     try { salvo = JSON.parse(localStorage.getItem(CHAVE)) || []; } catch (_) { /* padrão */ }
     return [0, 1, 2, 3].map((i) => {
       const s = salvo[i] || {}, p = padrao();
-      const k = s.caca || {}, po = s.pocao || {};
+      const k = s.caca || {}, po = s.pocao || {}, ro = s.rota || {};
       return {
         caca: { ligada: k.ligada === true, ordem: k.ordem === 'ouro' ? 'ouro' : 'xp', regiao: typeof k.regiao === 'string' ? k.regiao.slice(0, 40) : '',
           minutos: inteiro(k.minutos, 2, 60, p.caca.minutos), evitarAlerta: k.evitarAlerta === true },
         pocao: { ligada: po.ligada === true },
+        rota: { ligada: ro.ligada === true, minutos: inteiro(ro.minutos, 3, 30, p.rota.minutos) },
       };
     });
   };
@@ -35,10 +37,10 @@
 
   const nome = (i) => (typeof state !== 'undefined' && state.cells[i] ? state.cells[i].name : `Conta ${i + 1}`);
   const webviewDe = (i) => (typeof cells !== 'undefined' && cells[i] && i < state.layout ? cells[i].wv : null);
-  async function enviar(i) {
+  async function enviar(i, extra) {
     const wv = webviewDe(i);
     if (!wv) return;
-    try { await wv.executeJavaScript(`window.__pimAuto ? window.__pimAuto.configurar(${JSON.stringify(config[i])}) : false`); } catch (_) { /* conta carregando: entra no próximo "ativa" */ }
+    try { await wv.executeJavaScript(`window.__pimAuto ? window.__pimAuto.configurar(${JSON.stringify({ ...config[i], ...extra })}) : false`); } catch (_) { /* conta carregando: entra no próximo "ativa" */ }
   }
   async function lerResumo() {
     const wv = webviewDe(conta);
@@ -105,6 +107,10 @@
   const riscoTxt = (r) => (r == null ? '' : r >= 100 ? '☠' : r >= 50 ? `⚠ ${r}%` : `${r}%`);
   const linhaHunt = (rotulo, l, unidade) => (l ? `${rotulo}: ${l.nome}${l.regiao ? ` (${l.regiao})` : ''} · ${curto(l.valor)} ${unidade}/h · risco ${riscoTxt(l.risco)}` : `${rotulo}: —`);
 
+  const perguntaRota = (i) => ({ titulo: `Ligar a rota de captura em "${nome(i)}"?`,
+    texto: 'Uma vez por semana o app vai levar esta conta por todas as hunts seguras liberadas, uma a uma, até capturar 1 pokémon em cada. Leva horas e passa por hunts que rendem pouco: acompanhe o registro na primeira vez.', ok: 'Ligar a rota' });
+  const confirmarRota = (i) => window.pimConfirmar(perguntaRota(i));
+
   function cartao(titulo, ajuda, campos, estado) {
     const c = el('div', 'card mc-form');
     c.appendChild(el('h3', 'rc-titulo', titulo));
@@ -136,15 +142,49 @@
     if (!abertas.length) { alvo.appendChild(el('div', 'lv-muted mc-vazio', 'Abra uma conta para configurar a automação.')); return; }
     if (!abertas.includes(conta)) conta = abertas[0];
     const c = config[conta], r = resumo || {};
-    const ligadas = (i) => ['caca', 'pocao'].filter((k) => config[i][k].ligada).length;
+    const ligadas = (i) => ['caca', 'pocao', 'rota'].filter((k) => config[i][k].ligada).length;
+
+    // matriz do layout novo: automações nas linhas, contas nas colunas; clicar no nome da conta abre o detalhe dela embaixo
+    const matriz = el('div', 'card au-matriz');
+    matriz.style.setProperty('--au-n', String(abertas.length));
+    matriz.appendChild(el('span', 'au-canto', 'Liga e desliga por conta'));
+    for (const i of abertas) {
+      const b = el('button', 'au-conta', `${nome(i)}${ligadas(i) ? ` · ${ligadas(i)}` : ''}`);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(i === conta));
+      b.title = `Ver e ajustar a automação de ${nome(i)}`;
+      b.addEventListener('click', () => { conta = i; resumo = null; atualizar(); });
+      matriz.appendChild(b);
+    }
+    for (const [k, titulo, ajuda] of [['caca', 'Caça automática', 'troca para a hunt segura que mais rende'], ['pocao', 'Poção pelo risco', 'a barra de poção acompanha o risco da hunt'], ['rota', 'Rota de captura', '1 captura por hunt a cada semana do Top Catch']]) {
+      const cab = el('div', 'au-linha-cab');
+      cab.append(el('b', '', titulo), el('small', '', ajuda));
+      matriz.appendChild(cab);
+      for (const i of abertas) {
+        const celula = el('label', 'au-cel');
+        const sw = document.createElement('input');
+        sw.type = 'checkbox'; sw.className = 'sw'; sw.checked = config[i][k].ligada;
+        sw.setAttribute('aria-label', `${titulo} em ${nome(i)}`);
+        sw.addEventListener('change', async () => {
+          if (sw.checked && k === 'rota' && !(await confirmarRota(i))) { sw.checked = false; return; }
+          if (sw.checked && k === 'caca') {
+            const ok = await window.pimConfirmar({ titulo: `Ligar a caça automática em "${nome(i)}"?`,
+              texto: 'O app vai trocar a hunt desta conta sozinho, seguindo a conta do /hunt (uma estimativa). Pode cair numa hunt pior do que parece se a estimativa errar: acompanhe o registro nas primeiras horas.', ok: 'Ligar a caça automática' });
+            if (!ok) { sw.checked = false; return; }
+          }
+          config[i][k].ligada = sw.checked;
+          salvar(); enviar(i); atualizar();
+        });
+        celula.appendChild(sw);
+        celula.appendChild(el('small', '', config[i][k].ligada ? 'ligada' : 'desligada'));
+        matriz.appendChild(celula);
+      }
+    }
 
     const topo = el('div', 'card mc-form');
-    const linhaTopo = el('div', 'mc-campos');
-    if (abertas.length > 1) linhaTopo.appendChild(selecao('Conta', abertas.map((i) => [i, `${nome(i)}${ligadas(i) ? ` (${ligadas(i)} ligada${ligadas(i) > 1 ? 's' : ''})` : ''}`]), conta, (v) => { conta = Number(v); resumo = null; atualizar(); }));
-    topo.appendChild(linhaTopo);
+    topo.appendChild(el('h3', 'rc-titulo', `Detalhe · ${nome(conta)}`));
     topo.appendChild(el('p', 'lv-muted rc-estoque', !r.conectada ? 'Esperando a conta entrar no jogo.'
       : `${r.onde ? `A conta está ${r.onde}.` : 'A conta está caçando.'}${r.temHunt ? '' : ' A extensão /hunt não carregou nesta conta: a caça automática e a poção pelo risco ficam paradas.'}`));
-    if (!linhaTopo.childNodes.length) linhaTopo.remove();
 
     // caça automática
     const k = c.caca, rk = r.caca || {};
@@ -170,9 +210,27 @@
       [chaveComConfirmacao('Ligada nesta conta', c.pocao, null)],
       [`Barra no jogo agora: ${pct(rp.limiar)}${rp.alvo != null ? ` · alvo ${pct(rp.alvo)} (risco ${rp.risco}%)` : ''}`, `Situação: ${rp.motivo || 'desligada'}`]);
 
+    // rota de captura
+    const ro = c.rota, rr = r.rota || {};
+    const recomecar = el('button', 'btn', 'Recomeçar esta semana');
+    recomecar.type = 'button';
+    recomecar.title = 'Apaga o progresso da semana: a rota monta a fila de novo e passa por todas as hunts outra vez';
+    recomecar.addEventListener('click', async () => {
+      if (!(await window.pimConfirmar({ titulo: 'Recomeçar a rota desta semana?', texto: 'A rota volta para a primeira hunt e passa por todas de novo.', ok: 'Recomeçar' }))) return;
+      await enviar(conta, { recomecarRota: true });
+      atualizar();
+    });
+    const cartaoRota = cartao('Rota de captura (Top Catch)',
+      'A cada virada semanal do Top Catch (sábado, 23:59) passa por todas as hunts seguras liberadas para o pokémon em campo, da de nível mais baixo para a mais alta: entra, espera 1 captura e vai para a próxima. Sem captura no tempo máximo, ou se o jogo não deixar entrar, pula. Enquanto a rota roda, a caça automática por XP/Ouro espera; no fim ela volta sozinha. Ligar no meio da semana faz a rota desta semana na hora. Deixe a captura automática e a Recompra de pokébolas ligadas.',
+      [chaveComConfirmacao('Ligada nesta conta', ro, perguntaRota(conta)),
+        selecao('Tempo máximo por hunt', [[3, '3 min'], [5, '5 min'], [10, '10 min'], [15, '15 min'], [20, '20 min'], [30, '30 min']], ro.minutos, (v) => { ro.minutos = inteiro(v, 3, 30, 10); mudou(); }),
+        rr.daSemana ? recomecar : null],
+      [rr.daSemana ? `Esta semana: ${rr.feitas}/${rr.total} hunts · ${rr.capturas} captura${rr.capturas === 1 ? '' : 's'} · ${rr.pulados} pulada${rr.pulados === 1 ? '' : 's'}${rr.atual ? ` · agora: ${rr.atual}` : rr.total ? ' · concluída' : ''}` : (ro.ligada ? 'Montando a fila da semana…' : ''),
+        ro.ligada && !c.caca.ligada && !rr.atual ? 'Fora da rota a conta fica onde está (a caça automática está desligada).' : '']);
+
     const registroBox = el('div', 'card mc-lista');
     registroBox.id = 'au-registro';
-    alvo.append(topo, cartaoCaca, cartaoPocao, el('h2', 'aj-sec', 'Registro'), registroBox);
+    alvo.append(matriz, topo, cartaoCaca, cartaoPocao, cartaoRota, el('h2', 'aj-sec', `Registro · ${nome(conta)}`), registroBox);
     desenharRegistro();
   }
 

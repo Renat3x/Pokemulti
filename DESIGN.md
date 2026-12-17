@@ -1,23 +1,24 @@
 ---
 name: Pokemulti
-description: Várias contas do PokeIdle numa janela só, jogando sobre a paisagem 16-bit do pôr do sol.
+description: Várias contas do PokeIdle numa janela só, numa base preta e cinza com o laranja do sol para o que importa.
 colors:
-  chao: "#0c1233"
-  trilho: "#142673"
-  sup-1: "#131b45"
-  sup-2: "#1b2558"
-  sup-3: "#24306a"
-  sup-campo: "#0a0f2b"
-  filete: "rgba(150, 172, 255, .16)"
-  filete-forte: "rgba(150, 172, 255, .3)"
-  tinta: "#eef2ff"
-  tinta-2: "#aeb8de"
-  tinta-3: "#8591c2"
-  sol: "#ffc24d"
-  sol-hover: "#ffd47a"
-  sol-tinta: "#2a1605"
-  mar: "#5cc8ff"
-  poente: "#ff9a4d"
+  chao: "#0e0f11"
+  trilho: "#0e0f11"
+  sup-1: "#16171a"
+  sup-2: "#1d1e22"
+  sup-3: "#26272c"
+  sup-campo: "#121316"
+  filete: "rgba(255, 255, 255, .06)"
+  filete-forte: "rgba(255, 255, 255, .1)"
+  tinta: "#ececee"
+  tinta-2: "#a1a1a8"
+  tinta-3: "#8d8d95"
+  sol: "#ff7a1a"
+  sol-hover: "#ff9447"
+  sol-tinta: "#140802"
+  sel: "#241a12"
+  mar: "#d9d9de"
+  poente: "#ffb27a"
   ok: "#4ad991"
   perigo: "#ff5f6d"
   perigo-fundo: "#c42f3d"
@@ -25,43 +26,45 @@ colors:
   kick: "#2d7d12"
 typography:
   display:
-    fontFamily: "Segoe UI, system-ui, -apple-system, Roboto, sans-serif"
+    fontFamily: "Google Sans, Segoe UI, system-ui, sans-serif"
     fontSize: "28px"
-    fontWeight: 700
+    fontWeight: 600
     lineHeight: 1.1
     letterSpacing: "-.01em"
     fontFeature: "tnum"
   headline:
-    fontFamily: "Segoe UI, system-ui, -apple-system, Roboto, sans-serif"
+    fontFamily: "Google Sans, Segoe UI, system-ui, sans-serif"
     fontSize: "20px"
-    fontWeight: 700
+    fontWeight: 600
     lineHeight: 1.2
     letterSpacing: "-.01em"
   title:
-    fontFamily: "Segoe UI, system-ui, -apple-system, Roboto, sans-serif"
+    fontFamily: "Google Sans, Segoe UI, system-ui, sans-serif"
     fontSize: "16px"
-    fontWeight: 700
+    fontWeight: 600
     lineHeight: 1.3
   body:
-    fontFamily: "Segoe UI, system-ui, -apple-system, Roboto, sans-serif"
+    fontFamily: "Google Sans, Segoe UI, system-ui, sans-serif"
     fontSize: "14px"
     fontWeight: 400
     lineHeight: 1.5
   body-sm:
-    fontFamily: "Segoe UI, system-ui, -apple-system, Roboto, sans-serif"
+    fontFamily: "Google Sans, Segoe UI, system-ui, sans-serif"
     fontSize: "13px"
     fontWeight: 400
     lineHeight: 1.45
   label:
-    fontFamily: "Segoe UI, system-ui, -apple-system, Roboto, sans-serif"
+    fontFamily: "Google Sans, Segoe UI, system-ui, sans-serif"
     fontSize: "12px"
     fontWeight: 600
     lineHeight: 1.4
 rounded:
-  pixel: "1px"
+  reto: "0px"
+  tag: "3px"
   r-1: "6px"
   r-2: "8px"
   r-3: "12px"
+  interruptor: "11px"
 spacing:
   xs: "4px"
   sm: "8px"
@@ -98,8 +101,8 @@ components:
     rounded: "{rounded.r-1}"
     padding: "5px 11px"
   seg-option-selected:
-    backgroundColor: "{colors.sol}"
-    textColor: "{colors.sol-tinta}"
+    backgroundColor: "{colors.sel}"
+    textColor: "{colors.sol}"
   tab:
     textColor: "{colors.tinta-2}"
     typography: "{typography.body}"
@@ -113,8 +116,8 @@ components:
   filter-chip-selected:
     textColor: "{colors.sol}"
   switch:
-    backgroundColor: "#27326b"
-    rounded: "999px"
+    backgroundColor: "#2a2a2e"
+    rounded: "{rounded.interruptor}"
     width: "40px"
     height: "22px"
   switch-on:
@@ -127,6 +130,10 @@ components:
     typography: "{typography.label}"
     rounded: "{rounded.r-1}"
     padding: "2px 8px"
+  tag:
+    typography: "{typography.label}"
+    rounded: "{rounded.tag}"
+    padding: "1px 6px"
   input:
     backgroundColor: "{colors.sup-campo}"
     textColor: "{colors.tinta}"
@@ -134,15 +141,15 @@ components:
     padding: "7px 10px"
   rail:
     backgroundColor: "{colors.trilho}"
-    width: "72px"
+    width: "64px"
   rail-item-selected:
-    backgroundColor: "{colors.sol}"
-    textColor: "{colors.sol-tinta}"
+    backgroundColor: "{colors.sel}"
+    textColor: "{colors.sol}"
     rounded: "{rounded.r-2}"
-    width: "60px"
+    width: "44px"
   status-dot:
     backgroundColor: "{colors.ok}"
-    rounded: "{rounded.pixel}"
+    rounded: "{rounded.reto}"
     size: "8px"
 ---
 
@@ -150,34 +157,40 @@ components:
 
 <!-- impeccable:design-map -->
 Name: Pokemulti
-Colors: primary: sol #ffc24d; secondary: mar #5cc8ff; tertiary: poente #ff9a4d; neutral: chao #0c1233; primary: sol-hover #ffd47a; primary: sol-tinta #2a1605; tertiary: ok #4ad991 (+14 more in the sidecar)
-Fonts: Segoe UI (display, headline, title, body, body-sm, label)
+Colors: primary: sol #ff7a1a; secondary: mar #d9d9de; tertiary: poente #ffb27a; neutral: chao #0e0f11; primary: sol-hover #ff9447; primary: sol-tinta #140802; primary: sel #241a12 (+15 more in the sidecar)
+Fonts: Google Sans, fallback Segoe UI (display, headline, title, body, body-sm, label); peso até 600
 Spacing: xs 4px, sm 8px, md 12px, lg 16px, xl 28px
-Radius: pixel 1px, r-1 6px, r-2 8px, r-3 12px
-North Star: "A janela para a região"
+Radius: reto 0px (estado), tag 3px, r-1 6px, r-2 8px, r-3 12px, interruptor 11px; trilho só com ícones (64 px), topo de 56 px, nada chanfrado
+North Star: "A bancada da noite"
 Rules:
-- The Sol Reservado Rule. O ouro do sol marca uma coisa só: o que está escolhido ou a ação principal.
-- The Cor Com Função Rule. Mar, poente, ok e perigo nunca decoram: cada aparição corresponde a um estado (foco, alerta, ativo, erro).
-- The Nomes Antigos Rule. Os apelidos no fim de `tokens.css` (`--vinho`, `--salmao`, `--hl`, `--mut`, `--line`...) existem só por compatibilidade.
+- The Sol Reservado Rule. O laranja do sol marca três coisas: o que está escolhido, a ação principal e a conta que pede uma ação sua.
+- The Seleção Tonal Rule. Escolhido em navegação e seletores é fundo `sel` com texto `sol` e filete ou traço laranja; laranja cheio fica para a ação.
+- The Cor Com Função Rule. Mar, poente, ok e perigo nunca decoram: cada aparição corresponde a um estado (foco, informação, alerta, ativo, erro).
+- The Nomes Antigos Rule. Os apelidos no fim de `tokens.css` (`--vinho`, `--salmao`, `--ouro`, `--hl`, `--mut`, `--line`...) existem só por compatibilidade.
 - The Escala Curta Rule. Só existem 12/13/14/16/20/28 (`--fs-1`..`--fs-6`).
+- The Peso 600 Rule. Na interface o peso vai até 600.
 - The Caixa de Frase Rule. Títulos, abas, seções e rótulos em caixa de frase.
 - The Número Tabular Rule. Todo número que muda ou se compara (preços, memória, notas, métricas) usa `font-variant-numeric: tabular-nums`.
-- The Plano Sobre a Arte Rule. Nada na interface é elevado em repouso, exceto o que fica sobre a paisagem ou sobre outra camada.
+- The Plano Por Padrão Rule. Nada na interface é elevado em repouso; só o que fica sobre outra camada (menus, avisos) tem sombra.
 Elevation:
 - Menu: 0 16px 40px -12px rgba(2, 4, 20, .8)
-- Janela sobre a paisagem: 0 14px 32px -16px rgba(2, 4, 20, .85)
 Don't:
-- Don't use o ouro em números, títulos ou blocos de destaque que não são escolha nem ação.
-- Don't use borda de cor num lado só como acento de cartão, linha ou aviso.
-- Don't ponha sobretítulo em maiúsculas acima de títulos ou seções.
+- Don't use o laranja do sol em números, títulos ou blocos de destaque que não são escolha, ação principal nem "precisa de você".
+- Don't preencha de laranja cheio o item escolhido do trilho, do seletor ou da navegação; o cheio é da ação.
+- Don't use borda de cor num lado só como acento de cartão, linha, aviso ou item ativo.
+- Don't ponha sobretítulo em maiúsculas acima de títulos ou seções, nem rótulos em maiúsculas.
+- Don't ponha barra ou traço colorido antes do título das telas.
 - Don't crie no Mercado botões de comprar, vender, cancelar ou oferecer.
 - Don't use fonte pixel ou arte pixel em texto e números; a pixel art é só ilustração.
+- Don't use a paisagem na interface: nem fundo de tela, nem cabeçalho, nem estado vazio.
 - Don't recorte sprites ao centro (`object-fit: none`) nem os estique: cortava a cabeça dos pokémon grandes.
 - Don't use pontos de estado redondos nem pílulas totalmente arredondadas fora do interruptor.
-- Don't use os apelidos antigos (`--vinho`, `--salmao`, `--hl`, `--mut`, `--line`...) em código novo.
+- Don't use peso 700 ou mais na interface.
+- Don't use os apelidos antigos (`--vinho`, `--salmao`, `--ouro`, `--hl`, `--mut`, `--line`...) em código novo.
 - Don't troque o seletor por chips de filtro (ou o contrário) para a mesma ideia em telas diferentes.
-Map: assets/arte/paisagem.webp
 Map: tokens.css
+Map: assets/arte/paisagem.webp (só estados vazios)
+Map: assets/ui/ (ícones pixel do trilho)
 Map: assets/sprites/
 Map: assets/sprites/shiny/
 Full: .impeccable/design-full.md (read a section when you need its detail)

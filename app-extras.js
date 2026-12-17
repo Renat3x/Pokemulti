@@ -6,12 +6,14 @@
   const alvo = document.getElementById('aj-contas');
   if (!alvo || !M) return;
   const CHAVE_VERSAO = 'pim-jogo-versao';
-  const NOMES_ESTADO = { redecheia: 'a rede já tem 4 contas conectadas (limite do jogo); o jogo tenta de novo a cada 30 s', banida: 'o jogo diz que a conta está banida', excluida: 'o jogo diz que a conta foi excluída', nick: 'o jogo pede o nick de treinador', ativa: 'sessão ativa', tomada: 'conta aberta em outro lugar: o jogo pausou esta sessão', recusada: 'o servidor recusou a conexão desta rede ou provedor (o motivo está no aviso do jogo)', caiu: 'conexão caiu, reconectando', login: 'na tela de entrada: entre nela ou feche a conta', '': 'aguardando o jogo' };
+  const NOMES_ESTADO = { redecheia: 'a rede já tem 4 contas conectadas (limite do jogo); o jogo tenta de novo a cada 30 s', banida: 'o jogo diz que a conta está banida', excluida: 'o jogo diz que a conta foi excluída', nick: 'o jogo pede o nick de treinador', ativa: 'sessão ativa', tomada: 'conta aberta em outro lugar: o jogo pausou esta sessão', recusada: 'o servidor recusou a conexão desta rede ou provedor (o motivo está no aviso do jogo)', caiu: 'conexão caiu, reconectando', fila: 'esperando o servidor do jogo deixar entrar', login: 'na tela de entrada: entre nela ou feche a conta', '': 'aguardando o jogo' };
   // o botão "Jogar aqui" do aviso do próprio jogo: reconecta sem recarregar a página (nada a perder no boss, na Arena Mística ou no Safari)
   const JOGAR_AQUI = "(() => { const b = document.querySelector('#sessao-tomada-jogar'); if (b && b.offsetParent !== null) { b.click(); return true; } return false; })()";
   const sessao = ['', '', '', ''];
   const versao = ['', '', '', ''];
   const avisou = [false, false, false, false];
+  const quedaTimer = [];
+  const ultimaRecarga = [];
   let mudou = null;   // { de, para }: o jogo trocou de versão desde a última vez
   try { mudou = JSON.parse(sessionStorage.getItem('pim-versao-mudou')) || null; } catch (_) { mudou = null; }
 
@@ -22,6 +24,17 @@
   M.ouvir('sessao', (conta, d) => {
     sessao[conta] = d.estado || '';
     if (window.marcarEstadoConta) window.marcarEstadoConta(conta, sessao[conta]);
+    // conexão caída que não volta em 45 s (ex.: o jogo foi atualizado e a página aberta ficou na versão velha, que o servidor
+    // recusa): recarrega a conta para baixar a versão nova. No máximo uma vez a cada 5 min por conta, para nunca virar laço.
+    clearTimeout(quedaTimer[conta]);
+    if (sessao[conta] === 'caiu') {
+      quedaTimer[conta] = setTimeout(() => {
+        // só com a janela à vista: no boss o jogo pede confirmação, e essa pergunta trava o app até alguém responder
+        if (sessao[conta] !== 'caiu' || !aberta(conta) || document.visibilityState !== 'visible' || Date.now() - (ultimaRecarga[conta] || 0) < 5 * 60 * 1000) return;
+        ultimaRecarga[conta] = Date.now();
+        if (cells[conta].recarregar) cells[conta].recarregar(); else cells[conta].wv.reload();
+      }, 45000);
+    }
     if (cells[conta]) {
       cells[conta].el.dataset.sessao = sessao[conta];
       const campo = cells[conta].el.querySelector('.name');
@@ -47,18 +60,33 @@
   M.ouvir('economia', (conta, d) => { if (window.sincronizarEconomia) window.sincronizarEconomia(conta, d.liga === true); });
   M.ouvir('ultra', (conta, d) => { if (window.sincronizarUltra) window.sincronizarUltra(conta, d.liga === true); });
 
-  // Voto no TopIdle: o que o jogo respondeu da última vez. O botão da barra aparece quando o voto libera (confere de minuto em minuto)
+  // Vote & Ganhe no IdleHub.io: o que o jogo respondeu da última vez (pela sessão da conta). O botão da barra mostra se o voto está liberado
+  // ou quanto falta para o próximo (atualiza a cada 30 s); sem login no jogo ou com o Vote & Ganhe desligado no servidor, some.
   const voto = [null, null, null, null];
-  const votoLivre = (i) => !!(voto[i] && voto[i].ativo && voto[i].url && Date.now() >= voto[i].livreEm);
-  const pintarVotos = () => { for (let i = 0; i < 4; i++) if (window.mostrarVoto) window.mostrarVoto(i, votoLivre(i) ? voto[i].url : '', voto[i] ? voto[i].faltam : 0); };
-  M.ouvir('voto', (conta, d) => { voto[conta] = { ativo: d.ativo === true, livreEm: Number(d.livreEm) || 0, url: typeof d.url === 'string' ? d.url : '', faltam: Number(d.faltam) || 0 }; pintarVotos(); desenhar(); });
+  const n = (x) => Number(x) || 0;
+  const votoAtivo = (i) => !!(voto[i] && voto[i].ativo && voto[i].url);
+  const votoLivre = (i) => votoAtivo(i) && Date.now() >= voto[i].livreEm;
+  const pintarVotos = () => { for (let i = 0; i < 4; i++) if (window.mostrarVoto) window.mostrarVoto(i, votoAtivo(i) ? voto[i] : null); };
+  M.ouvir('voto', (conta, d) => {
+    voto[conta] = d.ativo === true
+      ? { ativo: true, livreEm: n(d.livreEm), url: typeof d.url === 'string' ? d.url : '', faltam: n(d.faltam), votos: n(d.votos), porDiamante: n(d.porDiamante) }
+      : null;
+    pintarVotos(); desenhar();
+  });
   M.ouvir('sessao', (conta, d) => { if (d.estado !== 'ativa' && d.estado !== 'caiu') { voto[conta] = null; pintarVotos(); } });
-  setInterval(pintarVotos, 60000);
+  setInterval(pintarVotos, 30000);
+  // fechou a janela de voto: pede ao jogo daquela conta o estado do voto (o IdleHub avisa o servidor do jogo em alguns segundos, por isso
+  // confere de novo depois de 20 s e de 1 min enquanto o voto ainda aparece liberado)
+  const ATUALIZAR_VOTO = 'window.__pimVotoAtualizar ? window.__pimVotoAtualizar() : false';
+  if (window.api && window.api.onVotoFechou) window.api.onVotoFechou((i) => {
+    if (!aberta(i)) return;
+    const pedir = () => { if (aberta(i) && (!voto[i] || votoLivre(i))) cells[i].wv.executeJavaScript(ATUALIZAR_VOTO).catch(() => {}); };
+    pedir(); setTimeout(pedir, 20000); setTimeout(pedir, 60000);
+  });
   const textoVoto = (i) => {
-    const v = voto[i];
-    if (!v || !v.ativo) return '';
-    if (votoLivre(i)) return ' · voto no TopIdle liberado';
-    const min = Math.ceil((v.livreEm - Date.now()) / 60000);
+    if (!votoAtivo(i)) return '';
+    if (votoLivre(i)) return ' · voto no IdleHub liberado';
+    const min = Math.ceil((voto[i].livreEm - Date.now()) / 60000);
     return ` · próximo voto em ${min >= 60 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} min` : `${min} min`}`;
   };
 

@@ -133,9 +133,45 @@
     if (!abertas.includes(conta)) conta = abertas[0];
     const c = config[conta], r = resumo || {};
 
+    // matriz do layout novo: o que comprar nas linhas, contas nas colunas; o nome da conta abre o detalhe dela embaixo
+    const matriz = el('div', 'card au-matriz');
+    matriz.style.setProperty('--au-n', String(abertas.length));
+    matriz.appendChild(el('span', 'au-canto', 'Liga e desliga por conta'));
+    for (const i of abertas) {
+      const b = el('button', 'au-conta', nome(i));
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(i === conta));
+      b.title = `Ver e ajustar a recompra de ${nome(i)}`;
+      b.addEventListener('click', () => { conta = i; resumo = null; atualizar(); });
+      matriz.appendChild(b);
+    }
+    for (const [k, titulo, ajuda] of [['ligada', 'Recompra', 'liga a compra no Market do NPC'], ['pocoes', 'Poções', 'mantém o estoque de poções'], ['revives', 'Revives', 'compra sempre o mais barato'], ['bolas', 'Pokébolas', 'a pokébola escolhida no detalhe']]) {
+      const cab = el('div', 'au-linha-cab');
+      cab.append(el('b', '', titulo), el('small', '', ajuda));
+      matriz.appendChild(cab);
+      for (const i of abertas) {
+        const ligado = k === 'ligada' ? config[i].ligada : config[i][k].liga;
+        const celula = el('label', 'au-cel');
+        const sw = document.createElement('input');
+        sw.type = 'checkbox'; sw.className = 'sw'; sw.checked = ligado;
+        sw.setAttribute('aria-label', `${titulo} em ${nome(i)}`);
+        sw.addEventListener('change', async () => {
+          if (k === 'ligada' && sw.checked) {
+            const ok = await window.pimConfirmar({ titulo: `Ligar a recompra em "${nome(i)}"?`,
+              texto: `O app vai gastar ouro de verdade nesta conta, no Market do NPC, seguindo os valores desta tela. Ele nunca deixa o ouro abaixo de ${fmt(config[i].ouroMinimo)}.`, ok: 'Ligar a recompra' });
+            if (!ok) { sw.checked = false; return; }
+          }
+          if (k === 'ligada') config[i].ligada = sw.checked; else config[i][k].liga = sw.checked;
+          salvar(); enviar(i); atualizar();
+        });
+        celula.append(sw, el('small', '', ligado ? 'ligada' : 'desligada'));
+        matriz.appendChild(celula);
+      }
+    }
+
     const topo = el('div', 'card mc-form');
+    topo.appendChild(el('h3', 'rc-titulo', `Detalhe · ${nome(conta)}`));
     const linhaTopo = el('div', 'mc-campos');
-    if (abertas.length > 1) linhaTopo.appendChild(selecao('Conta', abertas.map((i) => [i, `${nome(i)}${config[i].ligada ? ' (ligada)' : ''}`]), conta, (i) => { conta = i; resumo = null; atualizar(); }));
     linhaTopo.appendChild(interruptor('Recompra ligada nesta conta', c.ligada, async (v, caixa) => {
       if (v) {
         const ok = await window.pimConfirmar({ titulo: `Ligar a recompra em "${nome(conta)}"?`,
@@ -164,11 +200,11 @@
 
     const registroBox = el('div', 'card mc-lista');
     registroBox.id = 'rc-registro';
-    alvo.append(topo,
+    alvo.append(matriz, topo,
       grupo('Poções', `Tem ${fmt(somar(pocoes))} no total${notaPocao}`, c.pocoes, seletorPocao),
       grupo('Revives', `Tem ${fmt(somar(r.revives))} no total · compra sempre o mais barato`, c.revives),
       grupo('Pokébolas', `Tem ${fmt(bola ? bola.tem || 0 : 0)}`, c.bolas, seletorBola),
-      el('h2', 'aj-sec', 'Registro'), registroBox);
+      el('h2', 'aj-sec', `Registro · ${nome(conta)}`), registroBox);
     desenharRegistro();
   }
 

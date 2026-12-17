@@ -1,5 +1,5 @@
 // Aba Mercado: avisa quando aparece, no mercado do jogo, uma oferta dentro da meta que você definiu (preço máximo de um item,
-// ou um pokémon por espécie / shiny / potência / nota). SÓ CONSULTA: o app nunca compra, vende, cancela nem oferece nada.
+// ou um pokémon por espécie / shiny / faixas de nível, potência, qualidade, nota, BST e IVs). SÓ CONSULTA: o app nunca compra, vende, cancela nem oferece nada.
 // As ofertas vêm do webview da conta escolhida (webview-preload.js), que lê o que o próprio jogo recebe e, a cada intervalo,
 // faz as mesmas três consultas de leitura da tela do mercado dele. Metas e avisos ficam só neste computador (localStorage).
 (() => {
@@ -37,6 +37,30 @@
 
   // ---------------- estado salvo ----------------
   const num = (x, min, max, padrao) => { const n = Number(x); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : padrao; };
+  // faixas mín./máx. de uma meta de pokémon, as mesmas do filtro do Mercado do jogo: [chave, nome, menor, maior, aceita decimal, é IV]
+  const FAIXAS = [
+    ['nivel', 'Nível', 1, 1e6], ['pot', 'Potência', 1, 5], ['q', 'Qualidade', 0, 10, true], ['nota', 'Nota', 0, 10, true], ['bst', 'BST', 1, 1e5],
+    ['hp', 'HP', 1, 32, false, true], ['atk', 'ATK', 1, 32, false, true], ['def', 'DEF', 1, 32, false, true],
+    ['spAtk', 'SP.ATK', 1, 32, false, true], ['spDef', 'SP.DEF', 1, 32, false, true], ['speed', 'SPD', 1, 32, false, true],
+  ];
+  // só as faixas com algum limite: { nivel: [100, null] } = nível 100 ou mais
+  function faixasValidas(m) {
+    // metas salvas antes das faixas tinham só a potência e a nota mínimas
+    const f = m.faixas && typeof m.faixas === 'object' ? m.faixas : { pot: [m.pot > 1 ? m.pot : null, null], nota: [m.nota > 0 ? m.nota : null, null] };
+    const out = {};
+    for (const [k, , min, max, decimal] of FAIXAS) {
+      const par = [0, 1].map((i) => {
+        const v = Array.isArray(f[k]) && f[k][i] != null ? num(f[k][i], min, max, null) : null;
+        return v === null || decimal ? v : Math.round(v);
+      });
+      if (par[0] !== null || par[1] !== null) out[k] = par;
+    }
+    return out;
+  }
+  // sem o dado no anúncio não há como conferir a faixa: não avisa
+  const naFaixa = (v, [min, max]) => v > 0 && (min === null || v >= min) && (max === null || v <= max);
+  const valorDaFaixa = (o, k) => ({ nivel: o.level, pot: o.potencia, q: o.q, nota: o.nota, bst: o.bst })[k] ?? (o.ivs && o.ivs[k]);
+  const nasFaixas = (m, o) => Object.entries(m.faixas).every(([k, par]) => naFaixa(valorDaFaixa(o, k), par));
   function metaValida(m) {
     if (!m || typeof m !== 'object' || !['item', 'pokemon'].includes(m.tipo) || !['gold', 'orb'].includes(m.moeda)) return null;
     const max = Math.round(num(m.max, 1, 1e12, 0));
@@ -50,8 +74,7 @@
       meta.especie = String(m.especie || '').trim().toLowerCase().slice(0, 40);
       meta.shiny = m.shiny === true;
       meta.semOutland = m.semOutland === true;
-      meta.pot = Math.round(num(m.pot, 1, 5, 1));
-      meta.nota = num(m.nota, 0, 10, 0);
+      meta.faixas = faixasValidas(m);
     }
     return meta;
   }
@@ -149,17 +172,21 @@
     const pokes = ativas.filter((m) => m.tipo === 'pokemon');
     const moedasPoke = [...new Set(pokes.map((m) => m.moeda))];
     if (moedasPoke.length) {
-      // pedidos únicos: a lista geral (mais recentes e menor preço) e, por meta, o filtro do servidor (espécie, shiny, P5)
+      // pedidos únicos: a lista geral (mais recentes e menor preço) e, por meta, o filtro do servidor (espécie, shiny, faixas)
       const pedidos = new Map();
       const add = (p) => pedidos.set(JSON.stringify(p), p);
       add({ tipo: 'pokemon', ordem: 'recentes', moeda: '' });
       for (const moeda of moedasPoke) add({ tipo: 'pokemon', ordem: 'menor_preco', moeda });
       for (const m of pokes) {
+        // com faixas, um pedido só com todos os filtros da meta: a primeira página já traz os mais baratos que servem
+        if (Object.keys(m.faixas).length) {
+          add({ tipo: 'pokemon', ordem: 'menor_preco', moeda: m.moeda, busca: m.especie, soShiny: m.shiny, semOutland: m.semOutland, faixas: m.faixas });
+          continue;
+        }
         if (m.especie) add({ tipo: 'pokemon', ordem: 'menor_preco', moeda: m.moeda, busca: m.especie });
         if (m.shiny) add({ tipo: 'pokemon', ordem: 'menor_preco', moeda: m.moeda, soShiny: true });
         // o próprio servidor tira os pokémon de Outland (#2001+) da lista, para eles não ocuparem as páginas que a consulta lê
         if (m.semOutland) { add({ tipo: 'pokemon', ordem: 'menor_preco', moeda: m.moeda, semOutland: true }); add({ tipo: 'pokemon', ordem: 'recentes', moeda: m.moeda, semOutland: true }); }
-        if (m.pot >= 5) add({ tipo: 'pokemon', ordem: 'menor_preco', moeda: m.moeda, soP5: true });
       }
       // no máximo 10 consultas por varredura; se houver mais, o conjunto gira (cada varredura pega as próximas), e nenhuma meta fica sem consulta
       const todos = [...pedidos.values()];
@@ -283,7 +310,7 @@
     if (!o || o.moeda !== m.moeda || !(o.preco > 0) || o.preco > m.max) return false;
     if (m.tipo === 'item') return !o.poke && o.itemId === m.itemId && o.qtd >= m.qtd;
     if (m.semOutland && ehOutland(o)) return false;
-    return !!o.poke && (!m.especie || o.poke.toLowerCase().includes(m.especie)) && (!m.shiny || o.shiny) && o.potencia >= m.pot && o.nota >= m.nota;
+    return !!o.poke && (!m.especie || o.poke.toLowerCase().includes(m.especie)) && (!m.shiny || o.shiny) && nasFaixas(m, o);
   }
   // relógio do servidor de cada conta (vem junto do saldo): a retenção de 2 min dos anúncios novos é medida por ele
   const offsets = [0, 0, 0, 0];
@@ -296,7 +323,7 @@
       const meta = S.metas.find((m) => m.ativa && casa(m, o));
       if (!meta) continue;
       vistos.add(o.id);
-      const nome = meta.tipo === 'item' ? nomeItem(o.itemId) : `${o.shiny ? '✨ ' : ''}${o.poke}${o.potencia > 1 ? ` P${o.potencia}` : ''}${o.nota ? ` · nota ${o.nota}` : ''}`;
+      const nome = meta.tipo === 'item' ? nomeItem(o.itemId) : `${o.shiny ? '✨ ' : ''}${o.poke}${o.level ? ` Nv ${fmt(o.level)}` : ''}${o.potencia > 1 ? ` P${o.potencia}` : ''}${o.nota ? ` · nota ${o.nota}` : ''}`;
       const unid = meta.tipo === 'item' && o.qtd > 1 ? ` (${fmt(o.qtd)} un.)` : '';
       // anúncio novo fica 2 min retido; quem pede nos 3 s da liberação entra num sorteio igual para todos (velocidade não ajuda)
       const falta = o.liberaEm ? o.liberaEm - agoraServidor(conta) : 0;
@@ -355,8 +382,11 @@
     const partes = [m.especie ? m.especie.charAt(0).toUpperCase() + m.especie.slice(1) : 'Qualquer pokémon'];
     if (m.shiny) partes.push('shiny');
     if (m.semOutland) partes.push('sem Outland');
-    if (m.pot > 1) partes.push(`potência ${m.pot}+`);
-    if (m.nota > 0) partes.push(`nota ${m.nota}+`);
+    for (const [k, nome, , , , iv] of FAIXAS) {
+      if (!m.faixas[k]) continue;
+      const [min, max] = m.faixas[k];
+      partes.push(`${iv ? `IV ${nome}` : k === 'bst' ? nome : nome.toLowerCase()} ${max === null ? `${fmt(min)}+` : min === null ? `até ${fmt(max)}` : min === max ? fmt(min) : `${fmt(min)} a ${fmt(max)}`}`);
+    }
     return partes.join(' · ');
   };
   const nomeConta = (i) => (typeof state !== 'undefined' && state.cells[i] ? state.cells[i].name : `Conta ${i + 1}`);
@@ -366,7 +396,7 @@
     const conta = contaAtiva();
     const ativas = S.metas.filter((m) => m.ativa).length;
     let msg;
-    if (!S.metas.length) msg = 'Sem metas ainda. Crie a primeira abaixo: o monitor liga sozinho.';
+    if (!S.metas.length) msg = 'Sem metas ainda. Crie a primeira em Nova meta: o monitor liga sozinho.';
     else if (!S.ligado) msg = 'Monitor desligado.';
     else if (!ativas) msg = 'Todas as metas estão pausadas.';
     else if (conta < 0 || !jogando(conta)) msg = 'Nenhuma conta jogando. Entre em uma conta no Jogo para vigiar o mercado.';
@@ -451,7 +481,7 @@
   function desenharMetas() {
     const caixa = $('#mc-metas');
     limpar(caixa);
-    if (!S.metas.length) { caixa.appendChild(vazioComSprite(52, 'Nenhuma meta ainda', 'Crie uma acima: item ou pokémon e o preço máximo que você pagaria.')); return; }
+    if (!S.metas.length) { caixa.appendChild(vazioComSprite(52, 'Nenhuma meta ainda', 'Crie uma em Nova meta, ao lado: item ou pokémon e o preço máximo que você pagaria.')); return; }
     for (const m of S.metas) {
       const linha = el('div', `mc-linha${m.ativa ? '' : ' off'}`);
       const info = el('div', 'mc-info');
@@ -477,12 +507,14 @@
     }
   }
 
+  const ACHADOS_NA_TELA = 5;
   function desenharAchados() {
     const caixa = $('#mc-achados');
     limpar(caixa);
     $('#mc-limpar').hidden = !S.achados.length;
     if (!S.achados.length) { caixa.appendChild(vazioComSprite(53, 'Nada encontrado ainda', 'Quando uma oferta bater com uma meta, ela aparece aqui e o app avisa.')); return; }
-    for (const a of S.achados) {
+    // só os 5 mais recentes na tela (a lista já vem do mais novo para o mais antigo)
+    for (const a of S.achados.slice(0, ACHADOS_NA_TELA)) {
       const linha = el('div', 'mc-linha');
       const info = el('div', 'mc-info');
       info.appendChild(el('b', '', a.texto));
@@ -523,6 +555,30 @@
     const parecidos = [...NOME_ITEM].filter(([, nome]) => simples(nome).includes(q));
     return parecidos.length === 1 ? parecidos[0][0] : 0;
   }
+  function montarFaixas() {
+    for (const [k, nome, , , decimal, iv] of FAIXAS) {
+      const linha = el('div', 'mc-campo mc-faixa');
+      const [min, max] = ['mín.', 'máx.'].map((rotulo, i) => {
+        const inp = el('input'); inp.id = `mc-fx-${k}-${i}`; inp.type = 'text'; inp.inputMode = decimal ? 'decimal' : 'numeric'; inp.placeholder = rotulo; inp.maxLength = 9;
+        inp.setAttribute('aria-label', `${iv ? 'IV ' : ''}${nome} ${i ? 'máximo' : 'mínimo'}`);
+        return inp;
+      });
+      linha.append(el('span', '', nome), min, el('span', '', 'a'), max);
+      $(iv ? '#mc-ivs' : '#mc-faixas').appendChild(linha);
+    }
+  }
+  // { faixas } com o que foi digitado, ou { erro } com a primeira faixa que não fecha
+  function lerFaixas(valor) {
+    const faixas = {};
+    for (const [k, nome, min, max, decimal, iv] of FAIXAS) {
+      const rotulo = iv ? `IV ${nome}` : nome;
+      const par = [0, 1].map((i) => { const t = valor(k, i).trim(); return t ? Number(decimal ? t.replace(',', '.') : t.replace(/\.(?=\d{3}(\D|$))/g, '')) : null; });
+      if (par.some((v) => v !== null && !(v >= min && v <= max && (decimal || Number.isInteger(v))))) return { erro: `${rotulo}: use ${decimal ? 'um número' : 'um número inteiro'} de ${fmt(min)} a ${fmt(max)}.` };
+      if (par[0] !== null && par[1] !== null && par[0] > par[1]) return { erro: `${rotulo}: o mínimo está maior que o máximo.` };
+      if (par[0] !== null || par[1] !== null) faixas[k] = par;
+    }
+    return { faixas };
+  }
   function adicionar(ev) {
     ev.preventDefault();
     const erro = (msg) => { $('#mc-erro').textContent = msg; };
@@ -540,8 +596,10 @@
     } else {
       // regra do jogo: pokémon shiny só se vende em Gemas (em Coins nunca haveria oferta para a meta)
       if ($('#mc-shiny').checked && base.moeda === 'gold') return erro('Pokémon shiny só é vendido em Gemas: escolha a moeda Gemas.');
-      meta = metaValida({ ...base, especie: $('#mc-especie').value, shiny: $('#mc-shiny').checked, semOutland: $('#mc-sem-outland').checked, pot: $('#mc-pot').value, nota: $('#mc-nota').value });
-      if (meta && !meta.especie && !meta.shiny && !meta.semOutland && meta.pot <= 1 && !meta.nota) return erro('Para pokémon, defina ao menos um filtro: espécie, shiny, potência, nota ou ignorar Outland.');
+      const lidas = lerFaixas((k, i) => $(`#mc-fx-${k}-${i}`).value);
+      if (lidas.erro) return erro(lidas.erro);
+      meta = metaValida({ ...base, especie: $('#mc-especie').value, shiny: $('#mc-shiny').checked, semOutland: $('#mc-sem-outland').checked, faixas: lidas.faixas });
+      if (meta && !meta.especie && !meta.shiny && !meta.semOutland && !Object.keys(meta.faixas).length) return erro('Para pokémon, defina ao menos um filtro: espécie, shiny, uma faixa (nível, nota…) ou ignorar Outland.');
     }
     if (!meta) return erro('Confira os valores da meta.');
     if (!S.metas.length) ligar(true);   // a primeira meta liga o monitor
@@ -583,6 +641,7 @@
       S.achados = []; salvar(); desenharAchados();
       window.pimDesfazer(`${antes.length} ${antes.length === 1 ? 'oferta removida' : 'ofertas removidas'} de Encontrados`, () => { S.achados = antes.concat(S.achados); salvar(); desenharAchados(); });
     });
+    montarFaixas();
     mostrarTipo('item');
     desenharMetas(); desenharAchados(); desenharEstado();
     reagendar();
@@ -630,6 +689,7 @@
     $('#mc-topo').dataset.faixa = g;
     $('#mc-titulo').textContent = GRUPOS[g][0];
     $('#mc-proposito').textContent = GRUPOS[g][1];
+    $('#mc-titulo').title = GRUPOS[g][1];   // o "para que serve" fica na dica do título: o topo é uma linha só
     document.querySelectorAll('#mc-abas button').forEach((b) => { b.hidden = b.dataset.grupo !== g; });
     if (mudou || !document.querySelector(`#mc-abas button.on[data-grupo="${g}"]`)) abrirAba(ultimaAba[g]);
   };

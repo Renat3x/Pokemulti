@@ -1,23 +1,40 @@
-// Aba Preços (Mercado): quanto vale um pokémon no Mercado da Comunidade, estimado pelas vendas já concluídas dos últimos 30 dias
+// Aba Preços (Mercado): quanto vale um pokémon no Mercado da Comunidade, estimado pelas vendas já concluídas dos últimos 7 dias
 // (a "Tabela de preços" do próprio jogo). Código próprio do Pokemulti. SÓ LEITURA: o app nunca compra, vende nem anuncia.
 // - As vendas chegam pelo webview da conta (webview-preload.js, mensagem "historico") e ficam só neste computador (IndexedDB), sem nicks.
 // - As consultas seguem um ritmo lento e fixo (1,5 s entre elas, no máximo 12 por minuto, uma de cada vez) e param 3 min se o jogo pedir calma.
-// - O motor compara com vendas da mesma espécie, mesmo shiny e mesma moeda, pesando potência, nota, nível e idade da venda.
+// - O motor compara com vendas da mesma espécie, mesmo shiny e mesma moeda, pesando potência, nota, nível e idade da venda,
+//   e corrige cada venda pelo ajuste da espécie (potência, nota e nível) antes de tirar a mediana, como o Precificador do Brião.
 (function (raiz) {
   'use strict';
   const DIA = 24 * 3600 * 1000;
-  const JANELA_MS = 30 * DIA;
+  const JANELA_MS = 7 * DIA;      // o preço compara só vendas dos últimos 7 dias, e a busca no jogo não vai mais longe que isso
+  const GUARDA_MS = 14 * DIA;     // vendas com mais de 2 semanas são apagadas deste computador (na abertura e a cada 6 h)
 
   // ---------------- motor (puro: sem tela, sem jogo) ----------------
+  // Calibrado pelo Precificador do Brião (briaoale.github.io/tools/precificador-pokemon): vizinhos com pesos gaussianos em poder,
+  // nota e nível, meia-vida de 14 dias, nenhuma venda com mais de 30% do peso, preço = ajuste do mercado + mediana dos resíduos, -9%.
+  // Com o poder PvE da ficha (alvo.pve), entram também vendas de outras espécies, pesadas pelo parentesco: mesma família (última
+  // evolução) 1, mesmos tipos 0,2, um tipo em comum 0,05, outras 0,01. Sem o poder, só a mesma espécie, com a potência no lugar dele.
+  const CFG = { pveSigma: 0.15, notaSigma: 0.3, levelSigma: 0.8, levelSigmaShiny: 1.6, meiaVidaDias: 14, minPeso: 1e-5, maxShare: 0.3, vies: Math.log(1.09), minAjuste: 10, minPreco: 2, camadas: [1, 0.2, 0.05, 0.01], familiaK: 2 };
+  const POT_MULT = [1, 1.05, 1.1, 1.25, 2];   // multiplicador de status por potência (fórmula do jogo)
   const Motor = (() => {
+    // poder PvE relativo pela potência: os status escalam com o multiplicador e o poder é ataque × HP × defesa
+    const lnPoder = (pot) => 3 * Math.log(POT_MULT[Math.min(5, Math.max(1, Math.round(pot || 1))) - 1]);
+    const lnPve = (v) => (v.pve > 0 ? Math.log(v.pve) : lnPoder(v.potencia));
+    const gauss = (d, s) => Math.exp(-((d / s) ** 2) / 2);
+    // 0 = mesma família, 1 = mesmos tipos, 2 = um tipo em comum, 3 = outra
+    function camada(alvo, v) {
+      if (v.especie === alvo.especie || (alvo.familia && v.familia === alvo.familia)) return 0;
+      const a = alvo.tipos || [], b = v.tipos || [];
+      if (a.length && a.length === b.length && a.every((t) => b.includes(t))) return 1;
+      return a.some((t) => b.includes(t)) ? 2 : 3;
+    }
     // quanto uma venda se parece com o pokémon avaliado (0 a 1)
     function semelhanca(alvo, v, agora) {
-      let w = Math.exp(-1.1 * Math.abs((v.potencia || 1) - (alvo.potencia || 1)));
-      if (alvo.nota != null && v.nota != null) w *= Math.exp(-Math.abs(v.nota - alvo.nota) / 1.2);
-      else w *= 0.6;
-      if (alvo.level > 0 && v.level > 0) w *= Math.exp(-Math.abs(Math.log((v.level + 20) / (alvo.level + 20))) / 0.6);
-      const idadeDias = Math.max(0, (agora - v.em) / DIA);
-      w *= Math.pow(0.5, idadeDias / 10);   // uma venda de 10 dias atrás vale metade de uma de hoje
+      let w = CFG.camadas[camada(alvo, v)] * gauss(lnPve(v) - lnPve(alvo), CFG.pveSigma);
+      if (alvo.nota != null && v.nota != null) w *= gauss(v.nota - alvo.nota, CFG.notaSigma);
+      if (alvo.level > 0 && v.level > 0) w *= gauss(Math.log(v.level / alvo.level), alvo.shiny ? CFG.levelSigmaShiny : CFG.levelSigma);
+      w *= Math.pow(0.5, Math.max(0, (agora - v.em) / DIA) / CFG.meiaVidaDias);
       return w;
     }
     // quantil ponderado de pares {x, w} já ordenados por x
@@ -27,23 +44,89 @@
       for (const p of pares) { acum += p.w; if (acum >= q * total - 1e-12) return p.x; }
       return pares[pares.length - 1].x;
     }
-    // preço "redondo" com 3 algarismos (12.345 -> 12.300); abaixo de 100 fica inteiro
-    function arredondar(n) {
-      if (!(n > 0)) return 0;
-      if (n < 100) return Math.max(1, Math.round(n));
-      const passo = Math.pow(10, Math.floor(Math.log10(n)) - 2);
-      return Math.round(n / passo) * passo;
+    // curva não decrescente (pool adjacent violators) e leitura dela com interpolação entre os blocos
+    function pav(pontos) {
+      const blocos = [];
+      for (const p of [...pontos].sort((a, b) => a.x - b.x)) {
+        const u = blocos[blocos.length - 1];
+        if (u && u.hi === p.x) { u.soma += p.y; u.n++; } else blocos.push({ soma: p.y, n: 1, lo: p.x, hi: p.x });
+        while (blocos.length > 1) {
+          const b = blocos[blocos.length - 1], a = blocos[blocos.length - 2];
+          if (a.soma / a.n <= b.soma / b.n) break;
+          a.soma += b.soma; a.n += b.n; a.hi = b.hi; blocos.pop();
+        }
+      }
+      return blocos.map((b) => ({ m: (b.lo + b.hi) / 2, y: b.soma / b.n }));
     }
+    function naCurva(c, x) {
+      if (x <= c[0].m) return c[0].y;
+      for (let i = 0; i < c.length - 1; i++) if (x <= c[i + 1].m) return c[i].y + (x - c[i].m) / (c[i + 1].m - c[i].m) * (c[i + 1].y - c[i].y);
+      return c[c.length - 1].y;
+    }
+    // ajuste do log do preço pelas vendas da espécie: reta (só subindo) para o poder, curvas que só sobem para nota e nível.
+    // Com menos de CFG.minAjuste vendas fica só a média, e o preço vem direto dos vizinhos.
+    function ajustar(vendas) {
+      const media = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+      const y = vendas.map((v) => Math.log(v.preco));
+      const a0 = media(y);
+      if (vendas.length < CFG.minAjuste) return () => a0;
+      const lv = vendas.filter((v) => v.level > 0).map((v) => Math.log(v.level)), lvMed = lv.length ? media(lv) : 0;
+      const comNota = vendas.filter((v) => v.nota != null).length >= CFG.minAjuste;
+      const notas = vendas.filter((v) => v.nota != null).map((v) => v.nota), notaMed = notas.length ? media(notas) : 0;
+      const ler = { pve: lnPve, nota: (v) => (v.nota != null ? v.nota : notaMed), level: (v) => (v.level > 0 ? Math.log(v.level) : lvMed) };
+      const chaves = comNota ? ['pve', 'nota', 'level'] : ['pve', 'level'];
+      const X = Object.fromEntries(chaves.map((k) => [k, vendas.map(ler[k])]));
+      const f = Object.fromEntries(chaves.map((k) => [k, () => 0]));
+      const reta = (xs, ys) => {
+        const mx = media(xs), my = media(ys);
+        let sxy = 0, sxx = 0;
+        xs.forEach((x, i) => { sxy += (x - mx) * (ys[i] - my); sxx += (x - mx) ** 2; });
+        const k = sxx > 1e-9 ? Math.max(0, sxy / sxx) : 0;
+        return (x) => k * (x - mx);
+      };
+      const curva = (xs, ys) => { const c = pav(xs.map((x, i) => ({ x, y: ys[i] }))); return (x) => naCurva(c, x); };
+      for (let passo = 0; passo < 6; passo++) for (const k of chaves) {
+        const res = y.map((v, i) => v - a0 - chaves.reduce((s, j) => (j === k ? s : s + f[j](X[j][i])), 0));
+        const g = (k === 'pve' ? reta : curva)(X[k], res), m = media(X[k].map(g));
+        f[k] = (x) => g(x) - m;
+      }
+      return (v) => a0 + chaves.reduce((s, k) => s + f[k](ler[k](v)), 0);
+    }
+    // preço inteiro, nunca abaixo do mínimo do mercado
+    const arredondar = (n) => (n > 0 ? Math.max(CFG.minPreco, Math.round(n)) : 0);
+    const mercadoCache = new WeakMap();   // lista de vendas -> ajuste do mercado por moeda/shiny (o "Estimar todos" reusa)
     function estimar(alvo, vendas, opcoes = {}) {
       const agora = opcoes.agora || Date.now();
       const moeda = opcoes.moeda;
       const desde = agora - JANELA_MS;
       const daEspecie = vendas.filter((v) => v.especie === alvo.especie && v.moeda === moeda && v.preco > 0 && v.em >= desde && v.em <= agora + DIA);
-      const candidatas = daEspecie.filter((v) => !!v.shiny === !!alvo.shiny);
+      // com o poder da ficha, o mercado todo (só vendas com poder calculado) e um ajuste só para ele; sem o poder, só a espécie
+      let candidatas, ajuste;
+      if (alvo.pve > 0) {
+        let porLista = mercadoCache.get(vendas);
+        if (!porLista) { porLista = new Map(); mercadoCache.set(vendas, porLista); }
+        const chave = `${moeda}|${alvo.shiny ? 1 : 0}|${agora}`;
+        if (!porLista.has(chave)) {
+          const lista = vendas.filter((v) => v.pve > 0 && v.moeda === moeda && !!v.shiny === !!alvo.shiny && v.preco > 0 && v.em >= desde && v.em <= agora + DIA);
+          porLista.set(chave, { lista, ajuste: ajustar(lista) });
+        }
+        ({ lista: candidatas, ajuste } = porLista.get(chave));
+      } else {
+        candidatas = daEspecie.filter((v) => !!v.shiny === !!alvo.shiny);
+        ajuste = ajustar(candidatas);
+      }
       const base = { ok: false, vendasEspecie: daEspecie.length, candidatas: candidatas.length };
       if (!candidatas.length) return { ...base, motivo: 'sem-vendas' };
-      let pesadas = candidatas.map((v) => ({ v, w: semelhanca(alvo, v, agora), x: Math.log(v.preco) })).filter((p) => p.w >= 0.02);
+      // cada venda vira um resíduo: quanto ela saiu acima ou abaixo do que o ajuste espera para a ficha dela
+      let pesadas = candidatas.map((v) => ({ v, w: semelhanca(alvo, v, agora), x: Math.log(v.preco) - ajuste(v) })).filter((p) => p.w >= CFG.minPeso);
       if (pesadas.length < 2) return { ...base, motivo: 'poucas' };
+      // shiny: as outras espécies não pesam mais do que a própria família aguenta (familyK do Brião)
+      if (alvo.shiny) {
+        let wf = 0, wf2 = 0, wo = 0;
+        for (const p of pesadas) if (camada(alvo, p.v) === 0) { wf += p.w; wf2 += p.w * p.w; } else wo += p.w;
+        const s = wf > 0 && wo > 0 ? Math.min(1, CFG.familiaK * wf2 / wf / wo) : 1;
+        if (s < 1) for (const p of pesadas) if (camada(alvo, p.v) !== 0) p.w *= s;
+      }
       // tira preços muito fora (erro de digitação de quem vendeu, venda entre amigos): além de 3 desvios absolutos da mediana
       pesadas.sort((a, b) => a.x - b.x);
       const med = quantil(pesadas, 0.5);
@@ -51,17 +134,29 @@
       const mad = Math.max(quantil(desvios, 0.5), 0.1);
       const limpas = pesadas.filter((p) => Math.abs(p.x - med) <= 3 * mad * 1.4826);
       if (limpas.length >= 2) pesadas = limpas;
-      const somaW = pesadas.reduce((s, p) => s + p.w, 0);
-      const nEf = (somaW * somaW) / pesadas.reduce((s, p) => s + p.w * p.w, 0);
-      const rapido = Math.exp(quantil(pesadas, 0.25));
-      const justo = Math.exp(quantil(pesadas, 0.5));
-      const esperar = Math.exp(quantil(pesadas, 0.75));
+      // nenhuma venda sozinha passa de 30% do peso
+      for (let it = 0; it < 4; it++) {
+        const lim = CFG.maxShare * pesadas.reduce((s, p) => s + p.w, 0);
+        let mudou = false;
+        for (const p of pesadas) if (p.w > lim * 1.0001) { p.w = lim; mudou = true; }
+        if (!mudou) break;
+      }
+      // vendas efetivas só da família e dos mesmos tipos: as de longe ajudam o preço, não a confiança
+      const perto = pesadas.filter((p) => camada(alvo, p.v) <= 1);
+      const somaW = perto.reduce((s, p) => s + p.w, 0);
+      const nEf = somaW ? (somaW * somaW) / perto.reduce((s, p) => s + p.w * p.w, 0) : 0;
+      const daFamilia = pesadas.filter((p) => camada(alvo, p.v) === 0).length;
+      const q50 = quantil(pesadas, 0.5);
+      const centro = ajuste(alvo) + q50 - CFG.vies;
+      const rapido = Math.exp(centro + quantil(pesadas, 0.25) - q50);
+      const justo = Math.exp(centro);
+      const esperar = Math.exp(centro + quantil(pesadas, 0.75) - q50);
       const espalhado = esperar / Math.max(rapido, 1e-9);
       const confianca = nEf >= 8 && espalhado <= 2.2 ? 'alta' : nEf >= 3 ? 'média' : 'baixa';
       const wMax = Math.max(...pesadas.map((p) => p.w));
       const comparaveis = pesadas.slice().sort((a, b) => b.w - a.w).slice(0, 12).map((p) => ({ ...p.v, parecido: p.w / wMax }));
       return {
-        ...base, ok: true, moeda, confianca, nEf, usadas: pesadas.length,
+        ...base, ok: true, moeda, confianca, nEf, usadas: pesadas.length, daFamilia,
         rapido: arredondar(rapido), justo: arredondar(justo), esperar: arredondar(Math.max(esperar, justo)), comparaveis,
       };
     }
@@ -73,7 +168,7 @@
       if (r >= 1.3) return { tipo: 'caro', pct: Math.round((r - 1) * 100) };
       return { tipo: 'normal', pct: Math.round((r - 1) * 100) };
     }
-    return { estimar, comparar, semelhanca, arredondar };
+    return { estimar, comparar, semelhanca, arredondar, camada };
   })();
 
   if (raiz.__PIM_TESTE__) { raiz.__PIM_MOTOR__ = Motor; return; }
@@ -113,15 +208,22 @@
   const pronto = (async () => {
     db = await abrirDb();
     if (!db) return;
-    const limite = Date.now() - JANELA_MS;
-    const velhas = [];
-    for (const v of await lerTudo('vendas')) { if (v.em >= limite) vendas.set(v.id, v); else velhas.push(v.id); }
+    for (const v of await lerTudo('vendas')) vendas.set(v.id, v);
     for (const b of await lerTudo('buscas')) buscas.set(b.chave, b);
+    podar();
+  })();
+  // apaga as vendas com mais de 2 semanas (memória e disco), para a base não acumular
+  function podar() {
+    const limite = Date.now() - GUARDA_MS;
+    const velhas = [];
+    for (const v of vendas.values()) if (!(v.em >= limite)) velhas.push(v.id);
+    velhas.forEach((id) => vendas.delete(id));
     gravar('vendas', [], velhas);
     desenharCache();
-  })();
+  }
+  setInterval(podar, 6 * 3600 * 1000);
   function guardarVendas(lista) {
-    const limite = Date.now() - JANELA_MS;
+    const limite = Date.now() - GUARDA_MS;
     const novas = [];
     for (const v of lista) {
       if (!v || !(v.em >= limite)) continue;
@@ -134,6 +236,7 @@
 
   // ---------------- consultas ao jogo: uma por vez, em ritmo lento ----------------
   const RITMO = { entreMs: 1500, porMinuto: 12, pausaMs: 3 * 60 * 1000, esperaMs: 9000, maxPaginas: 10, refrescoMs: 30 * 60 * 1000 };
+  const MAX_PAGINA = 2000;      // a maior página que o webview-preload aceita pedir
   let seq = 8000000 + Math.floor(Math.random() * 100000);   // longe dos números que o próprio jogo usa
   let pendente = null;          // { seq, ok, falha, timer }
   let ultimoEnvio = 0;
@@ -191,28 +294,60 @@
   });
 
   // Atualiza as vendas de uma busca (nome da espécie) numa moeda: lê página por página até chegar no que já tinha, no fim
-  // da lista, em vendas de mais de 30 dias ou em RITMO.maxPaginas. Uma busca atualizada há menos de 30 min não é refeita.
+  // da lista, em vendas de mais de 7 dias ou em RITMO.maxPaginas. Uma busca atualizada há menos de 30 min não é refeita.
+  // Com `fundo` (a busca do mercado todo), a busca também guarda até onde chegou nas páginas antigas (fundoPag = próxima página a
+  // ler, completo = já chegou nos 7 dias ou no fim) e, depois de pôr em dia as páginas novas, continua de lá com o que sobrou das
+  // maxPaginas. As vendas novas empurram as antigas para páginas mais fundas: o salto é o número delas ÷ vendas por página, menos
+  // uma página de folga (a repetida não faz mal, as vendas são guardadas por id).
   const emAndamento = new Map();
-  function sincronizar(busca, moeda, shiny, aoProgresso, maxPaginas = RITMO.maxPaginas) {
+  function sincronizar(busca, moeda, shiny, aoProgresso, maxPaginas = RITMO.maxPaginas, fundo = false) {
     const chave = `${busca.toLowerCase()}|${moeda}|${shiny ? 1 : 0}`;
     if (emAndamento.has(chave)) return emAndamento.get(chave);
     const b = buscas.get(chave);
-    if (b && Date.now() - b.em < RITMO.refrescoMs) return Promise.resolve({ paginas: 0, novas: 0, recente: true });
+    const falta = fundo && !(b && b.completo);
+    if (b && !falta && Date.now() - b.em < RITMO.refrescoMs) return Promise.resolve({ paginas: 0, novas: 0, recente: true });
     const tarefa = (async () => {
-      let maxId = b ? b.maxId : 0, novas = 0, paginas = 0;
+      let maxId = b ? b.maxId : 0, novas = 0, paginas = 0, porPagina = 0, novasNoTopo = 0;
+      let fundoPag = b && b.fundoPag, completo = !!(b && b.completo), ligou = !b || !b.maxId;
       const limite = Date.now() - JANELA_MS;
-      for (let pagina = 0; pagina < maxPaginas; pagina++) {
+      const ler = async (pagina) => {
         if (aoProgresso) aoProgresso(pagina + 1);
         const r = await consultar({ pagina, moeda, busca, soShiny: shiny });
         paginas++;
         const lista = Array.isArray(r.vendas) ? r.vendas : [];
         novas += guardarVendas(lista);
+        if (r.temMais && r.n) porPagina = Math.max(porPagina, r.n);
         const ids = lista.map((v) => v.id);
-        const jaTinha = b && b.maxId && ids.some((id) => id <= b.maxId);
         if (ids.length) maxId = Math.max(maxId, ...ids);
-        if (!r.temMais || !r.n || jaTinha || lista.some((v) => v.em < limite)) break;
+        const fim = !r.temMais || !r.n || lista.some((v) => v.em < limite);
+        return { ids, fim };
+      };
+      // 1) páginas novas, até encostar no que já tinha
+      let proxima = 0;   // a primeira página ainda não lida
+      while (proxima < maxPaginas) {
+        const { ids, fim } = await ler(proxima++);
+        const jaTinha = b && b.maxId && ids.some((id) => id <= b.maxId);
+        if (b && b.maxId) novasNoTopo += ids.filter((id) => id > b.maxId).length;
+        if (jaTinha) ligou = true;
+        if (fim) { ligou = true; if (!jaTinha) completo = true; break; }   // sem encostar e já nos 7 dias/fim: tudo coberto
+        if (jaTinha) break;
       }
-      const nova = { chave, em: Date.now(), maxId };
+      if (fundo) {
+        if (!ligou) {
+          // ficou mais venda nova do que cabia nesta rodada: o fundo passa a ser onde parou, e o trecho antigo é relido mais adiante
+          fundoPag = proxima; completo = false;
+        } else if (!completo) {
+          // 2) páginas antigas, de onde a última rodada parou
+          let p = fundoPag == null ? proxima : Math.max(proxima, fundoPag - 1 + (porPagina ? Math.floor(novasNoTopo / porPagina) : 0));
+          while (paginas < maxPaginas && p <= MAX_PAGINA) {
+            const { fim } = await ler(p++);
+            if (fim) { completo = true; break; }
+          }
+          fundoPag = p;
+          if (p > MAX_PAGINA) completo = true;
+        }
+      }
+      const nova = { chave, em: Date.now(), maxId, ...(fundo ? { fundoPag, completo } : {}) };
       buscas.set(chave, nova);
       gravar('buscas', [nova]);
       return { paginas, novas };
@@ -233,6 +368,33 @@
     for (const [e, c] of conta) if (c > max) { max = c; melhor = e; }
     return melhor;
   }
+  // Poder PvE, família e tipos das fichas (webview-preload.js __pimPoderFichas, na página de uma conta aberta): é o que deixa o motor
+  // usar vendas de espécies parecidas. Sem conta aberta fica sem poder e o motor usa só a mesma espécie.
+  async function calcularPoder(fichas) {
+    const conta = M.contaAtiva();
+    if (conta < 0 || !M.refConta(conta) || !fichas.length) return null;
+    try {
+      const txt = await M.refConta(conta).wv.executeJavaScript(`window.__pimPoderFichas ? window.__pimPoderFichas(${JSON.stringify(fichas)}) : ""`);
+      const r = txt ? JSON.parse(txt) : null;
+      return Array.isArray(r) && r.length === fichas.length ? r : null;
+    } catch (_) { return null; }
+  }
+  const fichaDe = (x) => [x.especie ?? x.speciesId, x.potencia || 1, x.quality || 1, x.ivTotal || 0, !!x.shiny];
+  const comPoder = (x, r) => { x.pve = r ? r[1] : 0; x.familia = r ? r[0] : 0; x.tipos = r ? r[2] : []; };
+  // vendas guardadas que ainda não têm poder (pve undefined); pve 0 = não deu para calcular, não tenta de novo
+  async function poderNasVendas() {
+    const faltam = [...vendas.values()].filter((v) => v.pve === undefined).slice(0, 5000);
+    const r = await calcularPoder(faltam.map(fichaDe));
+    if (!r) return;
+    faltam.forEach((v, i) => comPoder(v, r[i]));
+    gravar('vendas', faltam);
+  }
+  async function poderNos(lista) {
+    const r = await calcularPoder(lista.map(fichaDe));
+    if (r) lista.forEach((p, i) => comPoder(p, r[i]));
+  }
+  const alvoDe = (p) => ({ especie: p.speciesId, shiny: !!p.shiny, potencia: p.potencia || 1, nota: p.nota ?? null, level: p.level || 0, pve: p.pve || 0, familia: p.familia || 0, tipos: p.tipos || [] });
+
   const taxa = (preco, moeda) => (moeda === 'orb' && M.formulas && M.formulas.taxaPokemonGema ? M.formulas.taxaPokemonGema(preco) : preco * 0.15);
   const liquido = (preco, moeda) => Math.floor(preco - taxa(preco, moeda));
 
@@ -256,6 +418,12 @@
   let meus = [];   // pokémon de todas as contas abertas, lidos com "Ler meus pokémon": { ...pokémon, conta, emCampo }
   const numeroBr = (s) => { const n = Number(String(s || '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
   const estado = (t) => { $('#pr-estado').textContent = t || ''; };
+  // animação de "processando" enquanto alguma ação do usuário (estimar, ler, estimar todos) não termina
+  let cargas = 0;
+  const comCarga = (fn) => async (...a) => {
+    cargas++; $('#pr-carga').hidden = false;
+    try { return await fn(...a); } finally { $('#pr-carga').hidden = --cargas <= 0; }
+  };
   const quando = (em) => { const d = (Date.now() - em) / DIA; return d < 1 / 24 ? 'agora há pouco' : d < 1 ? `há ${Math.round(d * 24)} h` : `há ${Math.round(d)} d`; };
 
   // Lê os pokémon de TODAS as contas abertas (até 4), cada uma pela própria página. Uma conta que ainda não entrou ou não recebeu a lista
@@ -350,11 +518,52 @@
     if (!p) return;
     $('#pr-especie').value = p.nome;
     $('#pr-especie').dataset.especie = String(p.speciesId);
+    $('#pr-especie').dataset.ficha = JSON.stringify({ quality: p.quality || 1, ivTotal: p.ivTotal || 0 });   // para o poder PvE
     $('#pr-level').value = p.level || '';
     $('#pr-nota').value = p.nota != null ? String(p.nota).replace('.', ',') : '';
     $('#pr-pot').value = String(Math.min(5, Math.max(1, p.potencia || 1)));
     $('#pr-shiny').checked = !!p.shiny;
+    $('#pr-zmove').checked = !!p.zmove;
+    $('#pr-aoe').checked = !!p.aoe;
     if (p.shiny) $('#pr-moeda').value = 'orb';
+  }
+
+  // Texto do botão "Copiar p/ ChatGPT" da ficha do jogo (Markdown: "- Espécie: Tyranitar (#248) — ROCK / DARK", "- Nível: 1,044",
+  // "- Potência: P1", "- Qualidade: 1.8", "- Nota da Calculadora: 3.575 de 10", e os IVs numa tabela "| Stat | Base | IV (1–32) |"),
+  // em português ou inglês, como o Precificador do Brião lê. Devolve null sem espécie.
+  function lerFicha(texto) {
+    const linhas = String(texto || '').split(/\r?\n/);
+    const campo = (nome) => { const re = new RegExp(`^\\s*[-*]?\\s*(?:${nome})\\s*:\\s*(.+)$`, 'i'); for (const l of linhas) { const m = l.match(re); if (m) return m[1].trim(); } return null; };
+    const inteiro = (s) => { const m = String(s ?? '').match(/\d[\d.,]*/); return m ? Number(m[0].replace(/[.,]/g, '')) : null; };
+    const decimal = (s) => { const m = String(s ?? '').match(/\d+(?:[.,]\d+)?/); return m ? Number(m[0].replace(',', '.')) : null; };
+    const esp = campo('esp[ée]cie|species');
+    const nome = esp ? esp.replace(/\s*\(#\d+\).*$/, '').replace(/\s+[—–-]\s+[A-Z /]+$/, '').replace(/✨/g, '').trim() : '';
+    if (!nome) return null;
+    let colIv = -1, ivTotal = 0;
+    for (const l of linhas) {
+      if (!l.trim().startsWith('|')) continue;
+      const cel = l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+      if (/^stat$/i.test(cel[0])) { colIv = cel.findIndex((c) => /^iv\b/i.test(c)); continue; }
+      if (colIv > 0 && /^(hp|atk|def|sp\.?\s*atk|sp\.?\s*def|spd|speed|spe)$/i.test(cel[0])) ivTotal += inteiro(cel[colIv]) || 0;
+    }
+    return { nome, shiny: /^(sim|yes|true)\b/i.test(campo('shiny') || ''), level: inteiro(campo('n[íi]vel|level')), potencia: inteiro(campo('pot[êe]ncia|potency')),
+      quality: decimal(campo('qualidade|quality')), nota: decimal(campo('nota(?: da calculadora)?|calculator score')), ivTotal };
+  }
+  let fichaTimer = null;
+  function colarFicha() {
+    const f = lerFicha($('#pr-ficha').value);
+    if (!f) { if ($('#pr-ficha').value.trim()) estado('Não achei a espécie no texto: cole o texto inteiro do botão "Copiar p/ ChatGPT" da ficha.'); return; }
+    const e = $('#pr-especie');
+    delete e.dataset.especie;
+    e.value = f.nome; e.dataset.nome = f.nome;
+    e.dataset.ficha = JSON.stringify({ quality: f.quality || 1, ivTotal: f.ivTotal || 0 });   // para o poder PvE
+    $('#pr-level').value = f.level || '';
+    $('#pr-nota').value = f.nota != null ? String(f.nota).replace('.', ',') : '';
+    $('#pr-pot').value = String(Math.min(5, Math.max(1, f.potencia || 1)));
+    $('#pr-shiny').checked = f.shiny;
+    if (f.shiny) $('#pr-moeda').value = 'orb';
+    $('#pr-meus').value = '';
+    comCarga(estimarDoFormulario)();
   }
 
   // ---------------- todos de uma vez ----------------
@@ -366,11 +575,16 @@
   let lote = null;            // { ger, itens: [{ p, moeda, chave, est }], status: Map(chave -> fila|buscando|pronta|falhou), feitas, total, fim, motivo, atual, todos }
   let loteGer = 0;
   const vendasPorEspecie = () => { const m = new Map(); for (const v of vendas.values()) { if (!m.has(v.especie)) m.set(v.especie, []); m.get(v.especie).push(v); } return m; };
+  // valor dos adicionais (10 fragmentos cada) por moeda, lido no começo do "Estimar todos": { orb: { zmove, aoe }, gold: {...} }
+  let adicLote = {};
   function reestimar(itens) {
-    const mapa = vendasPorEspecie(), agora = Date.now();
+    const mapa = vendasPorEspecie(), tudo = todas(), agora = Date.now();
     for (const it of itens) {
       const p = it.p;
-      it.est = Motor.estimar({ especie: p.speciesId, shiny: !!p.shiny, potencia: p.potencia || 1, nota: p.nota ?? null, level: p.level || 0 }, mapa.get(p.speciesId) || [], { moeda: it.moeda, agora });
+      it.est = Motor.estimar(alvoDe(p), p.pve > 0 ? tudo : mapa.get(p.speciesId) || [], { moeda: it.moeda, agora });
+      const ad = adicLote[it.moeda] || {};
+      const soma = (p.zmove ? ad.zmove || 0 : 0) + (p.aoe ? ad.aoe || 0 : 0);
+      if (it.est.ok && soma > 0) for (const k of ['rapido', 'justo', 'esperar']) it.est[k] += soma;
     }
   }
   function descartarLote() {
@@ -397,6 +611,16 @@
       const moeda = p.shiny ? 'orb' : moedaNormal;
       return { p, moeda, chave: `${p.nome.toLowerCase()}|${moeda}|${p.shiny ? 1 : 0}` };
     });
+    adicLote = {};
+    if (meus.some((p) => p.zmove || p.aoe)) {
+      for (const m of new Set(itens.filter((it) => it.p.zmove || it.p.aoe).map((it) => it.moeda))) {
+        const ad = await valorAdicionais(m, true, true);
+        adicLote[m] = Object.fromEntries(ad.partes.map((x) => [x.nome === 'Z-Move' ? 'zmove' : 'aoe', x.total]));
+      }
+      if (ger !== loteGer) return;
+    }
+    await poderNasVendas();
+    await poderNos(meus);
     reestimar(itens);
     const grupos = new Map();
     for (const it of itens) { if (!grupos.has(it.chave)) grupos.set(it.chave, []); grupos.get(it.chave).push(it); }
@@ -423,6 +647,7 @@
       }
       if (ger !== loteGer) return;
       lote.status.set(chave, 'pronta'); lote.feitas++;
+      await poderNasVendas();
       reestimar(grupo);
       pintarLoteLogo();
     }
@@ -430,6 +655,34 @@
     lote.fim = true; lote.atual = '';
     reestimar(lote.itens);
     pintarLote();
+    desenharCache();
+    buscarMercado(moedaNormal);
+  }
+
+  // Vendas de TODAS as espécies (a Tabela de preços sem busca), em segundo plano e na mesma fila lenta: é a base das espécies parecidas.
+  // Cada rodada (até MERCADO_PAGINAS páginas) põe em dia as páginas novas e usa o resto para continuar das antigas, de onde a última
+  // parou, até chegar nos 7 dias. Enquanto faltar página antiga, uma rodada puxa a seguinte 1 min depois; completo, volta a 1 rodada
+  // a cada 30 min, só das novas.
+  const MERCADO_PAGINAS = 60;
+  let mercadoBusca = null;      // { moeda, pagina } enquanto busca
+  let mercadoTimer = null;
+  async function buscarMercado(moeda = 'orb') {
+    if (mercadoBusca || !M.algumaJogando()) return;
+    clearTimeout(mercadoTimer); mercadoTimer = null;
+    mercadoBusca = { moeda, pagina: 0 };
+    let continuar = false;
+    try {
+      await pronto;
+      const r = await sincronizar('', moeda, false, (pag) => { mercadoBusca.pagina = pag; desenharCacheLogo(); }, MERCADO_PAGINAS, true);
+      if (r.novas) {
+        await poderNasVendas();
+        if (lote && lote.fim) { reestimar(lote.itens); pintarLote(); }
+      }
+      const b = buscas.get(`|${moeda}|0`);
+      continuar = !r.recente && !!b && !b.completo;
+    } catch (_) { /* fica com as vendas guardadas; a próxima abertura da aba tenta de novo */ }
+    mercadoBusca = null;
+    if (continuar) mercadoTimer = setTimeout(() => { mercadoTimer = null; buscarMercado(moeda); }, 60000);
     desenharCache();
   }
   let loteTimer = null;
@@ -465,7 +718,7 @@
     else if (lote.motivo) linhas.push(lote.motivo);
     else linhas.push(`Vendas de ${fmt(lote.total)} ${lote.total === 1 ? 'espécie atualizadas' : 'espécies atualizadas'} (até ${LOTE_PAGINAS} páginas cada). Para ver todas as vendas de um pokémon, use "Detalhes".`);
     const sem = itens.length - com.length;
-    if (sem) linhas.push(`${fmt(sem)} sem estimativa (poucas vendas parecidas nos últimos 30 dias${rodando ? ' ou ainda na fila' : ''}).`);
+    if (sem) linhas.push(`${fmt(sem)} sem estimativa (poucas vendas parecidas nos últimos 7 dias${rodando ? ' ou ainda na fila' : ''}).`);
     if (filtro === 'todas' && lidas.size > 1) {
       linhas.push([...lidas.keys()].map((c) => `${M.nomeConta(c)}: ${soma(com.filter((it) => it.p.conta === c))}`).join(' · '));
     }
@@ -482,14 +735,14 @@
       img.onerror = () => { img.hidden = true; };
       const info = el('div', 'mc-info');
       info.append(el('b', '', `${p.shiny ? '✨ ' : ''}${nomeDe(p)}`),
-        el('small', 'lv-muted', `${M.nomeConta(p.conta)} · Nv ${fmt(p.level)} · P${p.potencia}${p.nota != null ? ` · nota ${String(p.nota).replace('.', ',')}${p.evolucao ? ' evoluído' : ''}` : ''}${faltaNivel(p)}${p.emCampo ? ' · em campo' : ''}`));
+        el('small', 'lv-muted', `${M.nomeConta(p.conta)} · Nv ${fmt(p.level)} · P${p.potencia}${p.nota != null ? ` · nota ${String(p.nota).replace('.', ',')}${p.evolucao ? ' evoluído' : ''}` : ''}${faltaNivel(p)}${p.emCampo ? ' · em campo' : ''}${p.zmove ? ' · Z-Move' : ''}${p.aoe ? ' · AoE' : ''}`));
       const preco = el('div', 'pr-lote-preco');
       if (est.ok) {
         preco.append(el('b', est.confianca === 'baixa' ? 'pr-incerto' : '', `${fmt(est.justo)} ${MOEDA[it.moeda]}`),
           el('small', 'lv-muted', `rápido ${fmt(est.rapido)} · esperar ${fmt(est.esperar)} · confiança ${est.confianca}`));
       } else {
         const st = lote.status.get(it.chave);
-        const txt = rodando && st === 'buscando' ? 'buscando vendas…' : rodando && st === 'fila' ? 'na fila' : est.motivo === 'poucas' ? 'poucas vendas parecidas' : 'sem vendas nos últimos 30 dias';
+        const txt = rodando && st === 'buscando' ? 'buscando vendas…' : rodando && st === 'fila' ? 'na fila' : est.motivo === 'poucas' ? 'poucas vendas parecidas' : 'sem vendas nos últimos 7 dias';
         preco.append(el('small', 'lv-muted', txt));
       }
       const det = el('button', 'btn', 'Detalhes'); det.type = 'button';
@@ -512,7 +765,7 @@
     $('#pr-especie').dataset.nome = it.p.nome;
     $('#pr-moeda').value = it.moeda;
     $('#pr-form').scrollIntoView({ block: 'start', behavior: 'smooth' });
-    estimarDoFormulario();
+    comCarga(estimarDoFormulario)();
   }
 
   let geracao = 0;
@@ -539,17 +792,50 @@
       }
     } else aviso += 'Sem conta jogando: usando só as vendas guardadas. ';
     const especie = (nome.toLowerCase() === ($('#pr-especie').dataset.nome || '').toLowerCase() && Number($('#pr-especie').dataset.especie)) || especiePorNome(nome);
-    if (!especie) { estado(`${aviso}Nenhuma venda de "${nome}" nos últimos 30 dias. Confira o nome (como aparece no jogo).`); desenharCache(); return; }
-    const est = Motor.estimar({ ...alvoBase, especie }, todas(), { moeda });
+    if (!especie) { estado(`${aviso}Nenhuma venda de "${nome}" nos últimos 7 dias. Confira o nome (como aparece no jogo).`); desenharCache(); return; }
+    // com um pokémon escolhido da lista (qualidade e IVs conhecidos), entram também as vendas de espécies parecidas
+    const alvo = { ...alvoBase, especie };
+    let ficha = null;
+    try { ficha = JSON.parse($('#pr-especie').dataset.ficha || 'null'); } catch (_) { ficha = null; }
+    if (ficha && ficha.ivTotal > 0) {
+      await poderNasVendas();
+      await poderNos([Object.assign(alvo, { quality: ficha.quality, ivTotal: ficha.ivTotal })]);
+      if (g !== geracao) return;
+    }
+    const est = Motor.estimar(alvo, todas(), { moeda });
+    if (est.ok && ($('#pr-zmove').checked || $('#pr-aoe').checked)) {
+      const ad = await valorAdicionais(moeda, $('#pr-zmove').checked, $('#pr-aoe').checked);
+      if (g !== geracao) return;
+      for (const k of ['rapido', 'justo', 'esperar']) est[k] += ad.total;
+      est.adicionais = ad;
+    }
     desenharResultado(nome, alvoBase, est, aviso);
     desenharCache();
+  }
+
+  // Adicionais, como no Precificador do Brião: cada um vale 10 fragmentos (Z-Move Fragment 59194, fragmento de AoE 40530) pelo menor
+  // preço de agora no catálogo do mercado. Pede o catálogo ao jogo (uma consulta) e lê o que chegar; sem preço, o adicional fica fora.
+  // shortcut: as vendas comparadas não são limpas dos adicionais que tinham (a Tabela de preços não diz quais tinham); se ela passar
+  // a dizer, descontar o valor dos adicionais de cada venda antes do motor.
+  const ADICIONAIS = { zmove: { id: 59194, nome: 'Z-Move' }, aoe: { id: 40530, nome: 'AoE' } };
+  async function valorAdicionais(moeda, zmove, aoe) {
+    const conta = M.contaAtiva();
+    if (conta >= 0 && M.algumaJogando()) { M.pedir(conta, { tipo: 'resumo' }); await dormir(2000); }
+    const partes = [], faltou = [];
+    for (const [k, marcado] of [['zmove', zmove], ['aoe', aoe]]) {
+      if (!marcado) continue;
+      const { id, nome } = ADICIONAIS[k];
+      const un = M.menorPreco(id, moeda) || ((M.historico(id, moeda) || {}).atual) || 0;
+      if (un > 0) partes.push({ nome, un, total: un * 10 }); else faltou.push(nome);
+    }
+    return { partes, faltou, total: partes.reduce((s, p) => s + p.total, 0) };
   }
 
   function desenharResultado(nome, alvo, est, aviso) {
     if (!est.ok) {
       const outras = est.vendasEspecie - est.candidatas;
       const dica = est.candidatas === 0 && outras > 0 ? ` Há ${outras} venda(s) ${alvo.shiny ? 'não shiny' : 'shiny'} desta espécie, mas shiny e não shiny têm preços muito diferentes.` : '';
-      estado(`${aviso}${est.candidatas ? `Só ${est.candidatas} venda(s) parecida(s) de ${nome} em ${MOEDA[est.moeda || $('#pr-moeda').value]} nos últimos 30 dias: pouco para estimar.` : `Nenhuma venda ${alvo.shiny ? 'shiny ' : ''}de ${nome} em ${MOEDA[$('#pr-moeda').value]} nos últimos 30 dias.`}${dica}`);
+      estado(`${aviso}${est.candidatas ? `Só ${est.candidatas} venda(s) parecida(s) de ${nome} em ${MOEDA[est.moeda || $('#pr-moeda').value]} nos últimos 7 dias: pouco para estimar.` : `Nenhuma venda ${alvo.shiny ? 'shiny ' : ''}de ${nome} em ${MOEDA[$('#pr-moeda').value]} nos últimos 7 dias.`}${dica}`);
       return;
     }
     estado(aviso.trim());
@@ -568,7 +854,12 @@
       cartao('Esperar', est.esperar, `você recebe ≈ ${fmt(liquido(est.esperar, est.moeda))}`, 'Acima de 3 em cada 4 vendas parecidas: pode demorar'),
     );
     faixas.lastChild.previousSibling.classList.add('pr-destaque');
-    $('#pr-conf').textContent = `Confiança ${est.confianca} · baseada em ${est.usadas} venda(s) parecida(s) de ${est.vendasEspecie} desta espécie em ${moeda} nos últimos 30 dias. Estimativa, não garantia.`;
+    const outras = est.usadas - est.daFamilia;
+    $('#pr-conf').textContent = `Confiança ${est.confianca} · baseada em ${est.daFamilia} venda(s) parecida(s) da mesma família${outras > 0 ? ` e ${outras} de espécies parecidas (pesam menos)` : ''}, de ${est.vendasEspecie} desta espécie em ${moeda} nos últimos 7 dias. Estimativa, não garantia.`
+      + (est.adicionais ? [
+        ...est.adicionais.partes.map((p) => ` Inclui ${p.nome}: 10 fragmentos × ${fmt(p.un)} = ${fmt(p.total)} ${moeda}.`),
+        ...est.adicionais.faltou.map((n) => ` ${n} ficou fora: sem preço do fragmento no mercado agora (precisa de uma conta jogando).`),
+      ].join('') : '');
     const lista = $('#pr-vendas');
     limpar(lista);
     for (const v of est.comparaveis) {
@@ -592,9 +883,10 @@
     const alvo = $('#pr-cache');
     if (!alvo) return;
     const especies = new Set([...vendas.values()].map((v) => v.especie)).size;
-    const pausa = Date.now() < pausadoAte ? ` · consultas pausadas a pedido do jogo por mais ~${Math.ceil((pausadoAte - Date.now()) / 60000)} min` : '';
+    const pausa = (Date.now() < pausadoAte ? ` · consultas pausadas a pedido do jogo por mais ~${Math.ceil((pausadoAte - Date.now()) / 60000)} min` : '')
+      + (mercadoBusca ? ` · buscando as vendas de todas as espécies em ${MOEDA[mercadoBusca.moeda]}, página ${mercadoBusca.pagina || 1}` : '');
     alvo.textContent = vendas.size
-      ? `${fmt(vendas.size)} ${vendas.size === 1 ? 'venda' : 'vendas'} de ${fmt(especies)} ${especies === 1 ? 'espécie guardada' : 'espécies guardadas'} neste computador (últimos 30 dias)${pausa}.`
+      ? `${fmt(vendas.size)} ${vendas.size === 1 ? 'venda' : 'vendas'} de ${fmt(especies)} ${especies === 1 ? 'espécie guardada' : 'espécies guardadas'} neste computador (últimas 2 semanas; o preço usa os últimos 7 dias)${pausa}.`
       : `Nenhuma venda guardada ainda: elas chegam quando você estima um pokémon ou abre a Tabela de preços no jogo${pausa}.`;
   }
   async function apagarCache() {
@@ -608,17 +900,18 @@
 
   function iniciar() {
     if (!$('#pr-form')) return;
-    $('#pr-form').addEventListener('submit', estimarDoFormulario);
-    $('#pr-ler').addEventListener('click', lerMeus);
+    $('#pr-form').addEventListener('submit', comCarga(estimarDoFormulario));
+    $('#pr-ler').addEventListener('click', comCarga(lerMeus));
     $('#pr-meus').addEventListener('change', (e) => preencherDe(e.target.value));
     $('#pr-conta').addEventListener('change', () => { pintarMeus(); pintarLote(); });
-    $('#pr-todos').addEventListener('click', estimarTodos);
+    $('#pr-todos').addEventListener('click', comCarga(estimarTodos));
     // ao escolher da lista, guarda a espécie exata; se o nome for editado à mão, ela é procurada de novo pelo nome
     $('#pr-meus').addEventListener('change', () => { $('#pr-especie').dataset.nome = $('#pr-especie').value; });
-    $('#pr-especie').addEventListener('input', () => { delete $('#pr-especie').dataset.especie; delete $('#pr-especie').dataset.nome; });
+    $('#pr-especie').addEventListener('input', () => { delete $('#pr-especie').dataset.especie; delete $('#pr-especie').dataset.nome; delete $('#pr-especie').dataset.ficha; });
     $('#pr-shiny').addEventListener('change', (e) => { if (e.target.checked) $('#pr-moeda').value = 'orb'; });
+    $('#pr-ficha').addEventListener('input', () => { clearTimeout(fichaTimer); fichaTimer = setTimeout(colarFicha, 400); });
     $('#pr-limpar').addEventListener('click', apagarCache);
-    M.aoAbrir('precos', () => { desenharCache(); if (!meus.length && M.algumaJogando()) lerMeus(); });
+    M.aoAbrir('precos', () => { desenharCache(); if (!meus.length && M.algumaJogando()) lerMeus(); buscarMercado('orb'); });
     desenharCache();
   }
   iniciar();

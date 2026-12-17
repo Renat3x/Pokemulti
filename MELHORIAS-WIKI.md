@@ -154,6 +154,7 @@ Conferido no cliente público do jogo (v1.408.7) e no código do PokeIdle Deck (
 - ✅ **Lives por conta**: 2 da Twitch e 2 da Kick de fábrica. Quem estava sem limite na Kick passa a 2 uma vez.
 - ✅ **Recompra** (Mercado > Recompra): poções, revives e pokébola no Market do NPC, conta por conta, desligada de fábrica, com ouro mínimo. Os Termos permitem automação; o Mercado da Comunidade continua só consulta.
 - ✅ **Voto no TopIdle** (09/11): o botão Votar aparece na barra da conta quando o voto libera, lido da resposta que o jogo já recebe; Ajustes diz quanto falta.
+- ✅ **Vote & Ganhe no IdleHub.io** (28/11): o jogo trocou o TopIdle pelo IdleHub; o botão mostra liberado ou o tempo até o próximo, abre a página de voto numa janela com a sessão da conta e confere o voto quando ela fecha.
 - ✅ **Saldo de pontos** em cada bloco das lives, **zoom em todas as contas** (a ampliada fica em pelo menos 100%) e escolha do navegador (Edge, Chrome ou padrão) para o 🌐 e o voto.
 - ✅ **Aba Lives** (09/11): os oficiais com as recompensas do PokeIdle ativas (o jogo informa) abrem antes dos outros e ganham o selo "PokeIdle" na lista, já que só neles o resgate vira bônus; o jogo dizer que a live está no ar agora vale também para a Kick; três textos ainda falavam do bônus da Twitch pelo chat; em janela estreita a lista de canais vai para cima e as lives ganham a largura toda (antes sobravam ~170 px para os blocos); bloco estreito esconde os selos para os botões não sumirem.
 - ✅ **Aba Mercado** (09/11): o Mystic Ticket e o Safari Ticket (aba Tickets do Mercado da Comunidade, Wiki) faltavam no catálogo e na escolha de meta; entraram com os ids do jogo (70090 e 70095). O monitor tinha a opção de 8 s: como todo anúncio novo (e o de preço mudado) fica 2 min retido, 30 s já vê cada um bem antes de liberar; saiu o 8 s (quem usava passa a 15 s) e o padrão virou 30 s. Conferidos e iguais à Wiki e ao jogo: limites de 20 anúncios e 10 pokémon, retenção e sorteio, shiny só em Gemas, diamante fora do Mercado, comissão (15% e as faixas do pokémon em Gema), pensão de 100.000 Coins por dia e os pedidos de leitura (`market.itens`, `market.item`, `market.listar`, `market.meus`, `market.anuncio`) da versão 1.412.3.
@@ -270,3 +271,21 @@ O jogo mudou a lista de passivas no mesmo dia (`shared/pvp-passivas.mjs`), porqu
 
 O teste de acerto sem passivas continua igual (69,6% / 73,3% / 75,8% nas 395 lutas). As passivas só dá para conferir em lutas reais depois de 29/11, quando o Ranqueado as ganha.
 
+
+## 15. Rodada de 12/12/2026 (Wiki nova)
+
+| O que a Wiki mudou | No app |
+| --- | --- |
+| **Intimidate**: o time toma **10%** menos dano (era 20%) | ✅ motor (`pvp-luta.js`, igual ao `shared/pvp-passivas.mjs` do jogo: `dano: -0.10`), texto da passiva e aviso do quadro **Passivas do time** |
+| **Rain Dance e Recover**: além de BST até 500, quem **é ou tem mega** não recebe nem dispara (Gengar, Alakazam, Scizor, Absol…) | ✅ motor: a ficha lida da conta usa o `ehOuTemMega` do jogo e conta como acima de 500; avisos do quadro usam a lista de megas da PokeAPI (sem as megas novas do jogo) |
+| Lista de passivas: 304 espécies | 🔎 já era a mesma |
+| Chefes: Mega Stone 0,65%, Mega Shiny e Safari Ticket **0,5%** × região (Safari era 0,25%) | ✅ valores de reserva (`DROPS_CHEFE`); com a lista do jogo lida, a chance já vinha do jogo |
+| Campeonato Mundial: inscrições até o **fim do dia 29** | ✅ agenda |
+| **Torre Eterna** (entrada renova às 18:00; ranking vira domingo 00:00) | ✅ citada nas viradas da agenda |
+| Boost dos Atrasados ×500 até nv 3.000 e ×10 depois; alvo = nível do 1.000º; Shield do Novato pela mediana; Osso do Sacrifício +10 e pontos dobrados; Sacrifício Shiny vira fragmento; Prey com 2ª cartela; Leilão dos Banidos; Top PvP Mensal | 💡 só consulta; nada no app depende disso (as Ferramentas que usavam saíram em 25/11) |
+
+O teste de acerto do motor sem passivas continua igual (69,6% / 73,3% / 75,8% nas 395 lutas).
+
+**Complemento (13/12/2026):** a lista de "quem tem mega" dos avisos do quadro (`pvp.js`) passou a ser a do jogo (`/shared/megas.mjs`: 89 espécies, incluindo as megas novas como Raichu, Clefable, Victreebel, Dragonite…), mais as segundas megas (#9006, #9026, #9150, #9359, #9445, #9448). Lista fixa: refazer quando sair mega nova.
+
+**Complemento 2 (13/12/2026):** o app passou a ler sozinho quem é ou tem mega. O catálogo de espécies lido na conta (`__pimPvpCatalogo`, `webview-preload.js`) traz `ehOuTemMega` do jogo (`/shared/pvp-passivas.mjs`), e o quadro (`pvp.js`, `montarCat`) usa essa lista. A lista fixa ficou só como reserva até a primeira leitura. O catálogo é relido a cada 12 h, e o salvo sem esse campo é relido na hora.

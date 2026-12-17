@@ -10,7 +10,7 @@
   font-family: var(--fonte);
   box-shadow: var(--sombra-menu);
 }
-.pim-dialogo::backdrop { background: rgba(4, 6, 22, .65); }
+.pim-dialogo::backdrop { background: rgba(4, 4, 5, .65); }
 .pim-dialogo h3 { margin: 0 0 8px; font-size: var(--fs-4); line-height: 1.3; }
 .pim-dialogo p { margin: 0; font-size: var(--fs-3); line-height: 1.5; color: var(--tinta-2); }
 .pim-dialogo-acoes { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
@@ -32,3 +32,4 @@
   font: 600 var(--fs-2) var(--fonte); box-shadow: var(--sombra-menu);
 }
 .pim-desfazer[hidden] { display: none; }
+.pim-desfazer.so-texto { padding: 10px 16px; max-width: min(560px, calc(100vw - 48px)); line-height: 1.45; }

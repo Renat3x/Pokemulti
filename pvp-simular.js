@@ -29,6 +29,10 @@
   const PAS_APP = { rocky_helmet: 'rocky', rain_dance: 'rain', intimidate: 'intim', iron_defense: 'iron', paralyze: 'para', leech_seed: 'leech', confusion: 'conf', rock_smash: 'smash', whirlwind: 'whirl', assurance: 'assur' };
   const textoPas = (id) => { const x = window.PVP_PASSIVAS && window.PVP_PASSIVAS.P[PAS_APP[id] || id]; return x ? x.efeito : ''; };
   const DOT_COR = { burn: '#ff9a4d', poison: '#c77dff', leech_seed: '#4ad991', rocky_helmet: '#c9b98a', assurance: '#b9a3ff', whirlwind: '#9fd3ff', charm: '#ff8fc8' };
+  // a cor de cada passiva no efeito de ativação (o anel que se abre em volta de quem ativou e o arco até o alvo)
+  const PAS_COR = { ...DOT_COR, rain_dance: '#5ab8ff', swarm: '#b5d94a', intimidate: '#ff6b6b', iron_defense: '#cfd8e3', freeze: '#9ff0ff',
+    paralyze: '#ffe14d', dig: '#d9a066', confusion: '#ff7de9', fear: '#9b7bff', rock_smash: '#e0a86b', recover: '#7dffb0' };
+  const PAS_MS = 1000;   // quanto tempo o efeito de uma passiva fica na tela (o dos golpes é 650 ms)
 
   // ---------- montar a luta ----------
   function golpes(lst) { return (lst || []).map(([nome, tipo, cat, power, cd, learn]) => ({ nome, tipo, cat, power, cd, learn })); }
@@ -42,17 +46,19 @@
   }
   function montarEntrada(d, fichas, nivelPadrao, nivelado) {
     const especies = new Map(fichas.especies.map((e) => [e.id, e]));
+    // avisos por lado; o mesmo problema em vários pokémon vira uma linha só ("Charizard e Gengar: …")
     const avisos = [];
+    const aviso = (lado, nome, txt) => { const a = avisos.find((x) => x.lado === lado && x.txt === txt); if (!a) avisos.push({ lado, nomes: [nome], txt }); else if (!a.nomes.includes(nome)) a.nomes.push(nome); };
     const meus = [];
     d.meus.forEach((m, i) => {
       const f = fichas.meus[i];
-      if (!f || f.erro) { avisos.push(`${m.nome}: ${(f && f.erro) || 'sem ficha'} (fica de fora)`); return; }
+      if (!f || f.erro) { aviso('meu', m.nome, `${(f && f.erro) || 'A conta não mandou os dados.'} Não entra na luta.`); return; }
       let stats = f.stats;
       if (!stats) {
         const e = especies.get(f.id);
-        if (!e) { avisos.push(`${m.nome}: sem ficha (fica de fora)`); return; }
+        if (!e) { aviso('meu', m.nome, 'A conta não mandou os dados. Não entra na luta.'); return; }
         stats = statsEstimados(e, f.nivel, f.shiny);
-        avisos.push(`${m.nome}: a conta não mandou os IVs, stats estimados`);
+        aviso('meu', m.nome, 'A conta não mandou os IVs: stats estimados pela espécie e pelo nível.');
       }
       meus.push({ nome: f.nome, id: f.id, shiny: f.shiny, tipos: f.tipos, nivel: f.nivel, stats, golpes: golpes(f.golpes), z: f.z, alc: f.alc, casa: m.casa, baseSpeed: f.baseSpeed, ivSpeed: f.ivSpeed, passiva: f.passiva, bst: f.bst });
     });
@@ -66,9 +72,14 @@
       zChance = meus.filter((u) => u.z).length / meus.length;
     }
     const deles = [];
+    const fichasFora = new Map((fichas.deles || []).filter((f) => f && !f.erro && f.stats).map((f) => [f.uid, f]));
     d.adv.forEach((p, k) => {
+      // pokémon de fora: a ficha exata (stats pelas contas do jogo, Z-Move e IV de Speed escolhidos), também no modo nivelado
+      const ff = p.fora ? fichasFora.get(p.fora) : null;
+      if (ff) { deles.push({ nome: ff.nome, id: ff.id, shiny: ff.shiny, tipos: ff.tipos, nivel: ff.nivel, semNivel: false, nivelado: false, fora: true, stats: ff.stats, golpes: golpes(ff.golpes), z: ff.z, alc: ff.alc, casa: p.casa, baseSpeed: ff.baseSpeed, ivSpeed: ff.ivSpeed, passiva: ff.passiva, bst: ff.bst }); return; }
       const e = especies.get(p.id);
-      if (!e) { avisos.push(`${p.nome} (adversário): a conta não conhece esta espécie (fica de fora)`); return; }
+      if (!e) { aviso('adv', p.nome, 'A conta não conhece a espécie. Não entra na luta.'); return; }
+      if (p.fora) aviso('adv', p.nome, 'Pokémon de fora sem os status montados (a conta não calculou): stats estimados pela força do Ranqueado.');
       const nivel = niveis ? niveis[k % niveis.length] : p.nivel || nivelPadrao;
       deles.push({ nome: e.nome, id: p.id, shiny: niveis ? false : p.shiny, tipos: e.tipos, nivel, semNivel: !niveis && !p.nivel, nivelado: !!niveis, stats: statsEstimados(e, nivel, p.shiny, forca), golpes: golpes(e.golpes), z: null, zChance, alc: e.alc, casa: p.casa, baseSpeed: e.bases[5], ivSpeed: 28, passiva: e.passiva, bst: e.bst });
     });
@@ -80,6 +91,7 @@
     let s = ((k + 1) * 2654435761) >>> 0;
     const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
     return ent.map((time, lado) => (lado === 0 ? time : time.map((u) => {
+      if (u.fora) return u;
       const rapido = r() < 0.73;
       const z = r() < (u.zChance ?? Z_ADV) ? { tipo: u.tipos[0], fisico: u.stats.atk > u.stats.spAtk } : u.z;
       return { ...u, z, intervalo: rapido ? 750 : 1000, investidaMs: rapido && r() < 0.6 ? 1750 : 2000 };
@@ -88,14 +100,17 @@
 
   async function lerFichas(d) {
     const ref = M.refConta(d.conta);
-    if (!ref || !ref.wv || !M.jogando(d.conta)) throw new Error('A conta escolhida não está jogando agora. Entre no jogo nela e tente de novo.');
+    const nome = M.nomeConta(d.conta);
+    if (!ref || !ref.wv || !M.jogando(d.conta)) throw new Error(`${nome} não está jogando agora, e a simulação lê o seu time dentro do jogo. Entre no jogo nessa conta e simule de novo.`);
     const ids = [...new Set([...d.adv.map((p) => p.id), ...d.meus.map((m) => m.id)])];
-    const cmd = `window.__pimPvpLuta ? window.__pimPvpLuta(${JSON.stringify(d.meus.map((m) => m.uid))}, ${JSON.stringify(ids)}) : ""`;
+    const fora = tela() && tela().fora ? tela().fora() : [];
+    const advFora = d.adv.filter((p) => p.fora).map((p) => p.fora);
+    const cmd = `window.__pimPvpLuta ? window.__pimPvpLuta(${JSON.stringify(d.meus.map((m) => m.uid))}, ${JSON.stringify(ids)}, ${JSON.stringify(fora)}, ${JSON.stringify(advFora)}) : ""`;
     const txt = await Promise.race([ref.wv.executeJavaScript(cmd), new Promise((ok) => setTimeout(() => ok('tempo'), 20000))]);
-    if (txt === 'tempo') throw new Error('A conta demorou para responder. Tente de novo em alguns segundos.');
-    if (!txt) throw new Error('Esta conta ainda não tem o leitor da simulação: recarregue a conta (F5 dentro dela) e tente de novo.');
+    if (txt === 'tempo') throw new Error(`${nome} demorou mais de 20 segundos para responder (o jogo pode estar carregando). Espere a hunt aparecer e simule de novo.`);
+    if (!txt) throw new Error(`${nome} ainda não tem o leitor da simulação, que entra quando a conta carrega. Recarregue a conta (F5 dentro dela) e simule de novo.`);
     const f = JSON.parse(txt);
-    if (!f.ok) throw new Error(f.motivo || 'Não deu para ler as fichas agora.');
+    if (!f.ok) throw new Error(`Não deu para ler o time em ${nome}${f.motivo ? `: ${f.motivo}` : ''}. Abra a conta no Jogo, espere a hunt carregar e simule de novo.`);
     return f;
   }
 
@@ -117,11 +132,11 @@
         <button type="button" class="pv-sim-x" data-x="fechar" aria-label="Fechar a simulação"><i class="ic ic-x" aria-hidden="true"></i></button></div>
       <div class="pv-sim-ctl">
         <label class="pv-sim-chk"><input type="checkbox" data-x="pas"${st.pas ? ' checked' : ''} /> Com passivas <small>(Treinamento e Amistoso já; Ranqueado a partir de 29/11)</small></label>
-        <div class="seg pv-sim-forca" role="group" aria-label="Força do adversário"><button type="button" data-forca="nivelado" aria-pressed="${st.nivelado}" class="${st.nivelado ? 'on' : ''}" title="Cada adversário com o nível de um dos seus e a mesma força do seu time: luta equilibrada">Nivelado com o meu time</button><button type="button" data-forca="jogo" aria-pressed="${!st.nivelado}" class="${st.nivelado ? '' : 'on'}" title="O adversário com a força típica do Ranqueado, no nível dele">Força do Ranqueado</button></div>
-        ${semNivel ? `<label class="pv-sim-nv"${st.nivelado ? ' hidden' : ''}>Nível do adversário <input class="pv-campo" type="number" min="1" max="2000" step="1" data-x="nivel" value="${st.nivel}" aria-describedby="pv-sim-nv-dica" /><small id="pv-sim-nv-dica">para quem não veio de uma luta colada</small></label>` : ''}
+        <span class="pv-sim-nv"><span id="pv-sim-forca-tit">Força do adversário</span><span class="seg pv-sim-forca" role="group" aria-labelledby="pv-sim-forca-tit"><button type="button" data-forca="jogo" aria-pressed="${!st.nivelado}" class="${st.nivelado ? '' : 'on'}" title="O adversário com a força típica do Ranqueado, no nível dele">Ranqueado</button><button type="button" data-forca="nivelado" aria-pressed="${st.nivelado}" class="${st.nivelado ? 'on' : ''}" title="Cada adversário com o nível de um dos seus e a mesma força do seu time: luta equilibrada">Nivelado</button></span></span>
+        ${semNivel ? `<label class="pv-sim-nv pv-sim-nivel"${st.nivelado ? ' hidden' : ''}>Nível de quem veio sem nível <input class="pv-campo" type="number" min="1" max="2000" step="1" data-x="nivel" value="${st.nivel}" aria-describedby="pv-sim-nv-dica" /><small id="pv-sim-nv-dica">os 5 do meta e os escolhidos à mão; a luta colada já traz o nível</small></label>` : ''}
         <button type="button" class="btn" data-x="denovo"><i class="ic ic-refresh" aria-hidden="true"></i>Simular de novo</button>
       </div>
-      <div class="pv-sim-corpo"><div class="pv-sim-res" aria-live="polite"><p class="pv-sim-carregando">Lendo as fichas da conta…</p></div><div class="pv-sim-replay"></div></div>`;
+      <div class="pv-sim-corpo"><div class="pv-sim-res" aria-live="polite"><p class="pv-sim-carregando">Lendo o seu time em ${esc(d.conta >= 0 ? M.nomeConta(d.conta) : 'a conta')}…</p></div><div class="pv-sim-replay"></div></div>`;
     document.body.appendChild(dlg);
     aberta = dlg;
     const res = dlg.querySelector('.pv-sim-res');
@@ -139,7 +154,7 @@
       if (!b || (b.dataset.forca === 'nivelado') === st.nivelado) return;
       st.nivelado = b.dataset.forca === 'nivelado';
       dlg.querySelectorAll('[data-forca]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
-      const nv = dlg.querySelector('.pv-sim-nv');
+      const nv = dlg.querySelector('.pv-sim-nivel');
       if (nv) nv.hidden = st.nivelado;
       if (tela().balancear) tela().balancear(b.dataset.forca);
       rodar();
@@ -167,7 +182,7 @@
       setTimeout(() => {
         const { entrada, avisos, forca } = montarEntrada(d, st.fichas, st.nivel, st.nivelado);
         st.forca = forca;
-        if (!entrada[0].length || !entrada[1].length) { res.innerHTML = `<p class="pv-sim-erro">Sobrou um lado vazio: ${esc(avisos.join('; '))}.</p>`; return; }
+        if (!entrada[0].length || !entrada[1].length) { res.innerHTML = `<p class="pv-sim-erro">${!entrada[0].length && !entrada[1].length ? 'Nenhum dos dois lados' : !entrada[0].length ? 'O seu lado ficou' : 'O adversário ficou'}${!entrada[0].length && !entrada[1].length ? ' tem quem lute' : ' sem ninguém para lutar'}. Veja por quê:</p>${avisosHTML(avisos)}`; return; }
         const t0 = performance.now();
         const r = PL.estimar(entrada, { vezes: VEZES, seed: st.seed, variar, passivas: st.pas });
         st.res = r; st.ent = entrada;
@@ -176,7 +191,26 @@
       }, 30);
     }
 
-    lerFichas(d).then((f) => { st.fichas = f; rodar(); }).catch((e) => { res.innerHTML = `<p class="pv-sim-erro">${esc(e.message || e)}</p>`; });
+    // um erro da leitura mostra o que fazer: ir ao Jogo (fecha a simulação) ou ler o time de novo
+    const lerTime = () => lerFichas(d).then((f) => { st.fichas = f; rodar(); }).catch((e) => {
+      res.innerHTML = `<p class="pv-sim-erro">${esc(e.message || e)}</p><div class="pv-sim-erro-acoes"><button type="button" class="btn pr" data-x="jogo"><i class="ic ic-sword" aria-hidden="true"></i>Ir para o Jogo</button><button type="button" class="btn" data-x="ler">Tentar de novo</button></div>`;
+    });
+    res.addEventListener('click', (e) => {
+      const x = e.target.closest('[data-x]'); if (!x) return;
+      e.stopPropagation();
+      if (x.dataset.x === 'jogo') { dlg.close(); if (window.livesSetView) window.livesSetView('pokeidle'); }
+      if (x.dataset.x === 'ler') { res.innerHTML = `<p class="pv-sim-carregando">Lendo o seu time em ${esc(M.nomeConta(d.conta))}…</p>`; lerTime(); }
+    });
+    lerTime();
+
+  }
+
+  // os avisos da montagem, separados por lado, numa lista curta
+  const nomesJuntos = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}` : l[0]);
+  function avisosHTML(avisos) {
+    if (!avisos.length) return '';
+    const lado = (k, tit) => { const l = avisos.filter((a) => a.lado === k); return l.length ? `<p class="pv-sim-aviso-lado">${tit}</p><ul>${l.map((a) => `<li><b>${esc(nomesJuntos(a.nomes))}:</b> ${esc(a.txt)}</li>`).join('')}</ul>` : ''; };
+    return `<div class="pv-sim-aviso" role="note"><p class="pv-sim-aviso-tit"><i class="ic ic-alert-triangle" aria-hidden="true"></i>Avisos</p>${lado('meu', 'Seu lado')}${lado('adv', 'Adversário')}</div>`;
   }
 
   // ---------- resultado ----------
@@ -207,9 +241,9 @@
         <div class="pv-sim-barra-ch" role="img" aria-label="${esc(`Você ganha ${pc(ch0)}, empata ${pc(emp)}, perde ${pc(ch1)} das ${r.vezes} lutas`)}"><i class="eu" style="width:${ch0 * 100}%"></i><i class="emp" style="width:${emp * 100}%"></i><i class="ele" style="width:${ch1 * 100}%"></i></div>
         <div class="pv-sim-num ele"><b>${pc(ch1)}</b><span>adversário ganha</span></div>
       </div>
-      <p class="pv-sim-leitura">${esc(leitura)} Em média, cada luta durou ${seg(r.msMedio)}${r.empates ? `; ${r.empates} das ${r.vezes} empataram` : ''}.${entrada[1].some((u) => u.shiny) ? ' Shiny do adversário conta com ~2,8× os stats de um comum, como nas lutas do tracker.' : ''}</p>
+      <p class="pv-sim-leitura">${esc(leitura)} Em média, cada luta durou ${seg(r.msMedio)}${r.empates ? `; ${r.empates} das ${r.vezes} empataram` : ''}.${entrada[1].some((u) => u.shiny && !u.fora) ? ' Shiny do adversário conta com ~2,8× os stats de um comum, como nas lutas do tracker.' : ''}</p>
       ${tabela(0, 'Seu lado')}${tabela(1, 'Adversário')}
-      ${avisos.length ? `<p class="pv-sim-aviso">${esc(avisos.join('. '))}.</p>` : ''}
+      ${avisosHTML(avisos)}
       <details class="pv-sim-sup"><summary>O que a simulação supõe</summary><ul>
         <li><b>Seu lado:</b> a ficha exata da conta: stats no nível que o PvP conta, golpes, Z-Move da TM, IV de Speed e passiva.</li>
         <li><b>Adversário:</b> ${st.nivelado
@@ -281,10 +315,11 @@
         el('circle', { r: C / 2 - 3, class: 'anel' }, g);
         const img = el('image', { href: T.sprite(ent.id, ent.shiny), x: -16, y: -19, width: 32, height: 32 }, g);
         img.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-        el('rect', { x: -15, y: 13, width: 30, height: 4, rx: 2, class: 'vida-f' }, g);
-        const vida = el('rect', { x: -15, y: 13, width: 30, height: 4, rx: 2, class: 'vida' }, g);
-        const tit = el('title', {}, g); tit.textContent = `${u.nome}${u.lado ? ' (adversário)' : ''}`;
-        return { ...u, g, vida, chave: `${u.lado}-${u.i}` };
+        el('rect', { x: -19, y: 15, width: 38, height: 6, rx: 3, class: 'vida-f' }, g);
+        const barraVida = el('rect', { x: -19, y: 15, width: 38, height: 6, rx: 3, class: 'vida' }, g);
+        const numVida = el('text', { x: 0, y: 31, class: 'vida-n' }, g);
+        const tit = el('title', {}, g);
+        return { ...u, g, barraVida, numVida, tit, max: u.vida, chave: `${u.lado}-${u.i}` };
       });
       t = 0; fim.hidden = true;
       barra.max = String(fimMs);
@@ -292,7 +327,7 @@
     }
 
     function estado(tq) {
-      const s = new Map(U.map((u) => [u.chave, { cx: u.cx, cy: u.cy, de: null, tm: -1e9, hp: u.vida, vivo: true }]));
+      const s = new Map(U.map((u) => [u.chave, { cx: u.cx, cy: u.cy, de: null, tm: -1e9, hp: u.max, vivo: true }]));
       for (const [tp, l, i, cx, cy] of passos) { if (tp > tq) break; const x = s.get(`${l}-${i}`); x.de = { cx: x.cx, cy: x.cy }; x.cx = cx; x.cy = cy; x.tm = tp; }
       for (const e of ev) {
         if (e.t > tq) break;
@@ -326,6 +361,35 @@
       }
     }
 
+    // passiva ativada: dois anéis na cor dela se abrem em volta de quem ativou, o nome sobe acima dele e, se o alvo for outro, um arco
+    // tracejado leva uma bolinha até o alvo, que pisca com o ícone. k vai de 0 (agora) a 1 (some).
+    function efeitoPassiva(e, a, d, k) {
+      const p = PL.PASSIVAS[e.nome];
+      const cor = PAS_COR[e.nome] || '#ffc24d';
+      const op = Math.max(0, 1 - k);
+      const ease = 1 - (1 - Math.min(1, k * 1.4)) ** 3;
+      for (const atraso of [0, 0.25]) {
+        const kk = Math.max(0, Math.min(1, (k - atraso) / 0.75));
+        if (kk <= 0 || kk >= 1) continue;
+        el('circle', { cx: a.x, cy: a.y, r: 17 + kk * 20, class: 'pv-sim-pas-anel', stroke: cor, opacity: String((1 - kk) * 0.9) }, camFx);
+      }
+      el('circle', { cx: a.x, cy: a.y, r: 18, class: 'pv-sim-pas-brilho', fill: cor, opacity: String(op * 0.28) }, camFx);
+      const outro = d.x !== a.x || d.y !== a.y;
+      if (outro) {
+        const mx = (a.x + d.x) / 2, my = (a.y + d.y) / 2 - Math.max(18, Math.hypot(d.x - a.x, d.y - a.y) * 0.35);
+        el('path', { d: `M${a.x} ${a.y} Q${mx} ${my} ${d.x} ${d.y}`, class: 'pv-sim-pas-arco', stroke: cor, opacity: String(op) }, camFx);
+        const q = ease, bx = (1 - q) ** 2 * a.x + 2 * (1 - q) * q * mx + q * q * d.x, by = (1 - q) ** 2 * a.y + 2 * (1 - q) * q * my + q * q * d.y;
+        if (k < 0.75) el('circle', { cx: bx, cy: by, r: 4, fill: cor, class: 'pv-sim-pas-bola' }, camFx);
+        if (q >= 1) {
+          const kd = Math.min(1, (k - 1 / 1.4) / (1 - 1 / 1.4));
+          el('circle', { cx: d.x, cy: d.y, r: 17 + kd * 12, class: 'pv-sim-pas-anel', stroke: cor, opacity: String((1 - kd) * 0.9) }, camFx);
+          const ic = el('text', { x: d.x, y: d.y - 20 - kd * 8, class: 'pv-sim-n ic', opacity: String(1 - kd) }, camTxt); ic.textContent = p ? p.ic : '✦';
+        }
+      }
+      const nome = el('text', { x: a.x, y: a.y - 24 - ease * 10, class: 'pv-sim-pas-nome', fill: cor, opacity: String(Math.min(1, op * 1.6)) }, camTxt);
+      nome.textContent = `${p ? `${p.ic} ` : ''}${p ? p.nome : e.nome}`;
+    }
+
     function desenhar() {
       const s = estado(t);
       for (const u of U) {
@@ -333,16 +397,22 @@
         const p = posDe(x, t);
         u.g.setAttribute('transform', `translate(${p.x} ${p.y})`);
         u.g.classList.toggle('caiu', !x.vivo);
-        u.vida.setAttribute('width', String(Math.max(0, 30 * (x.hp / u.vida))));
-        u.vida.classList.toggle('baixa', x.hp / u.vida < 0.35);
+        const fr = Math.max(0, Math.min(1, x.hp / u.max));
+        u.barraVida.setAttribute('width', String(38 * fr));
+        u.barraVida.classList.toggle('media', fr < 0.5 && fr >= 0.25);
+        u.barraVida.classList.toggle('baixa', fr < 0.25);
+        const hp = Math.max(0, Math.round(x.hp));
+        u.numVida.textContent = x.vivo ? mil(hp) : '';
+        u.tit.textContent = `${u.nome}${u.lado ? ' (adversário)' : ''}: ${fmt(hp)} de ${fmt(Math.round(u.max))} de vida`;
         u.p = p;
       }
       // golpes e passivas dos últimos 0,6 s: a linha do golpe e os números subindo
       camFx.innerHTML = ''; camTxt.innerHTML = '';
       const pos = (l, i) => U.find((u) => u.lado === l && u.i === i).p;
       const recentes = [];
-      for (let k = ev.length - 1; k >= 0; k--) { const e = ev[k]; if (e.t > t) continue; if (e.t < t - 650) break; recentes.push(e); }
+      for (let k = ev.length - 1; k >= 0; k--) { const e = ev[k]; if (e.t > t) continue; if (e.t < t - PAS_MS) break; if (e.k === 'pas' || e.t >= t - 650) recentes.push(e); }
       for (const e of recentes) {
+        if (e.k === 'pas') { efeitoPassiva(e, pos(e.l, e.i), pos(e.al ?? e.l, e.ai ?? e.i), (t - e.t) / PAS_MS); continue; }
         const idade = (t - e.t) / 650;
         const op = String(Math.max(0, 1 - idade));
         const sobe = idade * 16;
@@ -353,7 +423,6 @@
           texto(d, `-${mil(e.dano)}`, `${e.z ? 'z' : ''}${e.ef >= 250 ? ' forte' : e.ef < 100 ? ' fraco' : ''}`);
         } else if (e.k === 'dot') texto(pos(e.al, e.ai), `-${mil(e.dano)}`, 'dot', DOT_COR[e.nome]);
         else if (e.k === 'cura') texto(pos(e.al, e.ai), `+${mil(e.cura)}`, 'cura');
-        else if (e.k === 'pas') { const p = PL.PASSIVAS[e.nome]; texto(pos(e.l, e.i), p ? p.ic : '✦', 'ic'); if (e.al !== e.l || e.ai !== e.i) texto(pos(e.al, e.ai), p ? p.ic : '✦', 'ic'); }
         else if (e.k === 'esquiva') texto(pos(e.al, e.ai), 'Esquivou!', 'aviso');
         else if (e.k === 'falha') texto(pos(e.l, e.i), 'Falhou!', 'aviso');
         else if (e.k === 'confuso') texto(pos(e.l, e.i), 'Confuso!', 'aviso');

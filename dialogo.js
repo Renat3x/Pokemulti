@@ -47,22 +47,37 @@
   window.pimConfirmar = (o) => abrir({ cancelar: 'Cancelar', ...o });
   window.pimAvisar = (o) => abrir({ ok: 'Entendi', ...o });
 
-  // Aviso curto no rodapé com "Desfazer" (some sozinho em 7 s)
+  // Aviso curto no rodapé, com "Desfazer" (some sozinho em 7 s) ou só o texto (pimAviso, some em 6 s)
   let caixa = null;
   let timer = null;
-  window.pimDesfazer = (texto, desfazer) => {
+  // Com uma janela modal aberta, tudo fora dela fica inerte: o aviso entra na janela, para o "Desfazer" continuar clicável.
+  // Quando a janela fecha, o aviso volta para o body (a janela costuma ser removida ao fechar).
+  const voltarAoBody = () => { if (caixa && caixa.parentNode !== document.body) document.body.appendChild(caixa); };
+  function lugarDoAviso() {
+    const modais = [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal'));
+    const d = modais[modais.length - 1];
+    if (!d) return document.body;
+    if (!d.__pimAviso) { d.__pimAviso = true; d.addEventListener('close', voltarAoBody); }
+    return d;
+  }
+  function rodape(texto, desfazer) {
     if (!caixa) {
       caixa = document.createElement('div');
       caixa.className = 'pim-desfazer';
       caixa.setAttribute('role', 'status');
-      document.body.appendChild(caixa);
     }
+    const lugar = lugarDoAviso();
+    if (caixa.parentNode !== lugar) lugar.appendChild(caixa);
     clearTimeout(timer);
     const msg = document.createElement('span');
     msg.textContent = texto;
-    const b = botao('Desfazer', 'btn', () => { clearTimeout(timer); caixa.hidden = true; desfazer(); });
-    caixa.replaceChildren(msg, b);
+    const filhos = [msg];
+    if (desfazer) filhos.push(botao('Desfazer', 'btn', () => { clearTimeout(timer); caixa.hidden = true; desfazer(); }));
+    caixa.classList.toggle('so-texto', !desfazer);
+    caixa.replaceChildren(...filhos);
     caixa.hidden = false;
-    timer = setTimeout(() => { caixa.hidden = true; }, 7000);
-  };
+    timer = setTimeout(() => { caixa.hidden = true; }, desfazer ? 7000 : 6000);
+  }
+  window.pimDesfazer = (texto, desfazer) => rodape(texto, desfazer);
+  window.pimAviso = (texto) => rodape(texto, null);
 })();

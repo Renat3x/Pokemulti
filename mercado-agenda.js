@@ -20,18 +20,18 @@
     };
     const lista = [
       ['Virada do dia: Passe de Batalha, alvo dos Atrasados e placar do Mini Games', prox(brt(a, m, d + 1), brt(a, m, d + 2))],
-      ['Tipo do dia, cartelas do Prey e prêmio dos chefes: virada das 18:00', prox(brt(a, m, d, 18), brt(a, m, d + 1, 18))],
+      ['Tipo do dia, cartelas do Prey, prêmio dos chefes e entrada da Torre Eterna: virada das 18:00', prox(brt(a, m, d, 18), brt(a, m, d + 1, 18))],
       ['Raid Gigantamax: fim das inscrições (segunda, 16:00)', semanal(1, 16, 0)],
       ['Raid Gigantamax: batalha (segunda, 20:00)', semanal(1, 20, 0)],
       ['Guerra de Guilds (diária, 19:00 de Brasília, simulada no servidor)', prox(Date.UTC(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate(), 22), Date.UTC(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate() + 1, 22))],
       ['Showdown: inscrições e equipe fecham (quarta, 20:00)', semanal(3, 20, 0)],
       ['Showdown: primeira rodada (quarta, 21:00)', semanal(3, 21, 0)],
-      ['Virada semanal: PvP Ranqueado e Top Catch (sábado, 23:59)', semanal(6, 23, 59)],
+      ['Virada semanal: PvP Ranqueado, Top Catch e Torre Eterna (sábado, 23:59)', semanal(6, 23, 59)],
       ['Top PvP Mensal: fecha (último sábado do mês, 23:59)', prox(...[0, 1].map((k) => { const fim = new Date(Date.UTC(a, m + 1 + k, 0)); return brt(a, m + k, fim.getUTCDate() - ((fim.getUTCDay() + 1) % 7), 23, 59); }))],
       ['Prêmios do mês: Guild Global, Top Treinadores, Coins, Bosses e Gemas (dia 1, 00:00)', prox(brt(a, m + 1, 1), brt(a, m + 2, 1))],
       ['Campeonato Amador: fim das inscrições (fim do dia 13)', prox(brt(a, m, 14), brt(a, m + 1, 14))],
       ['Campeonato Amador: lutas (dia 15, 00:00)', prox(brt(a, m, 15), brt(a, m + 1, 15))],
-      ['Campeonato Mundial: fim das inscrições (fim do dia 28)', prox(brt(a, m, 29), brt(a, m + 1, 29))],
+      ['Campeonato Mundial: fim das inscrições (fim do dia 29)', prox(brt(a, m, 30), brt(a, m + 1, 30))],
       ['Campeonato Mundial: lutas (último dia do mês, 00:00)', prox(brt(a, m + 1, 0), brt(a, m + 2, 0))],
     ];
     return lista.sort((x, y) => x[1] - y[1]);

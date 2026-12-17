@@ -1,29 +1,34 @@
-/* Base visual única do Pokemulti, tirada da arte da paisagem (assets/arte/paisagem.webp): céu cobalto à noite,
+@font-face { font-family: "Chakra Petch"; src: url("assets/fonts/chakra-petch-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Chakra Petch"; src: url("assets/fonts/chakra-petch-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Google Sans"; src: url("assets/fonts/google-sans-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Google Sans"; src: url("assets/fonts/google-sans-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Google Sans"; src: url("assets/fonts/google-sans-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+/* Layout novo (preto, cinza e laranja). Base visual única do Pokemulti, tirada da arte da paisagem (assets/arte/paisagem.webp): céu cobalto à noite,
    ouro do sol, laranja do poente e azul do mar. Usada pelo app, pela calculadora e pela abertura.
    As telas usam só estas variáveis; os nomes antigos (--vinho, --salmao, --hl...) ficam como apelidos até cada
    tela ser refeita. */
 :root {
   /* chão e superfícies */
-  --chao: #0c1233;           /* fundo das telas: o céu da arte já escuro */
-  --trilho: #142673;         /* barra lateral: cobalto do céu */
-  --sup-1: #131b45;          /* painel */
-  --sup-2: #1b2558;          /* controle, item em destaque leve */
-  --sup-3: #24306a;          /* hover */
-  --sup-campo: #0a0f2b;      /* fundo de campos de texto e listas */
-  --filete: rgba(150, 172, 255, .16);
-  --filete-forte: rgba(150, 172, 255, .3);
+  --chao: #0e0f11;           /* fundo das telas: grafite quase preto */
+  --trilho: #0e0f11;         /* barra lateral: o mesmo chão, separada por filete */
+  --sup-1: #16171a;          /* painel */
+  --sup-2: #1d1e22;          /* controle, item em destaque leve */
+  --sup-3: #26272c;          /* hover */
+  --sup-campo: #121316;      /* fundo de campos de texto e listas */
+  --filete: rgba(255, 255, 255, .06);
+  --filete-forte: rgba(255, 255, 255, .1);
 
   /* tinta */
-  --tinta: #eef2ff;
-  --tinta-2: #aeb8de;        /* texto secundário (contraste > 7:1 sobre --sup-1) */
-  --tinta-3: #8591c2;        /* só ícones e marcas, nunca texto corrido */
+  --tinta: #ececee;
+  --tinta-2: #a1a1a8;        /* texto secundário (contraste > 7:1 sobre --sup-1) */
+  --tinta-3: #8d8d95;        /* só ícones e marcas, nunca texto corrido */
 
   /* cores com função */
-  --sol: #ffc24d;            /* selecionado e ação principal */
-  --sol-hover: #ffd47a;
-  --sol-tinta: #2a1605;      /* texto sobre o sol */
-  --mar: #5cc8ff;            /* foco do teclado e informação */
-  --poente: #ff9a4d;         /* alerta */
+  --sol: #ff7a1a;            /* selecionado e ação principal */
+  --sol-hover: #ff9447;
+  --sol-tinta: #140802;      /* texto sobre o sol */
+  --mar: #d9d9de;            /* foco do teclado e informação */
+  --poente: #ffb27a;         /* alerta */
   --ok: #4ad991;
   --perigo: #ff5f6d;
   --perigo-fundo: #c42f3d;
@@ -34,17 +39,19 @@
   --r-1: 6px;
   --r-2: 8px;
   --r-3: 12px;
-  --fs-1: 12px;
-  --fs-2: 13px;
-  --fs-3: 14px;
+  --fs-1: 13px;          /* menor texto de leitura: nada abaixo disso */
+  --fs-2: 14px;
+  --fs-3: 15px;
   --fs-4: 16px;
   --fs-5: 20px;
   --fs-6: 28px;
   --sombra-menu: 0 16px 40px -12px rgba(2, 4, 20, .8);
-  --fonte: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --fonte: "Google Sans", "Segoe UI", system-ui, sans-serif;
+  --fonte-titulo: "Google Sans", "Segoe UI", system-ui, sans-serif;
+  --sel: #241a12;            /* fundo da seleção (tonal) */
 
   /* a paisagem (fundo do Jogo e faixas das telas) */
-  --paisagem: url("assets/arte/paisagem.webp");
+  --paisagem: none;          /* o layout novo não usa a paisagem */
 
   /* apelidos dos nomes antigos: as telas ainda não refeitas herdam a base nova */
   --bg: var(--chao);
@@ -71,13 +78,17 @@
 html { background: var(--chao); color-scheme: dark; }
 
 /* superfícies do navegador na mesma paleta */
-::selection { background: rgba(255, 194, 77, .35); color: #fff; }
+::selection { background: rgba(255, 122, 26, .35); color: #fff; }
 :focus-visible { outline: 2px solid var(--mar); outline-offset: 2px; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 0; }
 ::placeholder { color: var(--tinta-3); opacity: 1; }
 ::-webkit-scrollbar { width: 11px; height: 11px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(150, 172, 255, .2); border-radius: 8px; border: 3px solid transparent; background-clip: padding-box; }
-::-webkit-scrollbar-thumb:hover { background-color: rgba(150, 172, 255, .36); }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .16); border-radius: 0; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, .3); }
 ::-webkit-scrollbar-corner { background: transparent; }
 select option { background: var(--sup-1); color: var(--tinta); }
+
+/* layout novo: títulos em Google Sans, seleção tonal com filete laranja (laranja cheio só em ação) */
+h1, h2, h3, .tela-topo h1, .tela-topo h2 { font-family: var(--fonte-titulo); letter-spacing: -.2px; }
+a { color: var(--sol); }

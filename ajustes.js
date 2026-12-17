@@ -13,6 +13,9 @@
     $('cfg-menos-anim').checked = s.menosAnimacoes;
     $('cfg-quadros').value = String(s.quadrosMapa || 60);
     $('cfg-sprites').value = String(s.spritesMs || 220);
+    $('cfg-ultra-fora').checked = s.ultraFora;
+    $('cfg-recarga').value = String(s.recargaMin || 0);
+    window.pimDesempenho = { ultraFora: s.ultraFora, recargaMin: s.recargaMin || 0 };   // lido pelo renderer.js
     $('cfg-navegador').value = s.navegador || 'edge';
     const chrome = document.querySelector('#cfg-navegador option[value="chrome"]');
     if (chrome && !s.temChrome) chrome.textContent = 'Chrome (não encontrado: abre no padrão)';
@@ -26,14 +29,16 @@
       trayOnClose: $('cfg-tray').checked,
       autoStart: $('cfg-auto').checked,
       startHidden: $('cfg-hidden').checked,
-      menosAnimacoes: $('cfg-menos-anim').checked
+      menosAnimacoes: $('cfg-menos-anim').checked,
+      ultraFora: $('cfg-ultra-fora').checked
     });
     if (s) carregar();
   }
   // quadros do mapa e sprites: as contas abertas pegam na hora
-  for (const [id, chave] of [['cfg-quadros', 'quadrosMapa'], ['cfg-sprites', 'spritesMs']]) {
+  for (const [id, chave] of [['cfg-quadros', 'quadrosMapa'], ['cfg-sprites', 'spritesMs'], ['cfg-recarga', 'recargaMin']]) {
     $(id).addEventListener('change', async (e) => {
       try { await window.api.setSettings({ [chave]: Number(e.target.value) }); } catch (_) { /* fica só nesta sessão */ }
+      if (chave === 'recargaMin') window.pimDesempenho.recargaMin = Number(e.target.value);
     });
   }
   // o navegador é o mesmo da tela Lives: as duas listas andam juntas
@@ -41,7 +46,7 @@
     try { await window.api.setSettings({ navegador: e.target.value }); } catch (_) { /* fica só nesta sessão */ }
     if (window.livesDefinirNavegador) window.livesDefinirNavegador(e.target.value);
   });
-  ['cfg-tray', 'cfg-auto', 'cfg-hidden', 'cfg-menos-anim'].forEach((id) => $(id).addEventListener('change', salvar));
+  ['cfg-tray', 'cfg-auto', 'cfg-hidden', 'cfg-menos-anim', 'cfg-ultra-fora'].forEach((id) => $(id).addEventListener('change', salvar));
   // resumo do PRIVACIDADE.md dentro do próprio app (o arquivo não vem junto do .exe)
   $('aj-privacidade').addEventListener('click', () => window.pimAvisar({
     titulo: 'O que fica guardado, e só neste computador',
@@ -119,4 +124,38 @@
   rs.addEventListener('pointercancel', fim);
   rs.addEventListener('dblclick', () => { setW(state.calcW >= 700 ? 480 : 760); save(); });
   addEventListener('resize', () => setW(state.calcW || 480, false));
+})();
+
+// Layout novo: navegação por seção à esquerda dos Ajustes (os títulos da página viram atalhos)
+(() => {
+  const wrap = document.querySelector('#view-ajustes .aj-wrap');
+  if (!wrap) return;
+  const secoes = [...wrap.querySelectorAll(':scope > h2.aj-sec')];
+  if (secoes.length < 2) return;
+  const nav = document.createElement('nav');
+  nav.className = 'aj-nav';
+  nav.setAttribute('aria-label', 'Seções dos Ajustes');
+  const botoes = secoes.map((h, i) => {
+    h.id = h.id || `aj-sec-${i}`;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = h.textContent.trim();
+    // rola só a tela: scrollIntoView também rolava os pais (overflow hidden) e cortava o app nas últimas seções
+    b.addEventListener('click', () => {
+      const v = document.getElementById('view-ajustes');
+      const topo = v.querySelector('.tela-topo')?.offsetHeight || 0;
+      v.scrollTo({ top: v.scrollTop + h.getBoundingClientRect().top - v.getBoundingClientRect().top - topo - 12, behavior: 'smooth' });
+    });
+    nav.appendChild(b);
+    return b;
+  });
+  wrap.prepend(nav);
+  // marca a seção à vista
+  const pintar = () => {
+    let atual = 0;
+    secoes.forEach((h, i) => { if (h.getBoundingClientRect().top < 200) atual = i; });
+    botoes.forEach((b, i) => b.setAttribute('aria-current', i === atual ? 'true' : 'false'));
+  };
+  document.getElementById('view-ajustes').addEventListener('scroll', pintar, { passive: true });
+  pintar();
 })();

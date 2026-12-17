@@ -1,4 +1,4 @@
-// Passivas do PvP (Wiki do PokeIdle, 27/11/2026, e shared/pvp-passivas.mjs do jogo): 18 passivas, uma por tipo, numa lista fixa de
+// Passivas do PvP (Wiki do PokeIdle, 12/12/2026, e shared/pvp-passivas.mjs do jogo): 18 passivas, uma por tipo, numa lista fixa de
 // espécies de BST até 500. Valem no Treinamento e no Amistoso desde o lançamento e no Ranqueado, nos torneios e no Ginásio a partir de
 // 29/11/2026, 00:00 de Brasília (o Mundial de 30/11 fica sem passiva).
 // A lista daqui é a reserva, com os nomes como a Wiki escreve. Quando uma conta lê o catálogo do jogo (window.__pimPvpCatalogo), vale a
@@ -6,9 +6,9 @@
 window.PVP_PASSIVAS = (() => {
   const P = {
     rocky: { ic: '⛰️', nome: 'Rocky Helmet', tipo: 'rock', quando: 'reforço', efeito: 'Devolve a quem bate nele 20% do dano de cada ataque (golpe, Z-Move e Investida), a luta toda. Não devolve dano de passiva nem o golpe de um aliado confuso.' },
-    rain: { ic: '🌧️', nome: 'Rain Dance', tipo: 'water', quando: 'reforço', efeito: '+20% de dano e recarga 10% mais rápida para ele e os aliados de BST até 500, a luta toda, mesmo depois de ele cair. Duas não somam.' },
+    rain: { ic: '🌧️', nome: 'Rain Dance', tipo: 'water', quando: 'reforço', efeito: '+20% de dano e recarga 10% mais rápida para ele e os aliados de BST até 500 que não sejam nem tenham mega, a luta toda, mesmo depois de ele cair. Duas não somam.' },
     swarm: { ic: '🐝', nome: 'Swarm', tipo: 'bug', quando: 'reforço', efeito: '+35% de dano, mais 5% por outro Inseto no time (contados no começo), até +50%, a luta toda. Só nele.' },
-    intim: { ic: '🐉', nome: 'Intimidate', tipo: 'dragon', quando: 'reforço', efeito: 'O time inteiro toma 20% menos dano dos ataques inimigos (golpe, Z-Move e Investida), a luta toda, mesmo depois de ele cair. Só vale se ele for o único Dragão do time (megas contam).' },
+    intim: { ic: '🐉', nome: 'Intimidate', tipo: 'dragon', quando: 'reforço', efeito: 'O time inteiro toma 10% menos dano dos ataques inimigos (golpe, Z-Move e Investida), a luta toda, mesmo depois de ele cair. Só vale se ele for o único Dragão do time (megas contam).' },
     iron: { ic: '🔩', nome: 'Iron Defense', tipo: 'steel', quando: 'reforço', efeito: '+35% de DEF e SP.DEF, a luta toda.' },
     burn: { ic: '🔥', nome: 'Burn', tipo: 'fire', quando: 'ciclo', efeito: 'O alvo perde 4% do HP máximo por segundo durante 5 s (20%). Pega em qualquer tipo; outro Burn só renova o prazo.' },
     poison: { ic: '☠️', nome: 'Poison', tipo: 'poison', quando: 'ciclo', efeito: 'O alvo perde 1,5% do HP máximo por segundo durante 12 s (18%). Pega em qualquer tipo, até Veneno e Aço; outro Poison só renova o prazo.' },
@@ -22,7 +22,7 @@ window.PVP_PASSIVAS = (() => {
     whirl: { ic: '🌪️', nome: 'Whirlwind', tipo: 'flying', quando: 'ciclo', efeito: 'Empurra o alvo para o fundo do lado dele, na mesma coluna, e causa 15% do HP máximo.' },
     assur: { ic: '🌑', nome: 'Assurance', tipo: 'dark', quando: 'ciclo', efeito: 'Causa 25% do HP máximo do alvo mais 25% do HP que falta a ele.' },
     charm: { ic: '💗', nome: 'Charm', tipo: 'fairy', quando: 'ciclo', efeito: 'Puxa o inimigo mais longe para a casa livre mais à frente do lado dele (a mais perto de quem usou) e causa 10% do HP máximo.' },
-    recover: { ic: '💚', nome: 'Recover', tipo: 'normal', quando: 'cura', efeito: 'Quando alguém do time de BST até 500 chega a 50% do HP, cura 20% do HP máximo do mais ferido de BST até 500 (ele incluso). Volta depois de um ciclo; dois Recover curam duas vezes.' },
+    recover: { ic: '💚', nome: 'Recover', tipo: 'normal', quando: 'cura', efeito: 'Quando alguém do time de BST até 500 (sem ser nem ter mega) chega a 50% do HP, cura 20% do HP máximo do mais ferido de BST até 500 sem mega (ele incluso). Volta depois de um ciclo; dois Recover curam duas vezes.' },
   };
   const LISTA = {
     rocky: 'Alolan Golem, Armaldo, Bastiodon, Carbink, Cradily, Garganacl, Golem, Hard Golem, Kabutops, Klawf, Lunatone, Lycanroc, Lycanroc Dusk, Lycanroc Midnight, Minior, Minior Core, Omastar, Rampardos, Solrock, Stonjourner, Sudowoodo',

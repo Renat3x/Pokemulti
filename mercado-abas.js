@@ -628,8 +628,8 @@
     desenharHunts();
   }
 
-  // Chefes: a chance de cada drop sobe com o par de chefes (Wiki): peça de TM e Mega Stone 0,5% × par; Mega Shiny e Safari Ticket 0,25% × par; Mystic Ticket 0,0005% × par
-  const DROPS_CHEFE = { peca: [0.5, 'Peça de TM'], mega: [0.5, 'Fragmento de Mega Stone'], megash: [0.25, 'Fragmento de Mega Shiny Stone'], mystic: [0.0005, 'Mystic Ticket'], safari: [0.25, 'Safari Ticket'] };
+  // Chefes: a chance de cada drop sobe com o par de chefes (Wiki): peça de TM 0,5%, Mega Stone 0,65%, Mega Shiny e Safari Ticket 0,5% e Mystic Ticket 0,0005%, × região (Wiki de 12/12)
+  const DROPS_CHEFE = { peca: [0.5, 'Peça de TM'], mega: [0.65, 'Fragmento de Mega Stone'], megash: [0.5, 'Fragmento de Mega Shiny Stone'], mystic: [0.0005, 'Mystic Ticket'], safari: [0.5, 'Safari Ticket'] };
   const parDoChefe = (i) => Math.floor(i / 2) + 1;
   // com a lista do jogo, a chance é a da tabela dele (fração por vitória); 0 = este chefe não solta isso
   const IDS_DROP = { peca: [59194, 40530], mega: [70014], megash: [70015], mystic: [70090], safari: [70095] };

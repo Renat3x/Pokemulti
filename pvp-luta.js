@@ -11,7 +11,7 @@
 // - o alvo é o inimigo mais perto (casas em qualquer direção); fica nele até ele cair; fora do alcance, anda uma casa por vez.
 // Passivas (opção passivas: true; shared/pvp-passivas.mjs): as de reforço valem desde o começo; as de ciclo saem no começo (no inimigo
 // mais perto) e a cada ciclo (quando ele usou todos os golpes do moveset desde a última vez; Z-Move e Investida não contam), no alvo de
-// agora; o Recover sai quando ele ou um aliado de BST até 500 cai a 50% do HP e só volta depois de um ciclo. Dano de passiva não passa por
+// agora; o Recover sai quando ele ou um aliado de BST até 500 (sem ser nem ter mega) cai a 50% do HP e só volta depois de um ciclo. Dano de passiva não passa por
 // tipo, defesa nem reforço. Onde o jogo não diz a conta (como os bônus de dano se somam), soma-se, com o piso de 0,5 do jogo.
 // O que NÃO se sabe e aqui é estimado: o passo do andar, o desempate do alvo e os stats exatos do adversário. Só conta: nada aqui fala
 // com o jogo.
@@ -62,7 +62,7 @@
     rocky_helmet: { nome: 'Rocky Helmet', ic: '⛰️', gatilho: 'inicio', devolve: 0.20 },
     rain_dance: { nome: 'Rain Dance', ic: '🌧️', gatilho: 'inicio', dano: 0.20, recarga: -0.10 },
     swarm: { nome: 'Swarm', ic: '🐝', gatilho: 'inicio', dano: 0.35, porInseto: 0.05, teto: 0.50 },
-    intimidate: { nome: 'Intimidate', ic: '🐉', gatilho: 'inicio', dano: -0.20 },
+    intimidate: { nome: 'Intimidate', ic: '🐉', gatilho: 'inicio', dano: -0.10 },
     iron_defense: { nome: 'Iron Defense', ic: '🔩', gatilho: 'inicio', defesa: 0.35 },
     burn: { nome: 'Burn', ic: '🔥', gatilho: 'ciclo', porSeg: 0.04, durMs: 5000 },
     poison: { nome: 'Poison', ic: '☠️', gatilho: 'ciclo', porSeg: 0.015, durMs: 12000 },

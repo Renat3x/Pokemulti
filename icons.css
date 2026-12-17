@@ -31,6 +31,7 @@
 .ic-plus { --ic: url('assets/ui/plus.svg'); }
 .ic-power { --ic: url('assets/ui/power.svg'); }
 .ic-refresh { --ic: url('assets/ui/refresh.svg'); }
+.ic-external-link { --ic: url('assets/ui/external-link.svg'); }
 .ic-rotate-clockwise { --ic: url('assets/ui/rotate-clockwise.svg'); }
 .ic-settings { --ic: url('assets/ui/settings.svg'); }
 .ic-shield-check { --ic: url('assets/ui/shield-check.svg'); }
@@ -46,6 +47,7 @@
 .ic-arrows-left-right { --ic: url('assets/ui/arrows-left-right.svg'); }
 .ic-history { --ic: url('assets/ui/history.svg'); }
 .ic-clipboard-text { --ic: url('assets/ui/clipboard-text.svg'); }
+.ic-copy { --ic: url('assets/ui/copy.svg'); }
 .ic-sparkles { --ic: url('assets/ui/sparkles.svg'); }
 .ic-crown { --ic: url('assets/ui/crown.svg'); }
 .ic-flask { --ic: url('assets/ui/flask.svg'); }
@@ -68,3 +70,12 @@
 .ic-package { --ic: url('assets/ui/package.svg'); }
 .ic-coin { --ic: url('assets/ui/coin.svg'); }
 .ic-map { --ic: url('assets/ui/map.svg'); }
+
+/* trilho: ícones pixel 16x16 do layout novo (desenho próprio) */
+.ic-px-jogo { --ic: url('assets/ui/px-jogo.svg'); }
+.ic-px-lives { --ic: url('assets/ui/px-lives.svg'); }
+.ic-px-mercado { --ic: url('assets/ui/px-mercado.svg'); }
+.ic-px-guia { --ic: url('assets/ui/px-guia.svg'); }
+.ic-px-automacao { --ic: url('assets/ui/px-automacao.svg'); }
+.ic-px-pvp { --ic: url('assets/ui/px-pvp.svg'); }
+.ic-px-ajustes { --ic: url('assets/ui/px-ajustes.svg'); }

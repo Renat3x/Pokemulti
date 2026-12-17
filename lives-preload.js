@@ -184,7 +184,8 @@ function twitchChat() {
     const icon = document.querySelector('.claimable-bonus__icon');
     const b = icon ? icon.closest('button')
       : document.querySelector('button[aria-label="Claim Bonus"], button[aria-label="Resgatar bônus"]');
-    if (b && !jaClicados.has(b)) { jaClicados.add(b); b.click(); avisar({ tipo: 'bau' }); }
+    // window.__pimSemBau: o app desligou o baú (aba Resgates); a raid e o momento continuam
+    if (b && !window.__pimSemBau && !jaClicados.has(b)) { jaClicados.add(b); b.click(); avisar({ tipo: 'bau' }); }
     for (const x of document.querySelectorAll('button')) {
       if (jaClicados.has(x) || ehBau(x) || !x.getClientRects().length) continue;
       const txt = norm(x.textContent) || norm(x.getAttribute('aria-label'));
@@ -240,7 +241,7 @@ function resgatePagina() {
     return id;
   };
 
-  async function kick(canal, palavra, gastar, horas) {
+  async function kick(canal, palavra, gastar, horas, vinculada) {
     const m = document.cookie.match(/(?:^|; )session_token=([^;]+)/);
     if (!m) return { erro: 'sem o login da Kick nesta conta' };
     const head = { Accept: 'application/json', 'x-app-platform': 'web', Authorization: 'Bearer ' + decodeURIComponent(m[1]) };
@@ -255,7 +256,14 @@ function resgatePagina() {
     const b = escolher(lista, palavra, horas);
     if (!b) return { pontos, erro: semPacote(horas), opcoes: opcoesDe(lista, palavra) };
     const out = { pontos, custo: b.custo, titulo: b.titulo, pausado: b.pausado, horas: b.horas, opcoes: opcoesDe(lista, palavra) };
+    // o jogo só dá as horas à Kick vinculada nele: com outro usuário logado aqui, os pontos saem e o bônus não vem
+    if (vinculada) {
+      const eu = await fetch('/api/v1/user', { credentials: 'include', cache: 'no-cache', headers: head }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      const usuario = eu && typeof eu.username === 'string' ? eu.username.toLowerCase() : '';
+      if (usuario && usuario !== vinculada) out.outraConta = usuario;
+    }
     if (!gastar || b.pausado || pontos < b.custo) return out;
+    if (out.outraConta) return { ...out, recusado: `a Kick logada aqui é ${out.outraConta}, mas a vinculada no jogo é ${vinculada}` };
     r = await fetch(`${base}/rewards/${encodeURIComponent(b.id)}/redeem`, { method: 'POST', credentials: 'include', cache: 'no-cache',
       headers: { ...head, 'Content-Type': 'application/json' }, body: JSON.stringify({ transaction_id: ulid(), message: '' }) });
     if (r.ok) return { ...out, resgatou: true, pontos: pontos - b.custo };
@@ -360,6 +368,12 @@ function resgatePagina() {
     ocupado = true;
     try {
       const falhou = await clicarTwitch(b);
+      // o saldo na tela do chat demora a mudar (visto em 14/12/2026: 5.000 saíram e o app disse que não): confere na API do site
+      if (falhou && /saldo não baixou/.test(falhou) && info.pontos != null) {
+        await dorme(2000);
+        const depois = await listaTwitch(canal);
+        if (typeof depois.pontos === 'number' && depois.pontos <= info.pontos - b.custo * 0.9) return { ...out, resgatou: true, pontos: depois.pontos };
+      }
       return falhou ? { ...out, recusado: falhou } : { ...out, resgatou: true, pontos: info.pontos - b.custo };
     } finally { ocupado = false; }
   }
@@ -370,7 +384,8 @@ function resgatePagina() {
       const site = /twitch\.tv$/.test(location.hostname) ? twitch : /(^|\.)kick\.com$/.test(location.hostname) ? kick : null;
       if (!site) return { erro: 'esta página não é de live' };
       const horas = Number.isInteger(o.horas) && o.horas > 0 && o.horas <= 100 ? o.horas : 0;
-      return await site(o.canal, o.palavra, o.gastar === true, horas);
+      const vinculada = typeof o.vinculada === 'string' && /^[a-z0-9_-]{2,40}$/.test(o.vinculada) ? o.vinculada : '';
+      return await site(o.canal, o.palavra, o.gastar === true, horas, vinculada);
     } catch (e) { return { erro: 'a página não respondeu: ' + String((e && e.message) || e).slice(0, 80) }; }
   };
 }

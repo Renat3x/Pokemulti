@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, shell, powerSaveBlocker, Tray, Menu, Notification, webContents, dialog } = require('electron');
+﻿const { app, BrowserWindow, ipcMain, session, shell, powerSaveBlocker, Tray, Menu, Notification, webContents, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -12,7 +12,8 @@ app.setPath('userData', path.join(app.getPath('appData'), 'pokeidle-multi'));
 
 // Uma instância só. Abrir o app de novo traz a janela que já existe para a frente, e esta segunda cópia sai NA HORA,
 // antes de criar janela, abertura ou ícone na bandeja (senão sobravam ícones duplicados/fantasmas na bandeja).
-if (!app.requestSingleInstanceLock()) app.exit(0);
+// "--sair" só pede para a cópia aberta fechar direito (tirando o ícone da bandeja); sem cópia aberta, não abre nada.
+if (!app.requestSingleInstanceLock() || process.argv.includes('--sair')) app.exit(0);
 
 // ---------------------------------------------------------------------------
 // Configuração de segurança
@@ -138,7 +139,10 @@ function applyChromeHints(ses) {
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
-app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,IntensiveWakeUpThrottling');
+app.commandLine.appendSwitch('disable-background-media-suspend');   // vídeo de live escondido não é suspenso (o tempo assistido continua contando)
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,IntensiveWakeUpThrottling,BackgroundVideoTrackOptimization');
+// memória nova do JavaScript menor (1 MB): cada página guarda bem menos lixo; custa coletas mais frequentes, mas curtas. Ideia do Hubzy.
+app.commandLine.appendSwitch('js-flags', '--max-semi-space-size=1');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // As páginas do mesmo site numa sessão dividem um processo: as lives de uma conta não carregam o site inteiro uma vez por live.
 // Cada conta (do jogo e das lives) é uma sessão, e sessões nunca dividem processo: uma conta do jogo não fica junto de outra nem das lives.
@@ -153,13 +157,14 @@ let mainContentsId = null;
 // de dados do usuário; nada disso sai do computador.
 // ---------------------------------------------------------------------------
 const SETTINGS_FILE = path.join(app.getPath('userData'), 'settings.json');
-const SETTINGS_PADRAO = { trayOnClose: false, autoStart: false, startHidden: false, menosAnimacoes: true, limpezaHoras: 6, navegador: 'edge', quadrosMapa: 15, spritesMs: 660, avisarVersao: true };
+const SETTINGS_PADRAO = { trayOnClose: false, autoStart: false, startHidden: false, menosAnimacoes: true, limpezaHoras: 6, navegador: 'edge', quadrosMapa: 15, spritesMs: 660, avisarVersao: true, ultraFora: false, recargaMin: 0 };
 // quantas vezes por segundo o mapa da caça é desenhado (60 = sem limite) e de quanto em quanto tempo os sprites trocam de quadro
 // (220 = o do jogo). A caça roda no servidor: só a pintura fica mais lenta. Ideia e valores de fábrica do PokeIdle Deck (MIT).
 const QUADROS_OK = [60, 30, 20, 15, 10];
 const SPRITES_OK = [220, 440, 660, 1000, 1500];
-const NAVEGADORES = ['edge', 'chrome', 'padrao'];   // onde abrem os links de fora do app (canal da live, voto no TopIdle)
+const NAVEGADORES = ['edge', 'chrome', 'padrao'];   // onde abrem os links de fora do app (canal da live, Guia)
 const LIMPEZA_OK = [0, 3, 6, 12];   // horas entre as limpezas automáticas do cache (0 = não limpar sozinho)
+const RECARGA_OK = [0, 30, 60, 120, 240, 480, 720, 1440];   // minutos entre as recargas das contas fora da tela (0 = nunca)
 let settings = { ...SETTINGS_PADRAO };
 try {
   const lido = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
@@ -167,11 +172,12 @@ try {
   if (NAVEGADORES.includes(lido.navegador)) settings.navegador = lido.navegador;
   if (QUADROS_OK.includes(lido.quadrosMapa)) settings.quadrosMapa = lido.quadrosMapa;
   if (SPRITES_OK.includes(lido.spritesMs)) settings.spritesMs = lido.spritesMs;
+  if (RECARGA_OK.includes(lido.recargaMin)) settings.recargaMin = lido.recargaMin;
   if (LIMPEZA_OK.includes(lido.limpezaHoras)) settings.limpezaHoras = lido.limpezaHoras;
   else if (lido.autoClean === false) settings.limpezaHoras = 0;   // versão anterior: "limpar automaticamente" desligado
 } catch (_) {}
 function saveSettings() {
-  try { fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true }); fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2)); } catch (_) {}
+  try { fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true }); fs.writeFileSync(SETTINGS_FILE + '.tmp', JSON.stringify(settings, null, 2)); fs.renameSync(SETTINGS_FILE + '.tmp', SETTINGS_FILE); } catch (_) {}   // grava ao lado e troca: queda de luz no meio não corta o arquivo
 }
 
 // Abrir pelo Windows com a janela escondida (só na bandeja)
@@ -229,7 +235,9 @@ function applyAutoStart() {
 }
 
 // (a trava da instância única fica no topo do arquivo)
-app.on('second-instance', showMainWindow);
+app.on('second-instance', (_e, argv) => {
+  if (argv.includes('--sair')) { quitting = true; app.quit(); } else showMainWindow();
+});
 // Ao sair, o ícone da bandeja é removido junto (o Windows deixa o ícone "fantasma" quando o app fecha sem destruí-lo)
 app.on('before-quit', () => { quitting = true; });
 app.on('will-quit', removeTray);
@@ -256,8 +264,8 @@ function maybeShowMain() {
 function showSplash() {
   splashDone = false;
   splash = new BrowserWindow({
-    width: 460,
-    height: 520,
+    width: 732,
+    height: 432,
     frame: false,
     transparent: true,
     resizable: false,
@@ -289,8 +297,11 @@ function createWindow() {
     // menor que isso, a barra lateral corta o Ajustes e as telas não cabem mais
     minWidth: 520,
     minHeight: 500,
-    backgroundColor: '#03040a',
+    backgroundColor: '#0e0f11',
     autoHideMenuBar: true,
+    // sem a barra de título do Windows: minimizar, maximizar e fechar ficam sobre a faixa das contas (mesma cor e altura, --faixa-h)
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#0e0f11', symbolColor: '#a1a1a8', height: 56 },
     show: false,
     title: 'Pokemulti',
     icon: path.join(__dirname, 'build', 'icon.ico'),
@@ -386,12 +397,18 @@ app.on('web-contents-created', (_e, contents) => {
   //    app, que compartilha a sessão/partição da conta que a abriu; nas lives, qualquer https
   //    (os logins da Twitch/Kick passam por outros provedores)
   //  - qualquer outro link vai para o navegador padrão (somente https)
+  const naJanelaVoto = () => conteudoVoto.has(contents.id);
   contents.setWindowOpenHandler(({ url }) => {
     if (isWebview && !inLives()) {
       const link = channelURL(url);
       if (link) { addLive(link); return { action: 'deny' }; }
+      // "Votar no IdleHub.io" do painel do jogo: abre na janela de voto desta conta
+      if (linkIdlehub(url)) {
+        const id = ACCOUNT_IDS.find((n) => contents.session === session.fromPartition(partitionName(n)));
+        if (id !== undefined) { abrirVoto(id, url); return { action: 'deny' }; }
+      }
     }
-    if (inLives() ? /^https:\/\//.test(url) : isAllowedUrl(url)) {
+    if (inLives() || naJanelaVoto() ? /^https:\/\//.test(url) : isAllowedUrl(url)) {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
@@ -419,8 +436,8 @@ app.on('web-contents-created', (_e, contents) => {
     const guard = (event, url) => {
       if (contents.id === mainContentsId) return;
       const lives = inLives();
-      // janelas de login das lives seguem o fluxo do provedor (Google, Twitch, Kick...), mas só por https
-      if (lives && type === 'window') { if (!/^https:\/\//.test(url)) event.preventDefault(); return; }
+      // janelas de login das lives e a janela de voto (com os pop-ups dela) seguem o fluxo do provedor (Google, Twitch, Kick, Discord...), só por https
+      if ((lives || naJanelaVoto()) && type === 'window') { if (!/^https:\/\//.test(url)) event.preventDefault(); return; }
       if (lives ? isLiveUrl(url) : isAllowedUrl(url)) return;
       event.preventDefault();
       const link = !lives && isWebview ? channelURL(url) : null;
@@ -455,9 +472,9 @@ app.on('web-contents-created', (_e, contents) => {
 
 // Extensão "/hunt for PokeIdle" (pasta hunt/): lida uma vez e entregue ao preload
 // dos quadrantes, que a injeta na página do jogo. Só responde a pokeidle.io.
-// A ordem é a do manifest da extensão (1.0.23), com os acréscimos do app no meio:
+// A ordem é a do manifest da extensão (1.0.31), com os acréscimos do app no meio:
 // boot.js → módulos do jogo (jogo-vivo.js importa do jogo; o jogo-bundle.js embutido só roda se isso falhar) → o resto.
-const HUNT_ORDER = ['hook.js', 'game.js', 'ritmo.js', 'engine.js', 'geo.js'];
+const HUNT_ORDER = ['hook.js', 'game.js', 'ritmo.js', 'engine.js', 'medidas.js', 'geo.js'];
 let huntSources = null;
 function loadHuntSources() {
   if (huntSources) return huntSources;
@@ -470,7 +487,7 @@ function loadHuntSources() {
     let embutido = '';
     try { embutido = `(globalThis.__pokeidleHunt ??= {}).__jogoEmbutido = function () {\n${read('src', 'jogo-bundle.js')}\n};`; } catch (_) { /* sem reserva */ }
     const js = [read('src', 'boot.js'), embutido, read('jogo-vivo.js'), ...HUNT_ORDER.map((f) => read('src', f)),
-      read('float.js'), read('src', 'ui.js'), read('src', 'prey.js')].join('\n;\n');
+      read('float.js'), read('src', 'ui.js'), read('src', 'presente-arte.js'), read('src', 'presente.js'), read('src', 'prey.js')].join('\n;\n');
     // ui.css é o original; theme.css (visual do app + janela solta) vem depois e sobrepõe
     const css = read('src', 'ui.css') + '\n' + read('theme.css');
     huntSources = { js, css };
@@ -515,6 +532,35 @@ async function buscarWishlist(forcar) {
   }
   return { erro };
 }
+
+// Medidas coletivas da /hunt (desde a 1.0.28 da extensão): o papel do medidas-ponte.js. Lê as medianas e envia o registro anônimo de
+// uma sessão (hunt, mapa, onda, abates/h e condições; sem nick nem conta) ao servidor fixo da extensão, sem cookie. Mesmos campos e limite.
+const MEDIDAS_BASE = 'https://api.hunt-medidas.workers.dev';
+const MEDIDAS_CAMPOS = ['v', 'jogo', 'ext', 'slug', 'mapa', 'onda', 'extras', 'kph', 'minutos', 'umGolpe', 'bike', 'aoe'];
+const MEDIDAS_EXT = '1.0.31'; // a versão da extensão em hunt/src (o servidor usa para separar as medidas por versão)
+ipcMain.handle('hunt-medidas', async (event, pedido) => {
+  let host = '';
+  try { host = new URL(event.senderFrame.url).hostname; } catch (_) {}
+  if (host !== 'pokeidle.io') return { erro: 'origem recusada' };
+  const registro = pedido && pedido.enviar;
+  try {
+    if (!registro) {
+      const r = await fetch(`${MEDIDAS_BASE}/v1/medianas`, { credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(10000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const texto = await r.text();
+      if (texto.length > 2 * 1024 * 1024) throw new Error('resposta grande demais');
+      return { dados: JSON.parse(texto), coleta: true };
+    }
+    if (typeof registro !== 'object') return { ok: false, motivo: 'indisponivel' };
+    const completo = { ...registro, ext: MEDIDAS_EXT };
+    const corpo = JSON.stringify(Object.fromEntries(MEDIDAS_CAMPOS.filter((k) => k in completo).map((k) => [k, completo[k]])));
+    if (corpo.length > 1500) return { ok: false, motivo: 'grande' };
+    const r = await fetch(`${MEDIDAS_BASE}/v1/sessao`, { method: 'POST', credentials: 'omit', redirect: 'error', headers: { 'content-type': 'text/plain' }, body: corpo, signal: AbortSignal.timeout(10000) });
+    return { ok: r.ok, status: r.status };
+  } catch (e) {
+    return registro ? { ok: false, motivo: String((e && e.message) || e) } : { erro: String((e && e.message) || e), coleta: true };
+  }
+});
 
 // Tela PvP: o meta da semana do tracker público do próprio jogo (pokeidle.io/tracker), as 200 espécies mais usadas de uma temporada e faixa de
 // rank. Só leitura, sem cookie e sem nada da conta, e só quando a tela PvP pede. Cada consulta fica guardada 12 h em pvp-meta.json, para não
@@ -583,6 +629,50 @@ async function buscarMetaPvp(temporada, faixa, forcar) {
 }
 ipcMain.handle('pvp-meta', (event, temporada, faixa, forcar) => (fromMain(event) ? buscarMetaPvp(String(temporada || ''), String(faixa || ''), forcar === true) : { erro: 'origem recusada' }));
 
+// Buscar jogador (tela PvP): o top 100 da temporada, a busca por nick e as últimas lutas de um treinador, no tracker do jogo. Mesmas regras do
+// meta: só leitura, sem cookie, só quando a tela pede. Cada resposta fica 5 min na memória e só os campos usados passam para a tela.
+const PVP_TRACKER_API = 'https://pokeidle.io/tracker/api/';
+const pvpTrackerCache = new Map();
+async function buscarTrackerPvp(tipo, valor) {
+  const q = valor.trim().slice(0, 30);
+  const url = tipo === 'ranking' ? 'ladder?pagina=0&limite=100'
+    : tipo === 'busca' && q.length >= 2 ? `busca?q=${encodeURIComponent(q)}`
+      : tipo === 'jogador' && q ? `jogador?nick=${encodeURIComponent(q)}` : '';
+  if (!url) return { erro: 'pedido inválido' };
+  const g = pvpTrackerCache.get(url);
+  if (g && Date.now() - g.em < 5 * 60 * 1000) return g.d;
+  const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  const s = (v, max = 30) => String(v ?? '').slice(0, max);
+  const pks = (l) => (Array.isArray(l) ? l : []).slice(0, 5).map((p) => [n(p && p.id), s(p && p.nome, 60), n(p && p.nivel), p && p.shiny ? 1 : 0]).filter((p) => p[0] > 0);
+  try {
+    const r = await fetch(PVP_TRACKER_API + url, { credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000) });
+    if (r.status === 404) return { erro: 'sem jogador' };
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const texto = await r.text();
+    if (texto.length > 2 * 1024 * 1024) throw new Error('resposta grande demais');
+    const j = JSON.parse(texto) || {};
+    const linhas = Array.isArray(j.linhas) ? j.linhas.slice(0, 100) : [];
+    let d;
+    if (tipo === 'ranking') d = { linhas: linhas.map((l) => ({ posicao: n(l.posicao), nick: s(l.nick), pontos: n(l.pontos), winrate: n(l.winrate), rotulo: s(l.rotulo, 20) })).filter((l) => l.nick) };
+    else if (tipo === 'busca') d = { linhas: linhas.slice(0, 20).map((l) => ({ nick: s(l.nick), pontos: n(l.pontos) })).filter((l) => l.nick) };
+    else {
+      const rk = j.rank || {};
+      d = {
+        nick: s(j.jogador && j.jogador.nick) || q,
+        rank: { posicao: n(rk.posicao), pontos: n(rk.pontos), winrate: n(rk.winrate), partidas: n(rk.partidas), rotulo: s(rk.rotulo, 20) },
+        partidas: (Array.isArray(j.partidas) ? j.partidas : []).slice(0, 30).map((p) => ({
+          em: s(p && p.em), venci: !!(p && p.venci), op: s(p && p.oponente && p.oponente.nick), opPontos: n(p && p.oponente && p.oponente.pontos),
+          eu: pks(p && p.eu && p.eu.pks), ele: pks(p && p.ele && p.ele.pks),
+        })).filter((p) => p.eu.length || p.ele.length),
+      };
+    }
+    pvpTrackerCache.set(url, { em: Date.now(), d });
+    if (pvpTrackerCache.size > 40) pvpTrackerCache.delete(pvpTrackerCache.keys().next().value);
+    return d;
+  } catch (e) { return { erro: String((e && e.message) || e) }; }
+}
+ipcMain.handle('pvp-tracker', (event, tipo, valor) => (fromMain(event) ? buscarTrackerPvp(String(tipo || ''), String(valor || '')) : { erro: 'origem recusada' }));
+
 // Configurações (só a interface do próprio app pode ler/alterar)
 ipcMain.handle('get-settings', (event) => {
   if (!fromMain(event)) return null;
@@ -595,6 +685,7 @@ ipcMain.handle('set-settings', (event, novo) => {
   if (LIMPEZA_OK.includes(novo.limpezaHoras)) { settings.limpezaHoras = novo.limpezaHoras; agendarLimpeza(); }
   if (QUADROS_OK.includes(novo.quadrosMapa)) settings.quadrosMapa = novo.quadrosMapa;
   if (SPRITES_OK.includes(novo.spritesMs)) settings.spritesMs = novo.spritesMs;
+  if (RECARGA_OK.includes(novo.recargaMin)) settings.recargaMin = novo.recargaMin;
   saveSettings();
   aplicarRitmo();
   if (settings.trayOnClose) ensureTray(); else removeTray();
@@ -696,8 +787,6 @@ ipcMain.handle('live-status-diag', (e) => (fromMain(e) ? liveStatus.diag() : nul
 
 // Só abre no Edge endereços destes sites, e só com caracteres seguros
 const SAFE_EDGE_URL = /^https:\/\/([a-z0-9-]+\.)*(kick\.com|twitch\.tv|pokeidle\.io)(\/[A-Za-z0-9_\-/]*)?$/;
-// a página de voto do TopIdle que o próprio jogo informa (com o nick da conta na consulta)
-const SAFE_TOPIDLE_URL = /^https:\/\/(www\.)?topidle\.com\/[A-Za-z0-9_\-/]*(\?[A-Za-z0-9_\-=&%.]*)?$/;
 // as páginas do pokeidleguide.io que o Guia indica (Shiny WishList e as outras seções do site, todas por âncora)
 const SAFE_GUIA_URL = /^https:\/\/pokeidleguide\.io\/(#[a-z-]+)?$/;
 /** O chrome.exe instalado (para todos os usuários ou só para este), ou null. */
@@ -725,9 +814,43 @@ function abrirNoNavegador(url) {
   padrao();
 }
 ipcMain.on('abrir-navegador', (e, url) => {
-  if (!fromMain(e) || typeof url !== 'string' || !(SAFE_EDGE_URL.test(url) || SAFE_TOPIDLE_URL.test(url) || SAFE_GUIA_URL.test(url))) return;
+  if (!fromMain(e) || typeof url !== 'string' || !(SAFE_EDGE_URL.test(url) || SAFE_GUIA_URL.test(url))) return;
   abrirNoNavegador(url);
 });
+
+// Vote & Ganhe no IdleHub.io: a página de voto que o próprio jogo monta (com o nick da conta) abre numa janela do app com a sessão daquela
+// conta. O login do IdleHub (Google ou Discord) fica salvo nela, e o botão Votar de dentro do jogo abre na mesma janela.
+/** O link de voto do IdleHub.io (https, idlehub.io ou subdomínio), ou null. */
+function linkIdlehub(raw) {
+  try {
+    const u = new URL(String(raw));
+    return u.protocol === 'https:' && /(^|\.)idlehub\.io$/.test(u.hostname) && u.href.length <= 500 ? u.href : null;
+  } catch (_) { return null; }
+}
+const janelasVoto = new Map();   // conta -> BrowserWindow
+const conteudoVoto = new Set();  // webContents da janela de voto e dos pop-ups dela (login do Google/Discord)
+function abrirVoto(id, url) {
+  const link = linkIdlehub(url);
+  if (!link || !ACCOUNT_IDS.includes(id)) return;
+  const aberta = janelasVoto.get(id);
+  if (aberta && !aberta.isDestroyed()) { aberta.loadURL(link); if (aberta.isMinimized()) aberta.restore(); aberta.focus(); return; }
+  const w = new BrowserWindow({
+    width: 560, height: 820, autoHideMenuBar: true, title: `Votar no IdleHub.io — Conta ${id + 1}`,
+    webPreferences: { partition: partitionName(id), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true },
+  });
+  conteudoVoto.add(w.webContents.id);
+  const wcId = w.webContents.id;
+  w.webContents.on('did-create-window', (filha) => { const fid = filha.webContents.id; conteudoVoto.add(fid); filha.on('closed', () => conteudoVoto.delete(fid)); });
+  janelasVoto.set(id, w);
+  // fechou a janela: a interface pede ao jogo daquela conta o estado do voto (o botão começa a contar até o próximo)
+  w.on('closed', () => {
+    conteudoVoto.delete(wcId);
+    if (janelasVoto.get(id) === w) janelasVoto.delete(id);
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('voto-janela-fechou', id);
+  });
+  w.loadURL(link);
+}
+ipcMain.on('abrir-voto', (e, id, url) => { if (fromMain(e)) abrirVoto(Number(id), url); });
 
 // Aviso de versão nova (ver versao.js; desligado enquanto o repositório de releases não é informado lá). O endereço que abre
 // é montado aqui, nunca o que veio na resposta.
@@ -915,6 +1038,7 @@ app.whenReady().then(() => {
   // Impede o sistema de suspender o app (jogo idle precisa continuar rodando)
   blockerId = powerSaveBlocker.start('prevent-app-suspension');
   if (settings.trayOnClose) ensureTray();
+  applyAutoStart();   // mantém o "Iniciar com o Windows" apontando para este .exe (cada versão tem um nome novo)
   if (!(LAUNCHED_HIDDEN && settings.trayOnClose)) showSplash();
   createWindow();
   if (versao.estado().ligado) agendarVersao();

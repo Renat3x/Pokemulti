@@ -30,29 +30,49 @@
     kids.flat().forEach((c) => { if (c != null) e.append(c); });
     return e;
   }
+  const ico = (nome) => el('i', { class: `ic ic-${nome}`, 'aria-hidden': 'true' });
+  /** Troca o conteúdo só se algo visível mudou: trocar à toa tira o botão no meio do clique (o clique se perde e pisca).
+   *  `chave` entra quando os cliques dependem de algo que não aparece no HTML (a conta, por exemplo). */
+  function trocarSeMudou(box, nos, chave = '') {
+    const assinatura = chave + '|' + nos.map((n) => (n.outerHTML ?? n.textContent)).join('');
+    if (box.dataset.assinatura === assinatura) return;
+    box.dataset.assinatura = assinatura;
+    box.replaceChildren(...nos);
+  }
 
   // ---------------- Estado (salvo neste computador) ----------------
 
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { return {}; } })();
   const okItem = (i) => i && typeof i.id === 'string' && typeof i.channel === 'string' && CHANNEL_RE.test(i.channel);
-  const cleanItems = (l) => (Array.isArray(l) ? l.filter(okItem).slice(0, 200).map((i) => ({ id: i.id, channel: i.channel, muted: i.muted !== false })) : []);
+  const cleanItems = (l) => (Array.isArray(l) ? l.filter(okItem).slice(0, 200).map((i) => ({ id: i.id, channel: i.channel, muted: i.muted !== false, star: i.star === true })) : []);
   const cleanStrings = (l) => (Array.isArray(l) ? l.filter((s) => typeof s === 'string').slice(0, 400) : []);
+  const RESGATES = ['xp', 'captura', 'lure'];
+  const umResgate = (v) => (RESGATES.includes(v) ? v : 'off');
+  const cleanResgate = (r) => (typeof r === 'string' ? { twitch: umResgate(r), kick: umResgate(r) } : { twitch: umResgate(r && r.twitch), kick: umResgate(r && r.kick) });
   // dados de cada conta das lives (a versão sem contas guardava tudo no nível de cima: vira a conta 1)
   const cleanAcc = (a) => ({
     kick: cleanItems(a && a.kick), twitch: cleanItems(a && a.twitch),
-    frames: a && a.frames && typeof a.frames === 'object' ? a.frames : {},   // id -> [x, y, largura, altura] em fração da área
     ignored: cleanStrings(a && a.ignored),
-    // resgate automático dos pontos do canal nesta conta (lives-resgate.js): desligado de fábrica
-    resgate: ['xp', 'captura', 'lure'].includes(a && a.resgate) ? a.resgate : 'off',
+    // resgate automático dos pontos do canal nesta conta, por site (lives-resgate.js): desligado de fábrica.
+    // A versão antiga guardava um bônus só para os dois sites: vira o mesmo nos dois
+    resgate: cleanResgate(a && a.resgate),
+    resgateMin: Number.isInteger(a && a.resgateMin) && a.resgateMin > 0 ? Math.min(a.resgateMin, 1e7) : 0,   // saldo mínimo a manter no canal
   });
   const savedAcc = Array.isArray(saved.acc) ? saved.acc
     : [{ kick: saved.kick, twitch: saved.twitch, frames: saved.frames, ignored: saved.ignoredGameChannels }];
   const pick = (v, ok, def) => (ok.includes(v) ? v : def);
+  // quanto as lives pesam: cada modo é um conjunto dos ajustes finos; "personalizado" é qualquer outra mistura
+  const MODOS = {
+    minimo: { nome: 'Mínimo', desc: 'Vídeo escondido, 160p, sem imagens, e cada página recarregada a cada 3 h. Continua assistindo de verdade. É o que menos pesa.', v: { ultra: true } },
+    leve: { nome: 'Leve', desc: 'Vídeo a 160p em blocos compactos e chat leve. Os pontos do canal continuam vindo.', v: { ultra: false, twitchEco: 'video', kickEconomy: true, quality: 160 } },
+    normal: { nome: 'Normal', desc: 'Qualidade automática e blocos grandes. Para assistir de verdade; é o que mais pesa.', v: { ultra: false, twitchEco: 'off', kickEconomy: false, quality: 0, blockExtras: false } },
+    personalizado: { nome: 'Personalizado', desc: 'Você escolhe cada economia no Ajuste fino, abaixo.' },
+  };
+  const modoDe = (o) => (['minimo', 'leve', 'normal'].find((m) => Object.entries(MODOS[m].v).every(([k, v]) => o[k] === v)) || 'personalizado');
   const S = {
     view: ['lives', 'ajustes'].includes(saved.view) ? saved.view : 'pokeidle',
     nacc: Number.isInteger(saved.nacc) && saved.nacc >= 1 && saved.nacc <= MAX_ACC ? saved.nacc : 1,
     active: Number.isInteger(saved.active) && saved.active >= 0 && saved.active < MAX_ACC ? saved.active : 0,
-    columns: Number.isInteger(saved.columns) && saved.columns >= 0 && saved.columns <= 8 ? saved.columns : 0,
     showChat: saved.showChat !== false,
     quality: pick(saved.quality, [0, 160, 360, 480], 160),   // altura máxima (0 = automática)
     autoLives: saved.autoLives !== false,
@@ -71,11 +91,14 @@
     livesOff: saved.livesOff === true,     // lives desligadas: nenhum bloco, nenhuma consulta, nenhuma página carregada
     entradaOk: saved.entradaOk === true,   // já escolheu abrir as lives mesmo sem entrar em todas as contas: não pergunta de novo
     livePoll: pick(saved.livePoll, [30, 60, 120, 300], 60),
+    bauTwitch: saved.bauV2 === true && saved.bauTwitch === true,   // clicar sozinho no baú da Twitch: desligado de fábrica desde 09/12/2026 (parece bot)
+    bauV2: true,
     gameChannels: normalizeGameChannels(saved.gameChannels),
+    // canais com as recompensas do PokeIdle ativas, na última vez que o jogo informou (null: ainda não se sabe, e aí nada é escondido)
+    ativos: Object.fromEntries(['twitch', 'kick'].map((p) => [p, saved.ativos && Array.isArray(saved.ativos[p]) && saved.ativos[p].length ? cleanStrings(saved.ativos[p]) : null])),
     acc: Array.from({ length: MAX_ACC }, (_, i) => cleanAcc(savedAcc[i])),
-    target: 'kick',
-    filtro: 'all',
   };
+  S.modo = saved.modo === 'personalizado' ? 'personalizado' : modoDe(S);
   if (S.active >= S.nacc) S.active = 0;
   // salva logo depois da última mudança (várias mudanças seguidas viram uma só gravação)
   let persistTimer = null;
@@ -85,8 +108,7 @@
   }
   function persistNow() {
     clearTimeout(persistTimer); persistTimer = null;
-    const { target, filtro, ...rest } = S;
-    try { localStorage.setItem(KEY, JSON.stringify(rest)); } catch (_) { /* sem armazenamento */ }
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (_) { /* sem armazenamento */ }
   }
   window.addEventListener('beforeunload', persistNow);
 
@@ -135,7 +157,9 @@
     if (b && typeof b === 'object') {
       GT[i] = { tw: b.tw || null, kk: b.kk || null, offset: Number(b.offset) || 0 };
       vigiarQueda(i);
+      lembrarAtivos();
       aplicarAoVivoDoJogo();
+      window.dispatchEvent(new CustomEvent('lives-bonus', { detail: { i } }));
     }
     scheduleRender();
   };
@@ -148,6 +172,24 @@
   const jogoAoVivo = (p, canal) => oficialDoJogo(p, canal, 'aoVivo');
   // canal oficial com as recompensas do PokeIdle ativas agora: é só nele que o resgate vira bônus no jogo
   const comBonusNoJogo = (p, canal) => oficialDoJogo(p, canal, 'ativo');
+  /** Todos os canais oficiais com as recompensas ativas, no ar ou não (aba Resgates: os pontos de todos os canais). */
+  const canaisComBonus = () => [['twitch', 'tw', 'login'], ['kick', 'kk', 'slug']].flatMap(([p, site, nome]) =>
+    [...new Set(Object.values(GT).flatMap((g) => (g && g[site] ? g[site].oficiais : [])).filter((o) => o.ativo).map((o) => o[nome]))]
+      .map((canal) => ({ p, canal, aoVivo: jogoAoVivo(p, canal) })));
+  /** Guarda quais canais têm as recompensas ativas. Lista vazia é o jogo sem informar (recarga, queda), não "todos perderam a parceria". */
+  function lembrarAtivos() {
+    let mudou = false;
+    for (const [p, site, nome] of [['twitch', 'tw', 'login'], ['kick', 'kk', 'slug']]) {
+      const l = [...new Set(Object.values(GT).flatMap((g) => (g && g[site] ? g[site].oficiais : [])).filter((o) => o.ativo).map((o) => o[nome]))].sort();
+      if (!l.length || String(l) === String(S.ativos[p])) continue;
+      S.ativos[p] = l;
+      mudou = true;
+    }
+    if (mudou) syncAll();
+  }
+  const semBonusNoJogo = (p, canal) => !!S.ativos[p] && !S.ativos[p].includes(canal);
+  // não dá bônus: fica fora do Ao vivo e não abre (a estrela é o "abrir mesmo assim")
+  const oculto = (e) => !e.i.star && semBonusNoJogo(e.p, e.i.channel);
   function aplicarAoVivoDoJogo() {
     if (!S.autoLives) return;
     let mudou = false;
@@ -185,6 +227,8 @@
     const siteDe = (site) => ({ vinculado: !!(site && site.vinculado), ativos: ativosDe(site, agoraJogo), pct: site ? site.pct : 0, noAr: noArComBonus(site) });
     return { tw: siteDe(g.tw), kk: siteDe(g.kk) };
   }
+  // para a faixa das contas (layout novo): o bônus de stream de uma conta do PokeIdle, ou null se o jogo ainda não informou
+  window.livesBonusDe = (i) => (GT[i] && (GT[i].tw || GT[i].kk) ? bonusDe(GT[i]) : null);
   const fmtResta = (ms) => { const min = Math.max(1, Math.round(ms / 60000)); return min >= 60 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} min` : `${min} min`; };
   const fmtPct = (p) => `+${String(Math.round(p * 10) / 10).replace('.', ',')}%`;
   const nomeJogo = (i) => (typeof state !== 'undefined' && state.cells[i] && state.cells[i].name) || `Conta ${i + 1}`;
@@ -223,23 +267,9 @@
   }
   $('#aviso-buff').addEventListener('click', () => { $('#aviso-buff').hidden = true; });
 
-  // Cartões de bônus no topo da tela Lives (um por conta do PokeIdle que o jogo já informou) e o ponto vermelho do ícone
+  // O ponto vermelho do ícone Lives
   function renderBonus() {
-    const box = $('#lv-bonus');
-    const contas = Object.keys(GT).map(Number).filter((i) => GT[i] && (GT[i].tw || GT[i].kk)).sort((a, b) => a - b);
-    box.hidden = !contas.length;
-    const bonus = contas.map((i) => ({ i, g: GT[i], b: bonusDe(GT[i]) }));
-    box.replaceChildren(...bonus.map(({ i, g, b }) => {
-      const linha = (rotulo, s) => el('div', { class: 'lv-bline' }, el('span', { class: 'lv-site', text: rotulo }), el('span', {
-        class: `lv-bchip ${!s.vinculado ? '' : s.ativos.length ? 'ok' : 'bad'}`,
-        text: !s.vinculado ? `${rotulo} não vinculada` : s.ativos.length ? `${fmtPct(s.pct || 15)} ativo · ${s.ativos.map((x) => `${x.nome} ${fmtResta(x.resta)}`).join(' · ')}`
-          : s.noAr ? 'sem bônus · assista e resgate com os pontos do canal' : 'sem bônus · nenhuma live no ar',
-      }));
-      return el('div', { class: 'lv-bcard' },
-        el('b', { class: 'lv-bnome', text: nomeJogo(i), title: g.tw && g.tw.login ? `Twitch vinculada: ${g.tw.login}` : '' }),
-        linha('Twitch', b.tw),
-        linha('Kick', b.kk));
-    }));
+    const bonus = Object.values(GT).filter((g) => g && (g.tw || g.kk)).map((g) => ({ b: bonusDe(g) }));
     // ponto vermelho no ícone: há bônus para pegar agora e alguma conta vinculada está sem ele (live oficial no ar, na Twitch ou na Kick, e
     // nada resgatado valendo). Sem live no ar, ou com as lives desligadas nos Ajustes, não há o que fazer
     const semBonus = (s) => s.vinculado && s.noAr && !s.ativos.length;
@@ -276,7 +306,7 @@
     for (const A of activeAccounts()) {
       const ignored = new Set(A.data.ignored);
       for (const { platform, channel } of S.gameChannels) {
-        if (ignored.has(`${platform}:${channel}`) || A.data[platform].some((item) => item.channel === channel)) continue;
+        if (ignored.has(`${platform}:${channel}`) || semBonusNoJogo(platform, channel) || A.data[platform].some((item) => item.channel === channel)) continue;
         A.data[platform].push({ id: uid(), channel, muted: true });
         added++;
       }
@@ -294,12 +324,12 @@
     return CHANNEL_RE.test(s) ? s : null;
   }
 
-  function addChannels(A, text) {
+  function addChannels(A, text, site) {
     for (const raw of String(text).split(/[,\s]+/)) {
       const c = cleanChannel(raw);
       if (!c) continue;
       const low = raw.toLowerCase();
-      const p = low.includes('twitch.tv') ? 'twitch' : (low.includes('kick.com') ? 'kick' : S.target);
+      const p = low.includes('twitch.tv') ? 'twitch' : (low.includes('kick.com') ? 'kick' : site || 'kick');
       A.data.ignored = A.data.ignored.filter((key) => key !== `${p}:${c}`);
       if (!A.data[p].some((x) => x.channel === c)) A.data[p].push({ id: uid(), channel: c, muted: true });
       if (!S.autoLives) {
@@ -360,6 +390,12 @@
     try { wv.__ready ? wv.reload() : (wv.src = wv.__pfSrc); } catch (_) { wv.src = wv.__pfSrc; }
   }
 
+  /** Liga ou desliga o clique sozinho no baú da Twitch na página (o preload lê window.__pimSemBau a cada 5 s). */
+  function aplicarBau(wv) {
+    if (!wv || !wv.__ready || wv.__morta || !/twitch\.tv/.test(wv.__pfSrc || '')) return;
+    wv.executeJavaScript(`window.__pimSemBau = ${!S.bauTwitch}`).catch(() => {});
+  }
+
   function makeWebview(A, src, opts = {}) {
     const wv = document.createElement('webview');
     wv.setAttribute('partition', A.partition);
@@ -381,6 +417,7 @@
       wv.__desde = Date.now();
       wv.__visivel = undefined;
       try { wv.setAudioMuted(wv.__muted); } catch (_) { /* ignora */ }
+      aplicarBau(wv);
       if (opts.onReady) opts.onReady(wv);
     });
     // baú, raid e momento clicados na página: vão para o registro dos resgates
@@ -414,22 +451,23 @@
   function createTile(A, p, item) {
     const P = PLAT[p];
     const id = item.id;
-    const t = { stalls: 0, rect: null, sharedTwitch: p === 'twitch', chatFallbackTimer: null, account: undefined };
+    const t = { stalls: 0, A, id, sharedTwitch: p === 'twitch', chatFallbackTimer: null, account: undefined, pontos: null, parado: 0 };
 
     t.badge = el('span', { class: 'lv-badge', hidden: true });
-    t.pontosEl = el('span', { class: 'lv-badge', hidden: true });
-    t.muteBtn = el('button', { onclick: () => toggleMute(A, id) });
-    const hdr = el('div', { class: 'lv-hdr', 'data-drag': 'move', title: 'Arraste para mover o bloco' },
-      el('span', { class: 'dot', style: `background:${P.color}` }),
-      el('span', { class: 'name', text: item.channel }),
+    t.muteBtn = el('button', { type: 'button', onclick: () => toggleMute(A, id) });
+    const hdr = el('div', { class: 'lv-hdr' },
+      el('span', { class: `pf ${p}`, text: p === 'kick' ? 'KK' : 'TW', title: p === 'kick' ? 'Kick' : 'Twitch' }),
+      el('span', { class: 'name', text: item.channel, title: item.channel }),
       t.badge,
-      t.pontosEl,
-      el('span', { class: 'sp' }),
       t.muteBtn,
-      el('button', { title: 'Recarregar', 'aria-label': 'Recarregar', text: '⟳', onclick: () => reloadTile(t) }),
-      t.abrirBtn = el('button', { class: 'lv-abrir', title: `Abrir no ${nomeNavegador()}`, 'aria-label': `Abrir no ${nomeNavegador()}`, text: '🌐', onclick: () => window.api.abrirNoNavegador(`https://${P.host}/${item.channel}`) }),
-      el('button', { title: 'Remover canal', 'aria-label': 'Remover canal', text: '✕', onclick: () => removeItem(A, id) }),
+      el('button', { type: 'button', title: 'Recarregar', 'aria-label': `Recarregar ${item.channel}`, onclick: () => reloadTile(t) }, ico('refresh')),
+      t.abrirBtn = el('button', { type: 'button', title: `Abrir no ${nomeNavegador()}`, 'aria-label': `Abrir no ${nomeNavegador()}`, onclick: () => window.api.abrirNoNavegador(`https://${P.host}/${item.channel}`) }, ico('external-link')),
     );
+    t.pontosEl = el('b', { class: 'lv-num' });
+    t.ritmoEl = el('span', { text: 'Lendo os pontos…' });
+    t.faltaEl = el('span', { class: 'falta' });
+    t.resgatarEl = el('button', { class: 'btn pr', type: 'button', hidden: true, title: 'Abre a aba Resgates com este canal e este bônus já escolhidos',
+      onclick: () => window.livesResgate.abrirLote(A, id, t.pacoteMin) });
 
     t.player = makeWebview(A, P.player(item.channel), {
       muted: item.muted,
@@ -452,12 +490,8 @@
       hdr,
       t.playerBox,
       t.sharedTwitch ? null : t.chatBox,
-      el('div', { class: 'lv-grip lv-grip-r', 'data-drag': 'right', title: 'Arraste para mudar a largura' }),
-      el('div', { class: 'lv-grip lv-grip-b', 'data-drag': 'bottom', title: 'Arraste para mudar a altura' }),
-      el('div', { class: 'lv-grip lv-grip-c', 'data-drag': 'corner', title: 'Arraste para mudar largura e altura', text: '⤡' }),
+      el('div', { class: 'lv-pe' }, t.pontosEl, t.ritmoEl, t.faltaEl, t.resgatarEl),
     );
-    t.root.addEventListener('pointerdown', (ev) => startDrag(ev, A, id));
-    t.root.addEventListener('pointerdown', () => bringFront(A, id), true);
     A.tiles.set(id, t);
     applyMute(A, id);
     refreshBadge(A, id);
@@ -466,16 +500,17 @@
 
   function reloadTile(t) { for (const wv of eachView(t)) reloadWebview(wv); }
 
-  /** Selo no título do bloco: qual conta da Twitch está na página. */
+  // juntando pontos: o saldo já subiu nesta abertura e não parou de subir
+  const rendendo = (t) => t.pontos != null && !!t.ultimoGanho && !t.parado;
+  /** Selo no título do bloco: se a live está rendendo (e qual conta da Twitch está na página). */
   function refreshBadge(A, id) {
     const t = A.tiles.get(id);
     const e = findItem(A, id);
     if (!t || !e) return;
-    let txt = '', cls = '', tip = '';
-    if (e.p === 'twitch') {
-      if (t.account === null) { txt = '⚠ sem login'; cls = 'warn'; tip = 'Esta página da Twitch não está logada. Use "Contas das lives" para entrar.'; }
-      else if (t.account) { txt = `👤 ${t.account}`; tip = 'Conta da Twitch usada neste bloco'; }
-    }
+    let txt = '', cls = '', tip = e.p === 'twitch' && t.account ? `Conta da Twitch: ${t.account}` : '';
+    if (e.p === 'twitch' && t.account === null) { txt = 'sem login'; cls = 'warn'; tip = 'Esta página da Twitch não está logada. Use "Contas e login" para entrar.'; }
+    else if (t.parado) { txt = `sem pontos há ${t.parado} min`; cls = 'warn'; tip = 'Veja se o vídeo está tocando e se a conta entrou no site. Recarregar costuma resolver.'; }
+    else if (rendendo(t)) { txt = 'rendendo'; cls = 'ok'; }
     t.badge.hidden = !txt;
     t.badge.textContent = txt;
     t.badge.className = `lv-badge${cls ? ` ${cls}` : ''}`;
@@ -513,7 +548,7 @@
     const e = findItem(A, id);
     if (!t || !e) return;
     const m = !!e.i.muted;
-    t.muteBtn.textContent = m ? '🔇' : '🔊';
+    t.muteBtn.replaceChildren(ico(m ? 'volume-off' : 'volume'));
     t.muteBtn.title = m ? 'Ativar som' : 'Silenciar';
     t.muteBtn.setAttribute('aria-label', t.muteBtn.title);
     t.player.__muted = m;
@@ -571,18 +606,22 @@
     applyMute(A, id);
   }
 
-  function removeItem(A, id) {
-    const entry = findItem(A, id);
-    if (entry) A.data.ignored = [...new Set([...A.data.ignored, `${entry.p}:${entry.i.channel}`])];
-    A.data.kick = A.data.kick.filter((x) => x.id !== id);
-    A.data.twitch = A.data.twitch.filter((x) => x.id !== id);
+  /** Tira canais da lista da conta (com Desfazer). Os oficiais tirados não voltam sozinhos do jogo. */
+  function removerCanais(A, quais) {
+    const fora = items(A).filter(quais);
+    if (!fora.length) return;
+    const ids = new Set(fora.map((e) => e.i.id));
+    const antes = { kick: A.data.kick, twitch: A.data.twitch, ignored: A.data.ignored };
+    A.data.ignored = [...new Set([...A.data.ignored, ...fora.map((e) => `${e.p}:${e.i.channel}`)])];
+    for (const p of ['kick', 'twitch']) A.data[p] = A.data[p].filter((x) => !ids.has(x.id));
     persist();
     syncTiles(A);
-  }
-
-  function bringFront(A, id) {
-    const t = A.tiles.get(id);
-    if (t && A.expandedChat !== id) t.root.style.zIndex = String(++zTop);
+    window.pimDesfazer(`${fora.length} ${fora.length === 1 ? 'canal removido' : 'canais removidos'} da lista`, () => {
+      Object.assign(A.data, antes);
+      persist();
+      syncTiles(A);
+      scheduleLiveChecks();
+    });
   }
 
   // ---- Chat aberto inteiro (para resgatar pontos: o modal precisa de espaço) ----
@@ -613,13 +652,14 @@
   const collapseAll = () => AC.forEach(collapseChat);
 
   /**
-   * Quais canais no ar ganham bloco: respeita os limites por plataforma. Primeiro os oficiais com as recompensas do PokeIdle ativas (o jogo
-   * informa), porque só neles o resgate vira bônus; depois o resto, na ordem da lista.
+   * Quais canais no ar ganham bloco: os que dão bônus no jogo (ou com estrela), dentro dos limites por plataforma. Primeiro os oficiais com as recompensas do PokeIdle ativas (o jogo
+   * informa), porque só neles o resgate vira bônus; depois os ⭐ principais; depois o resto, na ordem da lista (a aba Streamers ordena).
    */
   function blocosVisiveis(A) {
     if (S.livesOff) return [];
-    const noAr = items(A).filter((e) => A.liveStates.get(e.i.id)?.open);
-    noAr.sort((a, b) => Number(comBonusNoJogo(b.p, b.i.channel)) - Number(comBonusNoJogo(a.p, a.i.channel)));
+    const noAr = items(A).filter((e) => A.liveStates.get(e.i.id)?.open && !oculto(e));
+    // sort estável: empate mantém a ordem da lista
+    noAr.sort((a, b) => (Number(comBonusNoJogo(b.p, b.i.channel)) - Number(comBonusNoJogo(a.p, a.i.channel))) || (Number(b.i.star) - Number(a.i.star)));
     const out = [];
     const contagem = { twitch: 0, kick: 0 };
     for (const e of noAr) {
@@ -641,13 +681,10 @@
     for (const [id, t] of A.tiles) {
       if (!visibleIds.has(id)) {
         if (A.expandedChat === id) collapseChat(A);
-        if (drag?.A === A && drag.id === id) { drag = null; $('#lv-shield').hidden = true; }
         clearTimeout(t.chatFallbackTimer);
         t.root.remove(); A.tiles.delete(id);
       }
     }
-    // Fechar por estar offline preserva o tamanho/posição. Remover o canal apaga ambos.
-    for (const id of Object.keys(A.data.frames)) if (!ids.has(id)) delete A.data.frames[id];
     for (const id of A.liveStates.keys()) if (!ids.has(id)) A.liveStates.delete(id);
     for (const e of visible) if (!A.tiles.has(e.i.id)) grid.append(createTile(A, e.p, e.i).root);
     persist();
@@ -668,6 +705,7 @@
   }
 
   let liveTimer = null;
+  let proximaEm = 0;   // quando será a próxima verificação automática
   let liveChecking = false;
   let liveRefreshing = false;
   let manualDiscoveryPending = false;
@@ -677,6 +715,7 @@
   function scheduleLiveChecks() {
     clearTimeout(liveTimer);
     liveTimer = null;
+    proximaEm = 0;
     liveGeneration++;
     // A consulta atual termina antes da próxima; a geração descarta respostas antigas.
     if (!S.livesOff && S.autoLives && hasAnyItem() && !liveChecking) liveTimer = setTimeout(checkLives, 0);
@@ -726,7 +765,7 @@
     scheduleRender();
     try {
       // Uma consulta por canal, mesmo que várias contas assistam o mesmo canal
-      const entries = activeAccounts().flatMap((A) => items(A).map((e) => ({ A, ...e })));
+      const entries = activeAccounts().flatMap((A) => items(A).map((e) => ({ A, ...e }))).filter((e) => !oculto(e));
       const jobs = [];
       for (const p of ['kick', 'twitch']) {
         const channels = [...new Set(entries.filter((e) => e.p === p).map((e) => e.i.channel))];
@@ -754,7 +793,12 @@
     } finally {
       liveChecking = false;
       scheduleRender();
-      if (!S.livesOff && S.autoLives && hasAnyItem()) liveTimer = setTimeout(checkLives, generation === liveGeneration ? S.livePoll * 1000 : 0);
+      proximaEm = 0;
+      if (!S.livesOff && S.autoLives && hasAnyItem()) {
+        const ms = generation === liveGeneration ? S.livePoll * 1000 : 0;
+        proximaEm = Date.now() + ms;
+        liveTimer = setTimeout(checkLives, ms);
+      }
     }
   }
 
@@ -767,98 +811,116 @@
     requestAnimationFrame(() => { renderPendente = false; renderLiveControls(); });
   }
 
+  function pintarProxima() {
+    const s = Math.max(0, Math.ceil((proximaEm - Date.now()) / 1000));
+    $('#lv-prox').textContent = S.livesOff ? 'Lives desligadas' : liveChecking || liveRefreshing ? 'Verificando os canais…' : !S.autoLives ? 'Automático desligado'
+      : proximaEm ? `Automático ligado. Próxima verificação em ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : 'Automático ligado';
+  }
+  setInterval(() => { if (S.view === 'lives') pintarProxima(); }, 1000);
+
   function chip(texto, cls) { return el('b', { class: cls || '', text: texto }); }
 
   function renderLiveControls() {
-    const todos = activeAccounts().flatMap((A) => items(A).map((e) => ({ A, ...e })));
-    $('#lv-check').disabled = liveChecking || liveRefreshing;
-    const unknown = todos.filter(({ A, i }) => A.liveStates.get(i.id)?.status === 'unknown').length;
-    const noAr = todos.filter(({ A, i }) => A.liveStates.get(i.id)?.open).length;
-    const blocos = activeAccounts().reduce((n, A) => n + A.tiles.size, 0);
     const A = current();
-    const chips = [];
-    if (liveChecking || liveRefreshing) chips.push(chip('Verificando…'));
-    else if (manualDiscoveryPending) chips.push(chip('Entre no PokeIdle para carregar os canais', 'warn'));
-    else {
-      if (!S.autoLives) chips.push(chip('Automático desligado', 'warn'));
-      chips.push(chip(`${noAr} ao vivo${blocos !== noAr ? ` · ${blocos} abertas` : ''}`, noAr ? 'live' : ''));
-      if (unknown) chips.push(chip(`${unknown} sem confirmação`, 'warn'));
-    }
-    // quantos canais de cada site: no próprio filtro da lista (um contador só, onde ele é usado)
-    const qtd = { all: A.data.kick.length + A.data.twitch.length, kick: A.data.kick.length, twitch: A.data.twitch.length, live: noAr };
-    const rot = { all: 'Todos', live: 'Ao vivo', kick: 'Kick', twitch: 'Twitch' };
-    $$('#lv-filter button').forEach((b) => { b.textContent = `${rot[b.dataset.f]} ${qtd[b.dataset.f]}`; });
-    // por que algo ficou "sem confirmação": a última resposta de cada site
+    const todos = activeAccounts().flatMap((B) => items(B).filter((e) => !oculto(e)).map((e) => ({ A: B, ...e })));
+    $('#lv-check').disabled = S.livesOff || liveChecking || liveRefreshing;
+    pintarProxima();
+    // só o que pede atenção: conta sem canais, canal sem resposta, site fora
+    const chips = [], dicas = [];
+    if (!S.livesOff && manualDiscoveryPending) chips.push(chip('Entre no PokeIdle para carregar os canais', 'warn'));
+    const unknown = todos.filter(({ A: B, i }) => B.liveStates.get(i.id)?.status === 'unknown').length;
+    if (!S.livesOff && unknown) chips.push(chip(`${unknown} sem confirmação`, 'warn'));
     for (const [site, nome] of [['twitch', 'Twitch'], ['kick', 'Kick']]) {
       const d = diagLive && diagLive[site];
       if (d && d.erro) chips.push(chip(`${nome}: sem resposta (${d.erro})`, 'warn'));
-      else if (d && d.via && d.via.startsWith('página')) chips.push(chip(`${nome}: lido pela página do canal`));
+      else if (d && d.via && d.via.startsWith('página')) dicas.push(`${nome}: lido pela página do canal`);
     }
-    const p = pokeidleDe(A);
-    $('#lv-summary').replaceChildren(...chips);
+    $('#lv-summary').title = dicas.join(' · ');
+    trocarSeMudou($('#lv-summary'), chips);
 
-    const mine = items(A);
+    const mine = items(A).filter((e) => !oculto(e));
     // enquanto as lives não foram abertas, o aviso com os dois caminhos ocupa o lugar do vazio
     $('#lv-empty').hidden = A.tiles.size > 0 || (!gateOpen && !S.livesOff);
     if (S.livesOff) {
       $('#lv-empty-title').textContent = 'Lives desligadas';
-      $('#lv-empty-detail').textContent = 'Nada é aberto nem consultado: consumo zero. Os bônus de stream acima continuam, porque vêm do jogo. Ligue em Otimização > Lives desligadas (ou em Ajustes).';
-      renderPills(); renderList(); renderBonus();
+      $('#lv-empty-detail').textContent = 'Nada é aberto nem consultado: consumo zero. Os bônus de stream acima continuam, porque vêm do jogo. Ligue em Otimização (ou em Ajustes).';
+      renderPills(); renderList(); renderBonus(); renderAbaAtual();
       return;
     }
     $('#lv-empty-title').textContent = !gateOpen ? 'As lives ainda não foram abertas' : mine.length ? 'Nenhuma live aberta no momento' : 'Entre no PokeIdle para carregar os canais';
     $('#lv-empty-detail').textContent = !gateOpen ? 'Use o aviso acima: entre nas contas da Twitch e da Kick ou abra sem entrar.' : !mine.length
       ? 'Os canais oficiais são reconhecidos pelo jogo. Use Verificar agora para abrir os online.'
-      : mine.some(({ i }) => A.liveStates.get(i.id)?.status === 'unknown') ? 'Não foi possível verificar alguns canais. Use Verificar agora para tentar novamente.'
+      : mine.some(({ i }) => A.liveStates.get(i.id)?.status === 'unknown') ? 'Não foi possível verificar alguns canais. Use Verificar agora para tentar de novo.'
           : S.autoLives ? 'As lives abrirão automaticamente quando os canais estiverem online.'
             : 'Clique em Verificar agora para trazer os canais online à tela.';
     renderPills();
     renderList();
     renderBonus();
+    renderAbaAtual();
     activeAccounts().forEach((a) => a.tiles.forEach((_t, id) => refreshBadge(a, id)));
   }
 
+  /** O bônus de stream de um site numa conta do jogo, em poucas palavras: [texto, cor]. */
+  function bonusCurto(s) {
+    if (!s.vinculado) return ['não vinculada no jogo', 'warn'];
+    if (s.ativos.length) return [`${fmtPct(s.pct || 15)}: ${s.ativos.map((x) => `${x.nome} ${fmtResta(x.resta)}`).join(', ')}`, 'ok'];
+    return s.noAr ? ['sem bônus: resgate com os pontos', 'warn'] : ['sem bônus, nenhuma live no ar', ''];
+  }
+  const linhaSite = (nome, casas, [texto, cls]) => el('span', { class: 'lv-conta-site' }, el('b', { text: nome }), casas, el('em', { class: cls, text: texto, title: texto }));
+
+  /** Um cartão por conta das lives (escolhe a conta) e um, só de leitura, por conta do PokeIdle que nenhuma delas usa. */
   function renderPills() {
-    const box = $('#lv-accpills');
-    box.replaceChildren(...activeAccounts().map((A) => {
+    const usadas = new Set();
+    const cartoes = activeAccounts().map((A) => {
       const info = loginOf(A.i);
-      const p = pokeidleDe(A);
-      const nome = info.twitch && info.twitch !== 'conectada' ? info.twitch : '';
-      const ok = !!info.twitch && !!info.kick;
-      const b = el('button', { type: 'button', role: 'tab', class: `lv-pill${ok ? ' ok' : ''}${A.i === S.active ? ' on' : ''}`, 'aria-selected': String(A.i === S.active), onclick: () => setActive(A.i),
-        title: `Twitch: ${info.twitch ? (nome || 'conectada') : 'não conectada'} · Kick: ${info.kick ? 'conectada' : 'não conectada'}${p ? ` · mesma Twitch do PokeIdle ${p.i + 1}` : ''}` },
-        el('i', { class: 'dot' }), `Conta ${A.i + 1}`, nome ? el('small', { text: nome }) : null, p ? el('small', { text: `↔ PokeIdle ${p.i + 1}` }) : null);
-      return b;
-    }));
+      const g = pokeidleDe(A);
+      if (g) usadas.add(g.i);
+      const b = g && bonusDe(g);
+      const linha = (p, nome, chave) => {
+        const blocos = [...A.tiles].filter(([id]) => findItem(A, id)?.p === p).map(([, t]) => t);
+        const lit = blocos.filter(rendendo).length;
+        const total = (p === 'twitch' ? S.maxTwitch : S.maxKick) || Math.max(1, blocos.length);
+        const casas = el('span', { class: 'lv-casas', role: 'img', 'aria-label': `${lit} de ${total} lives rendendo`, title: `${lit} de ${total} lives rendendo pontos` },
+          Array.from({ length: total }, (_, k) => el('i', { class: k < lit ? 'on' : '' })));
+        return linhaSite(nome, casas, !info[p] ? [`entre na ${nome} para render`, 'warn'] : b ? bonusCurto(b[chave])
+          : [Object.keys(GT).length ? 'nenhuma conta do PokeIdle com esta Twitch' : 'esperando o jogo', '']);
+      };
+      const on = A.i === S.active;
+      return el('button', { type: 'button', class: `lv-conta${on ? ' on' : ''}`, 'aria-pressed': String(on), onclick: () => setActive(A.i) },
+        el('span', { class: 'lv-conta-topo' }, el('b', { text: `Conta ${A.i + 1}` }), el('span', { text: g ? `PokeIdle: ${nomeJogo(g.i)}` : loginTwitch(A) || '' })),
+        linha('twitch', 'Twitch', 'tw'), linha('kick', 'Kick', 'kk'));
+    });
+    const fora = Object.keys(GT).map(Number).filter((i) => !usadas.has(i) && GT[i] && (GT[i].tw || GT[i].kk)).sort((a, b) => a - b).map((i) => {
+      const b = bonusDe(GT[i]);
+      return el('div', { class: 'lv-conta' },
+        el('span', { class: 'lv-conta-topo' }, el('b', { text: `PokeIdle: ${nomeJogo(i)}` }), el('span', { text: 'sem live', title: 'Nenhuma conta das lives usa a Twitch desta conta do PokeIdle' })),
+        linhaSite('Twitch', null, bonusCurto(b.tw)), linhaSite('Kick', null, bonusCurto(b.kk)));
+    });
+    trocarSeMudou($('#lv-accpills'), [...cartoes, ...fora]);
   }
 
-  /** Lista de canais da conta ativa, com o estado de cada um. */
+  /** Ao lado dos blocos: só os canais que dão bônus e estão no ar. O resto vira uma linha de contagem. */
   function renderList() {
     const A = current();
     const todos = items(A);
-    const f = S.filtro;
-    const linhas = todos.filter((e) => {
-      const st = A.liveStates.get(e.i.id);
-      if (f === 'live') return st?.open;
-      if (f === 'kick' || f === 'twitch') return e.p === f;
-      return true;
-    }).sort((a, b) => Number(!!A.liveStates.get(b.i.id)?.open) - Number(!!A.liveStates.get(a.i.id)?.open));
-    const ul = $('#lv-list');
-    $('.lv-sidefoot').hidden = !todos.length;   // "Limpar lista" só aparece com algo para limpar
-    if (!linhas.length) { ul.replaceChildren(el('li', { class: 'vazio', text: todos.length ? 'Nenhum canal neste filtro.' : 'Nenhum canal ainda.' })); return; }
-    ul.replaceChildren(...linhas.map((e) => {
-      const st = A.liveStates.get(e.i.id);
-      const cls = st?.open ? 'live' : st?.status === 'unknown' ? 'unk' : '';
-      const tile = A.tiles.has(e.i.id);
-      const aberto = st?.open;
-      const tip = aberto ? (tile ? 'Ao vivo, com bloco aberto' : 'Ao vivo, mas fora do limite de lives desta conta') : st?.status === 'unknown' ? 'Sem confirmação (a consulta não respondeu)' : 'Offline';
-      return el('li', { class: cls, title: tip },
-        el('i', { class: 'st' }),
+    const vis = todos.filter((e) => !oculto(e));
+    const noAr = vis.filter((e) => A.liveStates.get(e.i.id)?.open).sort((a, b) => Number(A.tiles.has(b.i.id)) - Number(A.tiles.has(a.i.id)));
+    trocarSeMudou($('#lv-list'), noAr.map((e) => {
+      const aberta = A.tiles.has(e.i.id);
+      return el('li', { title: aberta ? 'Aberta' : 'No ar, mas sem vaga: o limite de lives por conta está na Otimização' },
+        el('i', { class: `st${aberta ? ' aberta' : ''}` }),
         el('span', { class: 'nm', text: e.i.channel }),
-        comBonusNoJogo(e.p, e.i.channel) ? el('span', { class: 'ok', text: 'PokeIdle', title: 'Canal oficial com as recompensas do PokeIdle ativas: resgatar aqui vira horas de bônus no jogo. Abre antes dos outros.' }) : null,
-        el('span', { class: `pf ${e.p}`, text: e.p === 'kick' ? 'Kick' : 'Twitch' }),
-        el('button', { class: 'x', type: 'button', title: 'Remover canal', 'aria-label': `Remover ${e.i.channel}`, text: '✕', onclick: () => removeItem(A, e.i.id) }));
-    }));
+        el('span', { class: `pf ${e.p}`, text: e.p === 'kick' ? 'KK' : 'TW', title: e.p === 'kick' ? 'Kick' : 'Twitch' }));
+    }), A.i);
+    const semResposta = vis.filter((e) => A.liveStates.get(e.i.id)?.status === 'unknown' && !A.liveStates.get(e.i.id).open).length;
+    const fora = vis.length - noAr.length - semResposta;
+    $('#lv-side-resto').textContent = !todos.length ? 'Nenhum canal ainda. Adicione na aba Streamers.'
+      : [noAr.length ? '' : 'Nenhum no ar agora.', fora ? `${fora} fora do ar` : '', semResposta ? `${semResposta} sem confirmação` : ''].filter(Boolean).join(noAr.length ? ', ' : ' ');
+    $('.lv-legenda').hidden = !noAr.length;
+    const n = todos.length - vis.length;
+    const link = $('#lv-ocultos-ver');
+    link.hidden = !n;
+    link.textContent = n === 1 ? '1 canal oculto: não dá bônus no jogo' : `${n} canais ocultos: não dão bônus no jogo`;
   }
 
   // ---------------- Posição e tamanho dos blocos ----------------
@@ -879,9 +941,11 @@
     return best;
   }
 
-  const MINI_W = 320;   // tamanho dos blocos no modo Twitch econômica (vídeo mínimo)
+  const MINI_W = 340;   // tamanho dos blocos no modo Twitch econômica (vídeo mínimo)
 
-  /** Posição de cada bloco: a livre (se o usuário já mexeu) ou a da grade. */
+  const TOPO_PE = 76;   // cabeçalho (36) e rodapé (40) do bloco, em lives.css
+
+  /** Posição de cada bloco na grade, que se arruma sozinha. */
   function layout(A) {
     const grid = A.grid;
     if (!grid) return;
@@ -894,73 +958,25 @@
     const gap = 6;
     const compacto = ecoVideo();
     // no modo econômico os blocos têm tamanho fixo e pequeno (menos pixels para desenhar)
-    const miniH = 24 + Math.round((MINI_W * 9) / 16) + (S.showChat ? 46 : 0);
+    const chrome = TOPO_PE + (S.showChat ? 46 : 0);
+    const miniH = chrome + Math.round((MINI_W * 9) / 16);
     const cols = compacto ? Math.max(1, Math.floor(W / (MINI_W + gap)))
-      : S.columns > 0 ? Math.min(S.columns, lista.length) : autoColumns(lista.length, W, H, 24 + (S.showChat ? 46 : 0));
+      : Math.max(1, Math.min(autoColumns(lista.length, W, H, chrome), Math.floor(W / 300)));   // mais estreito que isso, o bloco não se lê
     const rows = Math.ceil(lista.length / cols);
     lista.forEach((e, idx) => {
       const t = A.tiles.get(e.i.id);
       if (!t) return;
-      const f = A.data.frames[e.i.id];
       let r;
-      if (Array.isArray(f) && f.length === 4 && f.every(Number.isFinite)) {
-        r = { x: f[0] * W, y: f[1] * H, w: f[2] * W, h: f[3] * H };
-      } else if (compacto) {
+      if (compacto) {
         r = { x: (idx % cols) * (MINI_W + gap) + gap / 2, y: Math.floor(idx / cols) * (miniH + gap) + gap / 2, w: MINI_W, h: miniH };
       } else {
         const w = W / cols;
-        const h = H / rows;
+        const h = Math.max(H / rows, chrome + 160);   // não cabe: a área rola
         r = { x: (idx % cols) * w + gap / 2, y: Math.floor(idx / cols) * h + gap / 2, w: w - gap, h: h - gap };
       }
-      t.rect = r;
       Object.assign(t.root.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${Math.max(r.w, 10)}px`, height: `${Math.max(r.h, 10)}px` });
     });
   }
-
-  // ---- Arrastar pelo título / redimensionar pela borda direita, de baixo ou pelo canto ----
-
-  const MIN_W = 180;
-  const MIN_H = 120;
-  let drag = null;
-
-  function startDrag(ev, A, id) {
-    const handle = ev.target.closest('[data-drag]');
-    if (!handle || ev.button !== 0 || ev.target.closest('button')) return;
-    const t = A.tiles.get(id);
-    if (!t || !t.rect) return;
-    ev.preventDefault();
-    drag = { A, id, kind: handle.dataset.drag, x0: ev.clientX, y0: ev.clientY, r0: { ...t.rect } };
-    const shield = $('#lv-shield');
-    shield.style.cursor = { move: 'grabbing', right: 'ew-resize', bottom: 'ns-resize', corner: 'nwse-resize' }[drag.kind];
-    shield.hidden = false;   // cobre a tela durante o arraste (senão as lives "roubam" o mouse)
-  }
-
-  window.addEventListener('pointermove', (ev) => {
-    if (!drag) return;
-    const grid = drag.A.grid;
-    const W = grid.clientWidth;
-    const H = grid.clientHeight;
-    const dx = ev.clientX - drag.x0;
-    const dy = ev.clientY - drag.y0;
-    const r = { ...drag.r0 };
-    if (drag.kind === 'move') { r.x += dx; r.y += dy; }
-    if (drag.kind === 'right' || drag.kind === 'corner') r.w += dx;
-    if (drag.kind === 'bottom' || drag.kind === 'corner') r.h += dy;
-    const snap = (v) => Math.round(v / 8) * 8;   // encaixa de 8 em 8 px
-    r.w = Math.min(Math.max(snap(r.w), MIN_W), W);
-    r.h = Math.min(Math.max(snap(r.h), MIN_H), H);
-    r.x = Math.min(Math.max(snap(r.x), 0), W - r.w);
-    r.y = Math.min(Math.max(snap(r.y), 0), H - r.h);
-    drag.A.data.frames[drag.id] = [r.x / W, r.y / H, r.w / W, r.h / H];
-    layout(drag.A);
-  });
-
-  window.addEventListener('pointerup', () => {
-    if (!drag) return;
-    drag = null;
-    $('#lv-shield').hidden = true;
-    persistNow();   // os tamanhos e posições ficam salvos
-  });
 
   // Saldo de pontos do canal de cada bloco, lido na própria página da live, com o login daquela conta das lives (nada sai do app).
   // Twitch: o número que o rodapé do chat mostra. Kick: a mesma consulta que o botão de pontos do chat faz.
@@ -1001,22 +1017,35 @@
   }
   function mostrarPontos(t, n) {
     t.pontos = n;
-    t.pontosEl.hidden = n == null;
-    if (n == null) return;
+    scheduleRender();   // as casas das contas e o selo do bloco seguem o saldo
+    if (n == null) {
+      t.parado = 0;
+      t.pontosEl.textContent = t.faltaEl.textContent = '';
+      t.ritmoEl.className = '';
+      t.ritmoEl.textContent = t.account === null ? 'Entre na Twitch para juntar pontos' : 'Lendo os pontos…';
+      t.resgatarEl.hidden = true;
+      return;
+    }
     // o selo acende quando o saldo paga o pacote mais barato DESTE canal (300 de XP de 1 h; 3.000 nos canais só com o de 10 h). Sem a
     // leitura dos pacotes ainda, vale o 300; canal sem os bônus do PokeIdle não acende
     const pac = t.pacoteMin;
     const custoMin = pac ? pac.custo : 300;
     const da = custoMin > 0 && n >= custoMin;
     const r = rendimento(t, n);
-    const extra = r.parado ? ' · sem pontos' : r.observado >= SEM_PONTOS_MIN && r.hora ? ` · +${r.hora.toLocaleString('pt-BR')}/h` : da ? ' · resgate' : '';
-    t.pontosEl.textContent = `💰 ${n.toLocaleString('pt-BR')}${extra}`;
-    t.pontosEl.className = `lv-badge${r.parado ? ' warn' : da ? ' ok' : ''}`;
+    t.parado = r.parado;
+    t.pontosEl.textContent = n.toLocaleString('pt-BR');
+    const ganho = !r.parado && r.observado >= SEM_PONTOS_MIN && r.hora > 0;
+    t.ritmoEl.className = ganho ? 'ganho' : '';
+    t.ritmoEl.textContent = ganho ? `+${r.hora.toLocaleString('pt-BR')}/h` : 'pontos';
+    const bonus = pac && pac.custo ? `${pac.nome.replace('+15% ', '')} ${pac.horas} h` : '';
+    t.resgatarEl.hidden = !bonus || !da;
+    t.resgatarEl.textContent = `Resgatar ${bonus}`;
+    t.faltaEl.textContent = !pac || (bonus && da) ? '' : bonus ? `Faltam ${(pac.custo - n).toLocaleString('pt-BR')} para ${bonus}` : 'Sem bônus neste canal';
     const qual = pac && pac.custo ? `neste canal o pacote mais barato é o ${pac.nome} de ${pac.horas} h, por ${pac.custo.toLocaleString('pt-BR')} pontos`
       : pac ? 'este canal não tem os bônus do PokeIdle para resgatar' : 'nos canais oficiais o bônus mais barato (1 h de +15% de XP) custa 300';
-    const base = da ? `Pontos do canal nesta conta das lives. Já dá para resgatar: ${qual}. Resgate no chat da live.` : `Pontos do canal nesta conta das lives. ${qual[0].toUpperCase()}${qual.slice(1)}.`;
+    const base = da ? `Pontos do canal nesta conta das lives. Já dá para resgatar: ${qual}.` : `Pontos do canal nesta conta das lives. ${qual[0].toUpperCase()}${qual.slice(1)}.`;
     const hora = r.observado >= SEM_PONTOS_MIN ? ` Na última hora: +${r.hora.toLocaleString('pt-BR')}.` : '';
-    const aviso = r.parado ? ` O saldo não sobe há ${r.parado} min: veja se o vídeo está tocando e se a conta entrou no site (⟳ recarrega o bloco).` : '';
+    const aviso = r.parado ? ` O saldo não sobe há ${r.parado} min: veja se o vídeo está tocando e se a conta entrou no site (recarregar o bloco costuma resolver).` : '';
     t.pontosEl.title = base + hora + aviso + (t.resgateTxt ? ` Resgate automático: ${t.resgateTxt}.` : '');
   }
   async function lerPontos() {
@@ -1099,6 +1128,7 @@
     setActive(S.active >= n ? 0 : S.active);
     renderLoginRows();
     scheduleLiveChecks();
+    renderAbaAtual();
   }
 
   async function refreshLogin() {
@@ -1140,8 +1170,7 @@
           el('span', { class: 'lv-spacer' }),
           el('button', { class: 'btn', type: 'button', text: 'Sair desta conta', title: 'Apaga o login da Twitch e da Kick desta conta das lives', onclick: () => signOut(A) })),
         loginLine(A, 'twitch', info.twitch, !!info.twitch),
-        loginLine(A, 'kick', '', !!info.kick),
-        window.livesResgate ? window.livesResgate.linhaConta(A) : null);
+        loginLine(A, 'kick', '', !!info.kick));
     }));
     // "Abrir lives" abre com as contas conectadas (sem nenhuma conectada, abre deslogado); "Agora não" só fecha
     const algumaConectada = activeAccounts().some((A) => loginOf(A.i).twitch || loginOf(A.i).kick);
@@ -1192,6 +1221,146 @@
     scheduleRender();
   }
 
+  // ---------------- Abas da tela Lives: Ao vivo, Streamers e Resgates ----------------
+
+  // As abas de configuração ficam por cima dos blocos: as lives continuam tocando (e juntando pontos) embaixo.
+  let abaLives = 'aovivo';
+  function abrirAbaLives(nome) {
+    abaLives = ['streamers', 'resgates'].includes(nome) ? nome : 'aovivo';
+    $$('#lv-abas button').forEach((b) => { const on = b.dataset.aba === abaLives; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
+    $$('#view-lives .lv-cfg').forEach((s) => { s.hidden = s.dataset.aba !== abaLives; });
+    if (abaLives !== 'aovivo') collapseAll();
+    renderAbaAtual(true);
+  }
+  window.livesAbrirAba = (nome) => { setView('lives'); abrirAbaLives(nome); };
+  function renderAbaAtual(tudo) {
+    if (abaLives === 'streamers') renderStreamers();
+    else if (abaLives === 'resgates' && window.livesResgate) window.livesResgate.pintarAba(tudo);
+  }
+
+  /** Leva o canal para o lugar de outro na lista: a ordem é a prioridade. */
+  function moverCanal(A, p, id, alvo) {
+    const l = A.data[p], k = l.findIndex((x) => x.id === id), j = l.findIndex((x) => x.id === alvo);
+    if (k < 0 || j < 0 || k === j) return;
+    l.splice(j, 0, l.splice(k, 1)[0]);
+    persist(); syncTiles(A);
+  }
+  const estrelar = (A, i) => { i.star = !i.star; persist(); syncTiles(A); scheduleLiveChecks(); };
+  let arrastando = null;   // { p, id } do canal sendo arrastado: a lista não é refeita no meio
+  function renderStreamers() {
+    const A = current();
+    $('#lv-st-conta').textContent = S.nacc > 1 ? `Ordem de abertura da conta ${A.i + 1}` : 'Ordem de abertura';
+    $('#lv-copiar').hidden = S.nacc < 2;
+    if (arrastando) return;
+    // a lista é refeita a cada mudança: o foco volta para o mesmo botão (mesmo aria-label) se ele ainda existir
+    const foco = document.activeElement && document.activeElement.closest('.lv-prio') ? document.activeElement.getAttribute('aria-label') : null;
+    const painel = $('#view-lives .lv-cfg[data-aba="streamers"]'), rolagem = painel.scrollTop;
+    for (const p of ['twitch', 'kick']) {
+      const l = A.data[p].filter((i) => !oculto({ p, i }));
+      trocarSeMudou($(`#lv-prio-${p}`), l.length ? l.map((i, k) => {
+        const aberto = A.liveStates.get(i.id)?.open;
+        return el('li', { class: aberto ? 'live' : '', 'data-id': i.id, draggable: 'true' },
+          el('button', { class: 'pega', type: 'button', 'aria-label': `Mover ${i.channel} com as setas para cima e para baixo`, title: 'Arraste, ou use as setas do teclado', text: '⋮⋮' }),
+          el('span', { class: 'n lv-num', text: String(k + 1) }),
+          el('i', { class: 'st', title: aberto ? (A.tiles.has(i.id) ? 'No ar, aberta' : 'No ar, sem vaga') : 'Fora do ar' }),
+          el('span', { class: 'nm', text: i.channel }),
+          semBonusNoJogo(p, i.channel) ? el('span', { class: 'sem', text: 'sem bônus', title: 'Não dá bônus no jogo; abre porque está com a estrela' }) : null,
+          el('button', { class: `star${i.star ? ' on' : ''}`, type: 'button', 'aria-pressed': String(i.star), 'aria-label': `Principal: ${i.channel}`, title: i.star ? 'Principal: abre antes dos outros. Clique para tirar' : 'Marcar como principal', text: i.star ? '★' : '☆',
+            onclick: () => estrelar(A, i) }),
+          el('button', { type: 'button', 'aria-label': `Remover ${i.channel}`, title: 'Remover canal', text: '✕', onclick: () => removerCanais(A, (e) => e.i.id === i.id) }));
+      }) : [el('li', { class: 'vazio', text: 'Nenhum canal ainda.' })], A.i);
+    }
+    const fora = items(A).filter(oculto);
+    $('#lv-ocultos').hidden = !fora.length;
+    $('#lv-ocultos-tirar').textContent = fora.length === 1 ? 'Remover' : `Remover os ${fora.length}`;
+    trocarSeMudou($('#lv-ocultos-lista'), fora.map(({ p, i }) => el('li', {},
+      el('span', { class: `pf ${p}`, text: p === 'kick' ? 'KK' : 'TW' }), i.channel,
+      el('button', { class: 'star', type: 'button', 'aria-label': `Abrir ${i.channel} mesmo assim`, title: 'Abrir mesmo assim', text: '☆', onclick: () => estrelar(A, i) }))), A.i);
+    if (foco) { const b = [...document.querySelectorAll('.lv-prio button')].find((x) => x.getAttribute('aria-label') === foco); if (b && b !== document.activeElement) b.focus({ preventScroll: true }); }
+    painel.scrollTop = rolagem;   // o foco e a lista refeita não podem puxar a tela de volta para cima
+  }
+  /** Arrastar (ou setas no pegador) muda a prioridade. */
+  function setupOrdem(p) {
+    const lista = $(`#lv-prio-${p}`);
+    const marcar = (li) => $$('.alvo', lista).concat(li || []).forEach((x) => x.classList.toggle('alvo', x === li));
+    lista.addEventListener('dragstart', (e) => {
+      const li = e.target.closest && e.target.closest('li[data-id]');
+      if (!li) return;
+      arrastando = { p, id: li.dataset.id };
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', li.dataset.id);
+    });
+    lista.addEventListener('dragover', (e) => {
+      const li = e.target.closest('li[data-id]');
+      if (!li || !arrastando || arrastando.p !== p) return;
+      e.preventDefault();
+      marcar(li);
+    });
+    lista.addEventListener('drop', (e) => {
+      const li = e.target.closest('li[data-id]');
+      if (!li || !arrastando || arrastando.p !== p) return;
+      e.preventDefault();
+      const { id } = arrastando;
+      arrastando = null;
+      moverCanal(current(), p, id, li.dataset.id);
+    });
+    lista.addEventListener('dragend', () => { arrastando = null; marcar(null); scheduleRender(); });
+    lista.addEventListener('keydown', (e) => {
+      if (!e.target.matches('.pega') || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+      e.preventDefault();
+      const li = e.target.closest('li');
+      const vizinho = e.key === 'ArrowUp' ? li.previousElementSibling : li.nextElementSibling;
+      if (vizinho) moverCanal(current(), p, li.dataset.id, vizinho.dataset.id);
+    });
+  }
+  /** As outras contas ficam com a lista desta (mesma ordem e principais). Quem já tinha o canal mantém o bloco e a posição. */
+  async function copiarLista() {
+    const A = current();
+    const outras = activeAccounts().filter((B) => B !== A);
+    if (!outras.length) return;
+    if (!await window.pimConfirmar({ titulo: `Copiar a lista da conta ${A.i + 1}?`, texto: `As contas ${outras.map((B) => B.i + 1).join(', ')} das lives ficam com estes canais, nesta ordem e com os mesmos principais. Os canais que só elas tinham saem da lista.`, ok: 'Copiar', cancelar: 'Cancelar' })) return;
+    for (const B of outras) {
+      for (const p of ['twitch', 'kick']) {
+        const antes = new Map(B.data[p].map((x) => [x.channel, x]));
+        B.data[p] = A.data[p].map((x) => ({ id: antes.get(x.channel)?.id || uid(), channel: x.channel, muted: antes.get(x.channel)?.muted ?? true, star: x.star }));
+      }
+      B.data.ignored = [...A.data.ignored];
+      syncTiles(B);
+    }
+    persist();
+    scheduleLiveChecks();
+    toast('Lista copiada para as outras contas');
+  }
+  function setupAbasLives() {
+    $('#lv-abas').addEventListener('click', (e) => { const b = e.target.closest('button[data-aba]'); if (b) abrirAbaLives(b.dataset.aba); });
+    $('#lv-abas').addEventListener('keydown', (e) => {
+      const abas = $$('#lv-abas button');
+      const k = abas.indexOf(document.activeElement);
+      const ir = { ArrowRight: k + 1, ArrowLeft: k - 1, Home: 0, End: abas.length - 1 }[e.key];
+      if (k < 0 || ir === undefined) return;
+      e.preventDefault();
+      const alvo = abas[(ir + abas.length) % abas.length];
+      alvo.focus(); abrirAbaLives(alvo.dataset.aba);
+    });
+    for (const p of ['twitch', 'kick']) {
+      const input = $(`.lv-cfg input[data-site="${p}"]`);
+      const add = () => { if (!input.value.trim()) return; addChannels(current(), input.value, p); input.value = ''; input.focus(); };
+      $(`.lv-cfg button[data-add="${p}"]`).addEventListener('click', add);
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
+      setupOrdem(p);
+    }
+    $('#lv-ocultos-tirar').addEventListener('click', () => removerCanais(current(), oculto));
+    $('#lv-ocultos-ver').addEventListener('click', () => abrirAbaLives('streamers'));
+    $('#lv-bau').checked = S.bauTwitch;
+    $('#lv-bau').addEventListener('change', (e) => {
+      S.bauTwitch = e.target.checked;
+      persist();
+      eachTile((t) => eachView(t).forEach(aplicarBau));
+      toast(S.bauTwitch ? 'Baú da Twitch: clica sozinho' : 'Baú da Twitch desligado'); renderAbaAtual();
+    });
+    $('#lv-copiar').addEventListener('click', copiarLista);
+  }
+
   // ---------------- Telas (Jogo / Lives / Ajustes), escolhidas na barra lateral ----------------
 
   // "guia" e "automacao" usam a mesma tela do Mercado, cada um com as suas abas
@@ -1207,7 +1376,7 @@
       b.classList.toggle('on', on);
       b.setAttribute('aria-current', on ? 'page' : 'false');
     });
-    if (S.view !== 'lives') collapseAll();
+    if (S.view !== 'lives') { collapseAll(); $('#lv-gaveta').close(); }
     persist();
     if (S.view === 'lives') layout(current());
     if (tela === 'mercado' && window.mercadoGrupo) window.mercadoGrupo(S.view);
@@ -1223,7 +1392,7 @@
   let toastTimer = null;
   // o que o resgate dos pontos (lives-resgate.js) usa daqui
   window.__livesInterno = {
-    el, AC, activeAccounts, findItem, persist, comBonusNoJogo, pokeidleDe, loginOf,
+    el, AC, activeAccounts, current, findItem, persist, abrirAbaLives, comBonusNoJogo, canaisComBonus, pokeidleDe, loginOf,
     toast: (m) => toast(m), avisoNaTela: (a, b) => avisoNaTela(a, b), renderLoginRows: () => renderLoginRows(),
   };
   function toast(msg) {
@@ -1234,17 +1403,7 @@
     toastTimer = setTimeout(() => { t.hidden = true; }, 3000);
   }
 
-  function setTarget(p) {
-    S.target = p;
-    $$('#lv-target button').forEach((b) => { const on = b.dataset.target === p; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-    // o campo diz de qual site é o canal digitado (os dois grupos Kick/Twitch da lateral têm funções diferentes)
-    const nome = p === 'twitch' ? 'Twitch' : 'Kick';
-    $('#lv-input').placeholder = `Canal da ${nome}`;
-    $('#lv-input').setAttribute('aria-label', `Canal da ${nome} ou link`);
-  }
-
-  // o menu aberto cabe inteiro na tela Lives: quando o botão quebra de linha (janela estreita), o painel alinhado à
-  // direita dele ia parar atrás da barra lateral. Aqui ele é empurrado para dentro e encolhe se precisar.
+  // o menu aberto cabe inteiro na tela Lives: perto da borda ele é empurrado para dentro e encolhe se precisar
   const MARGEM_MENU = 8;
   function encaixarMenu(m) {
     const l = $('.lv-menu-list', m);
@@ -1254,15 +1413,13 @@
     const esq = Math.max(tela.left, 0) + MARGEM_MENU, dir = Math.min(tela.right, innerWidth) - MARGEM_MENU;
     const caixa = m.getBoundingClientRect(), r = l.getBoundingClientRect();
     const larg = Math.min(r.width, dir - esq);
-    let x = l.classList.contains('lv-right') ? caixa.right - larg : caixa.left;
-    x = Math.min(Math.max(x, esq), dir - larg);
+    const x = Math.min(Math.max(caixa.left, esq), dir - larg);
     l.style.width = `${larg}px`;
     l.style.left = `${x - caixa.left}px`;
     l.style.right = 'auto';
     const baixo = Math.min(tela.bottom, innerHeight) - MARGEM_MENU;
     if (!l.classList.contains('lv-up')) l.style.maxHeight = `${Math.max(160, baixo - r.top)}px`;
   }
-  // um menu fecha ao clicar fora, mas o painel de otimização fica aberto enquanto você mexe nos controles dele
   function setupMenus() {
     $$('.lv-menu').forEach((m) => $('.lv-menu-btn', m).addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1276,7 +1433,7 @@
     addEventListener('resize', () => $$('.lv-menu.open').forEach(encaixarMenu));
   }
 
-  // navegador que o 🌐 de cada bloco abre (fica nos ajustes do app: o voto no TopIdle usa o mesmo)
+  // navegador que o botão "abrir" de cada bloco abre (fica nos ajustes do app)
   let navegador = 'edge';
   const nomeNavegador = () => ({ edge: 'Edge', chrome: 'Chrome' }[navegador] || 'navegador padrão');
   function pintarNavegador() {
@@ -1297,47 +1454,76 @@
     try { await window.api.setSettings({ navegador }); } catch (_) { /* fica só nesta sessão */ }
   });
 
+  const LIMITES = { twitch: ['maxTwitch', [2, 3, 4, 6, 0], 'Twitch'], kick: ['maxKick', [1, 2, 3, 4, 0], 'Kick'] };   // 0 = sem limite
   function aplicarOpcoes() {
+    $$('#lv-modos input').forEach((r) => { r.checked = r.value === S.modo; });
+    $('#lv-modo-desc').textContent = MODOS[S.modo].desc;
+    $('#lv-modo-nome').textContent = MODOS[S.modo].nome;
     $('#lv-auto').checked = S.autoLives;
     $('#lv-poll').value = String(S.livePoll);
-    $('#lv-quality').value = String(S.quality);
+    for (const d of $$('.lv-limite')) {
+      const [campo, lista, nome] = LIMITES[d.dataset.p];
+      const n = S[campo], k = lista.indexOf(n), demais = n === 0 || n > 2;
+      $('output', d).textContent = n ? `Até ${n}` : 'Sem limite';
+      $('[data-d="-1"]', d).disabled = k <= 0;
+      $('[data-d="1"]', d).disabled = k === lista.length - 1;
+      const nota = $('small', d);
+      nota.textContent = demais ? `A ${nome} costuma contar pontos em só 2 lives por vez em cada conta. Cada uma a mais pesa e quase nunca rende.` : `A ${nome} costuma contar pontos em 2 lives por vez em cada conta.`;
+      nota.classList.toggle('lv-aviso', demais);
+    }
+    // no modo Mínimo estas economias valem todas, mesmo sem estar escolhidas uma a uma
+    $('#lv-quality').value = String(S.ultra ? 160 : S.quality);
     $('#lv-twitch-eco').checked = ecoVideo();
-    $('#lv-kick-eco').checked = S.kickEconomy;
-    $('#lv-max-twitch').value = String(S.maxTwitch);
-    $('#lv-twitch-aviso').hidden = !(S.maxTwitch === 0 || S.maxTwitch > 2);
-    $('#lv-max-kick').value = String(S.maxKick);
-    $('#lv-block').checked = S.blockExtras;
+    $('#lv-kick-eco').checked = S.ultra || S.kickEconomy;
+    $('#lv-block').checked = salvarImagens();
     $('#lv-hide-away').checked = S.hideAway;
-    $('#lv-ultra').checked = S.ultra;
-    for (const id of ['#lv-off', '#cfg-lives-off']) { const c = document.querySelector(id); if (c) c.checked = S.livesOff; }
-    document.querySelector('#view-lives').classList.toggle('lv-off', S.livesOff);
     $('#lv-chat').checked = S.showChat;
-    $('#lv-columns').value = String(S.columns);
+    const c = document.querySelector('#cfg-lives-off');
+    if (c) c.checked = S.livesOff;
+    $('#lv-off').textContent = S.livesOff ? 'Ligar as lives' : 'Desligar as lives';
+    $('#lv-off').classList.toggle('perigo', !S.livesOff);
+    $('#lv-off').classList.toggle('pr', S.livesOff);
+  }
+
+  /** Sai do modo pronto para os ajustes um a um. Vindo do Mínimo, guarda o que ele já economizava: nada fica mais pesado sozinho. */
+  function personalizar() {
+    const eraUltra = S.ultra;
+    if (eraUltra) Object.assign(S, { ultra: false, twitchEco: 'video', kickEconomy: true, quality: 160, blockExtras: true });
+    S.modo = 'personalizado';
+    if (eraUltra) eachTile(reloadTile);
+  }
+  function definirModo(m) {
+    if (m === 'personalizado') { personalizar(); $('#lv-fino').open = true; }
+    else { Object.assign(S, MODOS[m].v, { modo: m }); eachTile(reloadTile); }
+    persist();
+    window.api.setLivesSaver(salvarImagens());
+    syncAll();   // os blocos passam ao tamanho compacto (ou voltam ao normal)
+    aplicarOpcoes();
   }
 
   function setupBar() {
     $$('.rail-btn[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
-    $$('#lv-target button').forEach((b) => b.addEventListener('click', () => setTarget(b.dataset.target)));
-    $$('#lv-filter button').forEach((b) => b.addEventListener('click', () => {
-      S.filtro = b.dataset.f;
-      $$('#lv-filter button').forEach((x) => x.classList.toggle('on', x === b));
-      renderList();
+
+    const gaveta = $('#lv-gaveta');
+    $('#lv-otimizar').addEventListener('click', () => { aplicarOpcoes(); gaveta.showModal(); });
+    $('#lv-gaveta-x').addEventListener('click', () => gaveta.close());
+    gaveta.addEventListener('click', (e) => { if (e.target === gaveta && e.offsetX < 0) gaveta.close(); });   // clique fora, à esquerda
+    gaveta.addEventListener('change', aplicarOpcoes);   // depois do ajuste de cada campo
+    $$('#lv-modos input').forEach((r) => r.addEventListener('change', () => definirModo(r.value)));
+    $$('.lv-limite').forEach((d) => d.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-d]');
+      if (!b) return;
+      const [campo, lista] = LIMITES[d.dataset.p];
+      const novo = lista[lista.indexOf(S[campo]) + Number(b.dataset.d)];
+      if (novo === undefined) return;
+      S[campo] = novo;
+      persist(); syncAll(); aplicarOpcoes();
     }));
-
-    const input = $('#lv-input');
-    const add = () => { addChannels(current(), input.value); input.value = ''; };
-    $('#lv-add').addEventListener('click', add);
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
-
-    const cols = $('#lv-columns');
-    cols.append(el('option', { value: '0', text: 'Auto' }));
-    for (let i = 1; i <= 8; i++) cols.append(el('option', { value: String(i), text: String(i) }));
-    cols.addEventListener('change', () => { S.columns = Number(cols.value) || 0; persist(); activeAccounts().forEach(layout); });
-    $('#lv-reset').addEventListener('click', () => { current().data.frames = {}; persist(); layout(current()); });
 
     $('#lv-chat').addEventListener('change', (e) => { S.showChat = e.target.checked; persist(); activeAccounts().forEach(layout); eachTile((_t, id, A) => applyChatMode(A, id)); });
 
     $('#lv-quality').addEventListener('change', (e) => {
+      personalizar();
       S.quality = Number(e.target.value) || 0;
       persist();
       eachTile((t) => {
@@ -1364,6 +1550,7 @@
     $('#lv-check').addEventListener('click', () => { void checkLivesNow(); });
 
     $('#lv-kick-eco').addEventListener('change', (e) => {
+      personalizar();
       S.kickEconomy = e.target.checked;
       persist();
       eachTile((t, id, A) => {
@@ -1376,24 +1563,18 @@
 
     // Twitch econômica: desligada | vídeo mínimo (conta a view) | só chat compartilhado (sem vídeo)
     $('#lv-twitch-eco').addEventListener('change', (e) => {
+      personalizar();
       S.twitchEco = e.target.checked ? 'video' : 'off';
       persist();
       syncAll();   // os blocos passam ao tamanho compacto (ou voltam ao normal)
       eachTile((tl) => { if (tl.player.__pfSrc.includes('twitch.tv')) applyQuality(tl.player); });
     });
-    $('#lv-max-twitch').addEventListener('change', (e) => { S.maxTwitch = pick(Number(e.target.value), [0, 2, 3, 4, 6], 2); $('#lv-twitch-aviso').hidden = !(S.maxTwitch === 0 || S.maxTwitch > 2); persist(); syncAll(); });
-    $('#lv-max-kick').addEventListener('change', (e) => { S.maxKick = pick(Number(e.target.value), [0, 1, 2, 3, 4], 2); persist(); syncAll(); });
     $('#lv-block').addEventListener('change', (e) => {
+      personalizar();
       S.blockExtras = e.target.checked;
       persist();
       window.api.setLivesSaver(salvarImagens());
       eachTile(reloadTile);   // as páginas abertas recarregam já sem (ou com) as imagens
-    });
-    $('#lv-ultra').addEventListener('change', (e) => {
-      S.ultra = e.target.checked;
-      persist();
-      window.api.setLivesSaver(salvarImagens());
-      eachTile(reloadTile);   // recarrega com a qualidade, as imagens e o vídeo do modo novo
     });
     $('#lv-hide-away').addEventListener('change', (e) => {
       S.hideAway = e.target.checked;
@@ -1403,7 +1584,8 @@
     });
 
     // Lives desligadas (zero consumo): a tela e os Ajustes usam a mesma chave
-    for (const id of ['#lv-off', '#cfg-lives-off']) document.querySelector(id)?.addEventListener('change', (e) => definirLivesOff(e.target.checked));
+    $('#lv-off').addEventListener('click', () => definirLivesOff(!S.livesOff));
+    document.querySelector('#cfg-lives-off')?.addEventListener('change', (e) => definirLivesOff(e.target.checked));
 
     // Entrada nas contas das streams
     $('#lv-accounts').addEventListener('click', showLogin);
@@ -1423,24 +1605,9 @@
     $('#lv-nacc').addEventListener('change', (e) => setAccountCount(e.target.value));
     window.api.onLivesLoginChanged(refreshLogin);
 
-    // Limpar lista: os canais oficiais limpos não voltam sozinhos do jogo; por isso há "Desfazer" por alguns segundos
     $$('[data-clear]').forEach((b) => b.addEventListener('click', () => {
-      const A = current();
-      const w = b.dataset.clear;
-      const antes = { kick: A.data.kick.slice(), twitch: A.data.twitch.slice(), ignored: A.data.ignored.slice() };
-      const removed = items(A).filter((e) => w === 'all' || e.p === w).map((e) => `${e.p}:${e.i.channel}`);
-      if (!removed.length) return;
-      A.data.ignored = [...new Set([...A.data.ignored, ...removed])];
-      if (w === 'kick' || w === 'all') A.data.kick = [];
-      if (w === 'twitch' || w === 'all') A.data.twitch = [];
       $$('.lv-menu').forEach((x) => x.classList.remove('open'));
-      persist();
-      syncTiles(A);
-      window.pimDesfazer(`${removed.length} ${removed.length === 1 ? 'canal removido' : 'canais removidos'} da lista`, () => {
-        Object.assign(A.data, antes);
-        persist();
-        syncTiles(A);
-      });
+      removerCanais(current(), (e) => b.dataset.clear === 'all' || e.p === b.dataset.clear);
     }));
 
     setupMenus();
@@ -1507,8 +1674,8 @@
 
   async function start() {
     setupBar();
+    setupAbasLives();
     aplicarOpcoes();
-    setTarget('kick');
     window.api.setLivesSaver(salvarImagens());
     activeAccounts().forEach(ensureGrid);
     setActive(S.active);

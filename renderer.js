@@ -1,4 +1,15 @@
 const GAME_URL = 'https://pokeidle.io/app';
+// layout novo (faixa das contas e rodapé): declarado no topo porque as contas são montadas antes do resto do arquivo
+const views = document.getElementById('views');
+// estado da conta pela forma (não só pela cor): ● jogando · ◐ voltando sozinha · ▲ precisa de você · ○ fora do jogo
+// a forma do estado (além da cor, para quem não distingue cores): desenhada no CSS por data-forma
+const FORMA_ESTADO = { ativa: 'cheio', espera: 'vazio', recarregando: 'meio', caiu: 'meio', fila: 'meio', semrede: 'meio', redecheia: 'meio', travada: 'alerta', parada: 'alerta', tomada: 'alerta', recusada: 'alerta', banida: 'alerta', excluida: 'alerta', login: 'vazio' };
+const ALERTA_CONTA = {
+  recarregando: ['volta', null], caiu: ['volta', null], fila: ['volta', null], semrede: ['volta', null], redecheia: ['volta', null],
+  travada: ['voce', 'Recarregar agora'], parada: ['voce', 'Recarregar'],
+  tomada: ['voce', null], recusada: ['voce', null], banida: ['voce', null], excluida: ['voce', null],
+};
+const fmtCurto = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
 const STORAGE_KEY = 'pokeidle-multi-state-v1';
 
 const grid = document.getElementById('grid');
@@ -165,6 +176,7 @@ async function aplicarUltra(i) {
 }
 window.definirUltra = (i, liga) => {
   state.cells[i].ultra = !!liga;
+  state.cells[i].autoUltra = false;   // a escolha à mão vale mais que o ULTRA automático de fora da tela
   if (cells[i]) cells[i].ultraFeito = true;
   save();
   aplicarUltra(i);
@@ -173,6 +185,8 @@ window.definirUltra = (i, liga) => {
 // o ULTRA mudou dentro do próprio jogo (o "Voltar ao jogo" da caixa ou as Configurações dele): o app passa a mostrar e guardar o que o jogo já faz
 window.sincronizarUltra = (i, liga) => {
   const c = state.cells[i];
+  // ULTRA ligado pelo app com a conta fora da tela: não vira escolha do jogador; sair dele (pelo app ou pelo jogo) só apaga a marca
+  if (c && c.autoUltra) { if (!liga) { c.autoUltra = false; save(); } return; }
   if (!c || !!c.ultra === liga) return;
   c.ultra = liga;
   if (cells[i]) cells[i].ultraFeito = true;
@@ -271,15 +285,28 @@ window.zoomTodas = (d) => {
   return novo;
 };
 
-// Voto no TopIdle liberado (o jogo informa; ver app-extras.js): um botão na barra da conta, só enquanto dá para votar
-window.mostrarVoto = (i, url, faltam) => {
+// Vote & Ganhe no IdleHub.io (o jogo informa; ver app-extras.js): o botão da barra da conta fica dourado com "Votar" quando o voto está
+// liberado e mostra quanto falta para o próximo enquanto espera. Some sem login no jogo ou com o Vote & Ganhe desligado no servidor.
+const tempoVoto = (ms) => {
+  const min = Math.max(1, Math.ceil(ms / 60000));
+  return min >= 60 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}` : `${min} min`;
+};
+window.mostrarVoto = (i, v) => {
   const ref = cells[i];
   if (!ref || !ref.votoBtn) return;
-  ref.votoBtn.hidden = !url;
-  ref.votoUrl = url || '';
-  const quanto = faltam > 1 ? `faltam ${faltam} votos para o próximo diamante` : faltam === 1 ? 'falta 1 voto para o próximo diamante' : 'cada voto conta para o próximo diamante';
-  ref.votoBtn.title = `Voto no TopIdle liberado (um por dia): ${quanto}. Abre a página de voto no navegador; o nick já vai preenchido e o login do Google é lá`;
-  ref.votoBtn.setAttribute('aria-label', ref.votoBtn.title);
+  const b = ref.votoBtn;
+  b.hidden = !v || !v.url;
+  ref.votoUrl = v && v.url ? v.url : '';
+  if (b.hidden) return;
+  const falta = v.livreEm - Date.now();
+  const livre = falta <= 0;
+  b.classList.toggle('espera', !livre);
+  b.querySelector('.rot').textContent = livre ? 'Votar' : tempoVoto(falta);
+  const proximo = v.faltam > 1 ? `faltam ${v.faltam} votos para o próximo diamante` : v.faltam === 1 ? 'falta 1 voto para o próximo diamante' : '';
+  const total = `${v.votos.toLocaleString('pt-BR')} voto${v.votos === 1 ? '' : 's'} no total`;
+  b.title = `${livre ? 'Voto no IdleHub.io liberado' : `Próximo voto no IdleHub.io em ${tempoVoto(falta)}${falta > 3540000 ? ' min' : ''}`}. ${total}${proximo ? `; ${proximo}` : ''}. `
+    + 'Clique para abrir a página de voto com o nick da conta, numa janela desta conta (na primeira vez, entre no IdleHub com o Google ou o Discord)';
+  b.setAttribute('aria-label', b.title);
 };
 
 function ensureWebview(i) {
@@ -291,6 +318,7 @@ function ensureWebview(i) {
   wv.setAttribute('partition', `persist:conta${i}`);
   wv.setAttribute('webpreferences', 'backgroundThrottling=no');
   wv.setAttribute('src', GAME_URL);
+  ref.carregadaEm = Date.now();
   // página nova (recarregar, tela inicial, sair): a sessão anterior acabou até o jogo avisar de novo
   vigiarConta(i, wv);
   wv.addEventListener('dom-ready', () => {
@@ -339,6 +367,7 @@ const ESTADOS_CONTA = {
   parada: ['Parada', 'A página do jogo caiu várias vezes em 10 min, então o app parou de recarregar. Use Recarregar no menu da conta'],
   ativa: ['Jogando', 'Conectada ao jogo'],
   caiu: ['Reconectando', 'A conexão com o jogo caiu; ele tenta voltar sozinho'],
+  fila: ['Esperando o servidor', 'O servidor do jogo respondeu, mas ainda não deixou a conta entrar. Deixe a conta aberta: ela entra sozinha, e recarregar só recomeça a espera'],
   tomada: ['Aberta em outro lugar', 'O jogo pausou esta sessão porque a conta foi aberta em outro aparelho ou aba. Para voltar a jogar aqui, use "Jogar aqui" no aviso do jogo, no quadro da conta'],
   recusada: ['Conexão recusada', 'O servidor do jogo recusou a conexão desta rede ou provedor e não tenta de novo sozinho. O motivo está no aviso do jogo, no quadro da conta'],
   // avisos do próprio jogo (ver ALERTAS_JOGO em webview-preload.js)
@@ -360,6 +389,7 @@ function marcarEstadoConta(i, estado) {
   ref.estado.textContent = texto;
   ref.estado.title = `${dica}${ref.desde ? `. Rodando há ${tempoRodando(ref.desde)}` : ''}`;
   desenharChips();
+  pintarAlerta(i, estado || 'espera');
 }
 window.marcarEstadoConta = marcarEstadoConta;
 function tempoRodando(desde) {
@@ -373,6 +403,9 @@ setInterval(() => cells.forEach((ref, i) => { if (ref.desde && ref.estado.datase
 // Faixa do topo do Jogo: um chip por conta aberta com o estado dela (clique amplia ou restaura a conta).
 // Enquanto nenhuma conta está jogando, mostra como começar.
 const gbContas = document.getElementById('gb-contas');
+function etiqueta(texto, tipo) { const t = document.createElement('span'); t.className = `gb-tag ${tipo}`; t.textContent = texto; return t; }
+window.addEventListener('economia-mudou', () => desenharChips());
+window.addEventListener('lives-bonus', () => desenharChips());
 const gbDica = document.getElementById('gb-dica');
 function desenharChips() {
   if (!gbContas || cells.length < 4) return;
@@ -392,15 +425,35 @@ function desenharChips() {
     const ponto = document.createElement('i');
     ponto.className = 'px-ponto';
     ponto.setAttribute('aria-hidden', 'true');
+    ponto.dataset.forma = FORMA_ESTADO[est] || 'vazio';
     const nome = document.createElement('b');
     nome.textContent = state.cells[i].name;
     const est2 = document.createElement('small');
     est2.textContent = ref.estado.textContent;
     b.append(ponto, nome, est2);
-    b.addEventListener('click', () => setFocus(foco === String(i) ? -1 : i));
+    // etiquetas da conta: voto liberado (ação, laranja) e Modo Economia
+    const vb = ref.votoBtn;
+    if (vb && !vb.hidden && !vb.classList.contains('espera') && vb.textContent.trim() === 'Votar') b.append(etiqueta('Votar', 'acao'));
+    if (window.economiaDe && window.economiaDe(i)) b.append(etiqueta('ECO', ''));
+    // bônus das lives (o que o jogo informa): horas que ainda valem, ou aviso de live oficial no ar sem bônus pego
+    const lb = window.livesBonusDe ? window.livesBonusDe(i) : null;
+    if (lb) {
+      const ativos = [...lb.tw.ativos, ...lb.kk.ativos];
+      if (ativos.length) {
+        const min = Math.round(Math.max(...ativos.map((x) => x.resta)) / 60000);
+        b.append(etiqueta(`Live ${min >= 60 ? `${Math.floor(min / 60)} h` : `${min} min`}`, ''));
+      } else if (lb.tw.noAr || lb.kk.noAr) b.append(etiqueta('Live no ar', 'acao'));
+    }
+    b.addEventListener('click', () => {
+      // de outra tela: vai para o Jogo e mostra esta conta
+      if (views.dataset.view !== 'pokeidle') { document.querySelector('.rail-btn[data-view="pokeidle"]').click(); if (state.layout > 1) setFocus(i); return; }
+      setFocus(foco === String(i) ? -1 : i);
+    });
     chips.push(b);
   }
-  gbContas.replaceChildren(...chips);
+  // só troca quando algo visível mudou: trocar à toa tira o botão no meio do clique (o clique se perde e a faixa pisca)
+  const assinatura = chips.map((c) => c.outerHTML).join('');
+  if (gbContas.dataset.assinatura !== assinatura) { gbContas.dataset.assinatura = assinatura; gbContas.replaceChildren(...chips); }
   if (gbDica) gbDica.hidden = jogando > 0;
   // "Contas abertas": o título de cada número diz quais contas abrem ou fecham
   for (const s of segButtons) {
@@ -563,15 +616,28 @@ function buildCell(i) {
   pintarEco();
   window.addEventListener('economia-mudou', pintarEco);
 
-  // voto no TopIdle liberado: abre a página de voto que o próprio jogo monta (com o nick da conta) no navegador escolhido
-  const votar = btn('star', 'Voto no TopIdle liberado: vote e a conta ganha diamantes. Abre a página de voto no navegador (o login do Google é lá)', () => {
-    if (ref.votoUrl && window.api.abrirNoNavegador) window.api.abrirNoNavegador(ref.votoUrl);
+  // Vote & Ganhe: abre a página de voto que o próprio jogo monta (com o nick da conta) numa janela com a sessão desta conta
+  const votar = btn('star', 'Vote & Ganhe no IdleHub.io', () => {
+    if (ref.votoUrl && window.api.abrirVoto) window.api.abrirVoto(i, ref.votoUrl);
   }, 'voto', 'Votar');
   votar.hidden = true;
   ref.votoBtn = votar;
 
   bar.append(name, estado, votar, eco, calc, mute, focus, mais, menu);
-  el.append(bar, view);
+  const rodape = document.createElement('div');
+  rodape.className = 'cell-rod';
+  rodape.title = 'Ritmo medido desta conta na sessão (Guia > Farm)';
+  ref.rodape = rodape;
+  pintarRodape(i);
+  // faixa de alerta da conta (layout novo): aparece entre o jogo e o rodapé quando a sessão precisa de atenção
+  const alerta = document.createElement('div');
+  alerta.className = 'cell-alerta';
+  alerta.hidden = true;
+  alerta.setAttribute('role', 'status');
+  ref.alerta = alerta;
+  ref.recarregar = () => { if (ref.wv && ref.wv.__morta) { ref.quedas = []; novoQuadro(i); } else if (ref.wv) ref.wv.reload(); };
+  pintarAlerta(i, ref.estado.dataset.estado);
+  el.append(bar, view, alerta, rodape);
   grid.appendChild(el);
 }
 
@@ -678,6 +744,49 @@ function setFocus(i) {
 }
 if (Number.isInteger(state.focus) && state.focus >= 0) setFocus(state.focus);
 
+// ---------- Contas fora da tela (ideias do Hubzy; opções em Ajustes > Contas e jogo) ----------
+// ULTRA automático: a conta que passa 2 min sem aparecer entra no ULTRA e sai dele assim que volta à tela. Não mexe em quem escolheu o ULTRA
+// à mão. c.autoUltra marca o ULTRA que o app ligou e fica salvo, para o app saber desligá-lo depois de reaberto.
+// Recarga periódica: a conta fora da tela recarrega a cada N minutos (solta a memória que a página junta em horas), nunca numa luta protegida.
+window.pimDesempenho = { ultraFora: false, recargaMin: 0 };   // preenchido por ajustes.js
+const FORA_MS = 2 * 60000;
+function naTela(i) {
+  if (document.visibilityState !== 'visible' || views.dataset.view !== 'pokeidle') return false;
+  return !grid.dataset.focus || grid.dataset.focus === String(i);
+}
+let vigiandoFora = false;
+async function vigiarForaDaTela() {
+  if (vigiandoFora) return;
+  vigiandoFora = true;
+  try {
+    const d = window.pimDesempenho;
+    for (let i = 0; i < state.layout; i++) {
+      const ref = cells[i], c = state.cells[i], wv = ref && ref.wv, agora = Date.now();
+      if (!wv) continue;
+      if (naTela(i)) {
+        ref.foraDesde = null;
+        if (c.autoUltra && await wv.executeJavaScript(ultraScript(false)).catch(() => false)) { c.autoUltra = false; save(); }
+        continue;
+      }
+      ref.foraDesde = ref.foraDesde || agora;
+      if (d.ultraFora && !c.ultra && !c.autoUltra && agora - ref.foraDesde >= FORA_MS) {
+        c.autoUltra = true;
+        save();
+        wv.executeJavaScript(ultraScript(true)).catch(() => { /* carregando: a página nova já abre com a chave gravada */ });
+      }
+      if (d.recargaMin && agora - ref.carregadaEm >= d.recargaMin * 60000 && !(await lutaDe(i)) && ref.wv === wv) {
+        ref.carregadaEm = agora;
+        wv.reload();
+      }
+    }
+  } finally { vigiandoFora = false; }
+}
+setInterval(vigiarForaDaTela, 15000);
+// voltou à tela (ampliar, trocar de tela, abrir a janela): sai do ULTRA automático na hora
+document.addEventListener('visibilitychange', vigiarForaDaTela);
+new MutationObserver(vigiarForaDaTela).observe(views, { attributes: true, attributeFilter: ['data-view'] });
+new MutationObserver(vigiarForaDaTela).observe(grid, { attributes: true, attributeFilter: ['data-focus'] });
+
 // Atalhos (com o foco na janela do app, fora do jogo): Ctrl+1 a Ctrl+4 ampliam/restauram aquela conta; Ctrl+0 mostra todas
 document.addEventListener('keydown', (e) => {
   if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey || !/^[0-4]$/.test(e.key)) return;
@@ -694,4 +803,39 @@ if (window.api && window.api.onTelaCheia) {
   const sair = document.getElementById('sair-tela-cheia');
   window.api.onTelaCheia((sim) => { sair.hidden = !sim; });
   sair.addEventListener('click', () => window.api.sairTelaCheia());
+}
+
+// rodapé de cada conta: XP/h, Coins/h e abates/h medidos na sessão (Guia > Farm); atualiza a cada 30 s
+function pintarRodape(i) {
+  const ref = cells[i];
+  if (!ref || !ref.rodape) return;
+  const t = window.Mercado && window.Mercado.farmTaxas ? window.Mercado.farmTaxas(i) : null;
+  const ok = t && t.tempo >= 60000;
+  const v = (n) => (ok ? fmtCurto.format(n || 0) : '—');
+  const bloco = (rot, val) => { const s = document.createElement('span'); const sm = document.createElement('small'); sm.textContent = rot; const b = document.createElement('b'); b.textContent = val; s.append(sm, b); return s; };
+  ref.rodape.replaceChildren(bloco('XP/h', v(t && t.xpP)), bloco('Coins/h', v(t && t.ouro)), bloco('Abates/h', v(t && t.abates)));
+}
+setInterval(() => cells.forEach((_, i) => pintarRodape(i)), 30000);
+{ const mv = window.mostrarVoto; if (mv) window.mostrarVoto = (i, v) => { mv(i, v); desenharChips(); }; }
+
+// faixa de alerta dentro da conta: ◐ o app resolve sozinho · ▲ precisa de você (com o que fazer)
+function pintarAlerta(i, estado) {
+  const ref = cells[i];
+  if (!ref || !ref.alerta) return;
+  const a = ALERTA_CONTA[estado];
+  ref.el.dataset.alerta = a ? a[0] : '';
+  if (!a) { ref.alerta.hidden = true; ref.alerta.replaceChildren(); return; }
+  const [texto, dica] = ESTADOS_CONTA[estado];
+  const forma = document.createElement('span'); forma.className = 'ca-forma'; forma.dataset.forma = FORMA_ESTADO[estado] || 'alerta'; forma.setAttribute('aria-hidden', 'true');
+  const corpo = document.createElement('span'); corpo.className = 'ca-texto';
+  const b = document.createElement('b'); b.textContent = estado === 'fila' ? texto : a[0] === 'volta' ? `${texto}: o app resolve sozinho` : `${texto}: precisa de você`;
+  const sm = document.createElement('small'); sm.textContent = dica;
+  corpo.append(b, sm);
+  ref.alerta.replaceChildren(forma, corpo);
+  if (a[1]) {
+    const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'btn'; bt.textContent = a[1];
+    bt.addEventListener('click', () => ref.recarregar());
+    ref.alerta.appendChild(bt);
+  }
+  ref.alerta.hidden = false;
 }

@@ -1,4 +1,4 @@
-Extensão '/hunt for PokeIdle' v1.0.23 (pacote do Firefox Add-ons de 21/11/2026), sem alterações no código de src/.
+Extensão '/hunt for PokeIdle' v1.0.31 (pacote do Firefox Add-ons de 04/12/2026), sem alterações no código de src/.
 Créditos: made by Liang. Esta pasta só é lida pelo app; os arquivos de src/ são injetados em cada conta do PokeIdle.
 
 Acréscimos do Pokemulti (fora de src/):
@@ -10,3 +10,6 @@ Acréscimos do Pokemulti (fora de src/):
 
 Para atualizar: baixe o pacote novo (addons.mozilla.org/firefox/addon/hunt-for-pokeidle), substitua os arquivos de src/
 e confira em main.js (HUNT_ORDER) se a ordem dos scripts do manifest mudou.
+- medidas-ponte.js não roda: o mesmo pedido passa pelo webview-preload.js e o main.js lê as medianas e envia o
+  registro anônimo da sessão (hunt-medidas). Ao trocar a versão da extensão, atualize MEDIDAS_EXT no main.js.
+- Desde 12/2026 o jogo tirou shared/herdar-golpes-orre.mjs: o import ao vivo falha e vale o jogo-bundle.js. Mantenha-o em src/.

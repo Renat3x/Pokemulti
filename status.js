@@ -8,7 +8,7 @@
   const HIST_MAX = 240;
   const RAPIDO_MS = 3000;     // tela Ajustes à vista
   const LENTO_MS = 15000;     // fora dela: só o suficiente para manter o gráfico e o alerta
-  const COR = { jogo: '#ffc24d', lives: '#5cc8ff', interface: '#ff9a4d', nucleo: '#8591c2', dividida: '#5a6494' };   // sol, mar, poente e tinta-3 (tokens.css); dividida: tinta-3 mais escura
+  const COR = { jogo: '#ff7a1a', lives: '#d9d9de', interface: '#ffb27a', nucleo: '#8a8a92', dividida: '#55555c' };   // sol, mar, poente e tinta-3 (tokens.css); dividida: tinta-3 mais escura
 
   const gb = (b) => (b / GB).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const mb = (b) => Math.round(b / MB).toLocaleString('pt-BR') + ' MB';

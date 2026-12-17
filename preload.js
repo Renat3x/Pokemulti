@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('api', {
   wishlist: (forcar) => ipcRenderer.invoke('app-wishlist', forcar === true),
   // tela PvP: o meta da semana do tracker do jogo (guardado 12 h)
   pvpMeta: (temporada, faixa, forcar) => ipcRenderer.invoke('pvp-meta', String(temporada || ''), String(faixa || ''), forcar === true),
+  pvpTracker: (tipo, valor) => ipcRenderer.invoke('pvp-tracker', String(tipo || ''), String(valor || '')),
   // versão do app e aviso de versão nova (Ajustes)
   versao: (verificar) => ipcRenderer.invoke('versao', verificar === true),
   baixarVersao: () => ipcRenderer.send('versao-baixar'),
@@ -23,6 +24,9 @@ contextBridge.exposeInMainWorld('api', {
   liveStatus: (platform, channels) => ipcRenderer.invoke('live-status', platform, channels),
   liveStatusDiag: () => ipcRenderer.invoke('live-status-diag'),
   abrirNoNavegador: (url) => ipcRenderer.send('abrir-navegador', String(url)),
+  // Vote & Ganhe: a página de voto do IdleHub numa janela com a sessão da conta, e o aviso de quando ela fecha
+  abrirVoto: (conta, url) => ipcRenderer.send('abrir-voto', Number(conta), String(url)),
+  onVotoFechou: (cb) => ipcRenderer.on('voto-janela-fechou', (_e, conta) => cb(Number(conta))),
   openLiveLogin: (platform, account) => ipcRenderer.send('open-live-login', String(platform), Number(account)),
   clearLivesLogin: (account) => ipcRenderer.invoke('lives-clear-login', Number(account)),
   livesLoginStatus: () => ipcRenderer.invoke('lives-login-status'),

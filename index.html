@@ -21,11 +21,11 @@
         <span class="head" aria-hidden="true"><img src="assets/head.png" alt="" /><canvas id="head-shine" width="256" height="256"></canvas></span>
         <span class="brand-name" id="brand-name" hidden>Pokemulti</span>
       </div>
-      <button type="button" class="rail-btn on" data-view="pokeidle" title="Jogo: as contas do PokeIdle (Ctrl+1 a Ctrl+4 ampliam uma conta)"><i class="ic ic-sword" aria-hidden="true"></i><span>Jogo</span></button>
+      <button type="button" class="rail-btn on" data-view="pokeidle" title="Jogo: as contas do PokeIdle (Ctrl+1 a Ctrl+4 ampliam uma conta)"><i class="ic ic-device-gamepad-2" aria-hidden="true"></i><span>Jogo</span></button>
       <button type="button" class="rail-btn" data-view="lives" title="Lives da Twitch e da Kick, com o bônus de stream"><i class="ic ic-broadcast" aria-hidden="true"></i><span>Lives</span><b class="rail-dot" id="lv-dot" hidden role="img" aria-label="(tem live no ar com bônus que alguma conta ainda não pegou)" title="Tem live oficial no ar com bônus que alguma conta ainda não pegou"></b></button>
       <button type="button" class="rail-btn" data-view="mercado" title="Mercado: metas de preço, catálogo, preços de pokémon e anúncios (só consulta)"><i class="ic ic-shopping-cart" aria-hidden="true"></i><span>Mercado</span><b class="rail-dot" id="mc-dot" hidden role="img" aria-label="(meta de preço encontrada)" title="Uma meta de preço foi encontrada: veja em Metas e avisos"></b></button>
       <button type="button" class="rail-btn" data-view="guia" title="Guia: farm da sessão, hunts e chefes, Bestiário, altar de oferendas e agenda"><i class="ic ic-map" aria-hidden="true"></i><span>Guia</span></button>
-      <button type="button" class="rail-btn" data-view="automacao" title="Automação: caça automática, poção pelo risco e recompra no NPC, conta por conta"><i class="ic ic-target" aria-hidden="true"></i><span>Automação</span></button>
+      <button type="button" class="rail-btn" data-view="automacao" title="Automação: caça automática, poção pelo risco e recompra no NPC, conta por conta"><i class="ic ic-bolt" aria-hidden="true"></i><span>Automação</span></button>
       <button type="button" class="rail-btn" data-view="pvp" title="PvP: monte o time do tabuleiro com os seus pokémon e veja o meta da semana"><i class="ic ic-swords" aria-hidden="true"></i><span>PvP</span></button>
       <span class="rail-sp"></span>
       <button type="button" class="rail-btn" id="sair-tela-cheia" title="Sair da tela cheia (Esc ou F11)" hidden><i class="ic ic-arrows-minimize" aria-hidden="true"></i><span>Sair da<br />tela cheia</span></button>
@@ -34,12 +34,13 @@
 
     <div class="shell">
       <!-- As telas ficam sempre carregadas; a que não está à vista só some (nada para de rodar) -->
+      <!-- faixa das contas: a mesma em todas as telas (estado, voto e Economia de cada conta; clique leva à conta no Jogo) -->
+      <div class="faixa-contas"><div class="gb-contas" id="gb-contas" role="group" aria-label="Estado das contas (clique para ver a conta no Jogo)"></div></div>
       <div class="views" id="views" data-view="pokeidle">
         <!-- Jogo: as contas sobre a paisagem -->
         <div class="main">
           <div class="gamecol">
             <div class="gamebar">
-              <div class="gb-contas" id="gb-contas" role="group" aria-label="Estado das contas (clique para ampliar)"></div>
               <p class="gb-dica" id="gb-dica" hidden title="Entre em cada conta no quadro dela. O login fica salvo só neste computador. Para criar uma conta nova, use um e-mail diferente para cada uma: o jogo não aceita &quot;+&quot; no e-mail (como nome+1@gmail.com).">Entre em cada conta no quadro dela. O login fica salvo só neste computador. Conta nova: um e-mail para cada, sem "+".</p>
               <span class="lv-spacer"></span>
               <span class="gb-rot" id="gb-rot" title="O jogo deixa até 4 contas por pessoa e até 4 conectadas ao mesmo tempo em cada rede (Termos, Multicontas). Contas abertas em outro aparelho da mesma rede entram nessa conta.">Contas abertas</span>
@@ -59,101 +60,33 @@
           </aside>
         </div>
 
-        <!-- Lives: canais à esquerda e blocos de vídeo/chat da Twitch e da Kick à direita -->
+        <!-- Lives: contas em cima, canais que dão bônus à esquerda e os blocos de vídeo/chat da Twitch e da Kick à direita -->
         <section id="view-lives" class="lives-view" aria-label="Lives">
           <header class="tela-topo lv-head" data-faixa="lives">
-            <div class="tt-titulo"><h1>Lives</h1><p>Twitch e Kick abertas para juntar os pontos do canal, que viram horas de bônus no jogo.</p></div>
-            <div id="lv-accpills" class="lv-accpills" role="tablist" aria-label="Contas das lives"></div>
-            <button id="lv-accounts" class="btn" type="button" title="Entrar na Twitch e na Kick e escolher quantas contas usar nas lives"><i class="ic ic-settings" aria-hidden="true"></i> Contas das lives</button>
+            <div class="tt-titulo"><h1 title="Twitch e Kick abertas para juntar os pontos do canal, que viram horas de bônus no jogo">Lives</h1></div>
+            <nav class="mc-abas lv-abas" id="lv-abas" role="tablist" aria-label="Seções das lives">
+              <button type="button" role="tab" data-aba="aovivo" class="on" aria-selected="true">Ao vivo</button>
+              <button type="button" role="tab" data-aba="streamers" aria-selected="false" tabindex="-1">Streamers</button>
+              <button type="button" role="tab" data-aba="resgates" aria-selected="false" tabindex="-1">Resgates</button>
+            </nav>
             <span class="lv-spacer"></span>
             <span id="lv-summary" class="lv-summary" role="status"></span>
+            <span id="lv-prox" class="lv-prox"></span>
             <button id="lv-check" class="btn" type="button" title="Busca os canais do jogo e abre os online, mesmo com o automático desligado"><i class="ic ic-refresh" aria-hidden="true"></i> Verificar agora</button>
-            <div class="lv-menu" id="lv-optmenu">
-              <button class="btn lv-menu-btn" type="button" title="Qualidade, economia e limites das lives"><i class="ic ic-adjustments" aria-hidden="true"></i> Otimização</button>
-              <div class="lv-menu-list lv-opt lv-right" id="lv-opt">
-                <label class="lv-field"><input type="checkbox" class="sw" id="lv-off" /> <span>Lives desligadas<small>Não abre nenhuma live nem consulta canais: consumo zero. Os bônus de stream no topo continuam (vêm do jogo).</small></span></label>
-                <hr />
-                <label class="lv-field"><input type="checkbox" class="sw" id="lv-auto" /> <span>Gerenciar lives automaticamente<small>Abre quando o canal entra no ar e fecha quando sai.</small></span></label>
-                <label class="lv-field lv-sel">Verificar a cada
-                  <select id="lv-poll" aria-label="Intervalo de verificação das lives">
-                    <option value="30">30 s</option><option value="60">1 min</option><option value="120">2 min</option><option value="300">5 min</option>
-                  </select>
-                </label>
-                <label class="lv-field lv-sel" title="Qualidade de todas as lives (menor = menos peso)">Qualidade do vídeo
-                  <select id="lv-quality" aria-label="Qualidade das lives">
-                    <option value="160">Mínima (160p)</option><option value="360">Baixa (360p)</option><option value="480">Média (480p)</option><option value="0">Automática</option>
-                  </select>
-                </label>
-                <hr />
-                <label class="lv-field lv-sel" title="A Twitch costuma contar os pontos de tempo assistido em só 2 lives por vez em cada conta; cada live a mais pesa no PC">Lives da Twitch por conta
-                  <select id="lv-max-twitch" aria-label="Máximo de lives da Twitch abertas por conta">
-                    <option value="2">Até 2</option><option value="3">Até 3</option><option value="4">Até 4</option><option value="6">Até 6</option><option value="0">Sem limite</option>
-                  </select>
-                </label>
-                <small id="lv-twitch-aviso" class="lv-aviso" hidden>A Twitch costuma contar o tempo assistido em só 2 lives por vez em cada conta. Cada live da Twitch a mais gasta uns 300 MB e quase nunca rende pontos.</small>
-                <label class="lv-field lv-sel" title="Até 2 lives por conta costuma bastar: num teste do PokeIdle Deck, a Kick deu pontos em só 2 ao mesmo tempo">Lives da Kick por conta
-                  <select id="lv-max-kick" aria-label="Máximo de lives da Kick abertas por conta">
-                    <option value="1">Até 1</option><option value="2">Até 2</option><option value="3">Até 3</option><option value="4">Até 4</option><option value="0">Sem limite</option>
-                  </select>
-                </label>
-                <label class="lv-field lv-sel" title="O 🌐 de cada bloco e o voto no TopIdle abrem neste navegador">Abrir links no
-                  <select id="lv-navegador" aria-label="Navegador que abre os canais e o voto">
-                    <option value="edge">Edge</option><option value="chrome">Chrome</option><option value="padrao">Navegador padrão</option>
-                  </select>
-                </label>
-                <hr />
-                <div class="lv-opt-actions">
-                  <button id="lv-registro" class="btn" type="button" title="Cada resgate, baú, raid e momento, com a hora, a conta e o canal">Registro dos resgates…</button>
-                </div>
-                <small>O resgate automático de cada conta fica em Contas das lives.</small>
-                <label class="lv-field"><input type="checkbox" class="sw" id="lv-ultra" /> <span>Lives ultra leves<small>Gasta o mínimo de memória: Twitch e Kick na qualidade mínima (160p), sem imagens, vídeo escondido e cada página recarregada a cada 3 h. Continua assistindo de verdade.</small></span></label>
-                <details class="lv-adv">
-                  <summary>Avançado</summary>
-                  <label class="lv-field"><input type="checkbox" class="sw" id="lv-twitch-eco" /> <span>Twitch econômica<small>Com vídeo: 160p, mudo e em blocos compactos. Os pontos do canal continuam vindo.</small></span></label>
-                  <label class="lv-field"><input type="checkbox" class="sw" id="lv-kick-eco" /> <span>Kick econômica<small>Qualidade mínima e chat leve; mantém vídeo, faixa de pontos e resgate.</small></span></label>
-                  <label class="lv-field"><input type="checkbox" class="sw" id="lv-block" /> <span>Bloquear imagens<small>Sem avatares, emotes e selos nas páginas; menos rede e memória. Propaganda e rastreadores já ficam bloqueados sempre.</small></span></label>
-                  <label class="lv-field"><input type="checkbox" class="sw" id="lv-hide-away" /> <span>Esconder o vídeo fora da tela Lives<small>Menos GPU. Se os pontos do canal pararem de subir, desligue.</small></span></label>
-                  <label class="lv-field"><input type="checkbox" class="sw" id="lv-chat" /> <span>Faixa de pontos do chat em cada bloco</span></label>
-                  <label class="lv-field lv-sel">Colunas <select id="lv-columns" aria-label="Colunas"></select></label>
-                  <div class="lv-opt-actions">
-                    <button id="lv-reset" class="btn" type="button" title="Volta todos os blocos desta conta para a grade"><i class="ic ic-layout-grid" aria-hidden="true"></i> Reorganizar blocos</button>
-                    <button id="lv-mute" class="btn" type="button"><i class="ic ic-volume-off" aria-hidden="true"></i> Silenciar todos</button>
-                    <button id="lv-reload" class="btn" type="button" title="Recarregar tudo (use depois de fazer login)"><i class="ic ic-refresh" aria-hidden="true"></i> Recarregar tudo</button>
-                  </div>
-                </details>
-              </div>
-            </div>
-            <button id="lv-lote" class="btn" type="button" title="Resgata vários bônus de uma vez com os pontos de uma conta. Gasta na hora e não tem volta"><i class="ic ic-package" aria-hidden="true"></i> Resgate em lote</button>
+            <button id="lv-otimizar" class="btn" type="button" aria-haspopup="dialog" title="Peso, limites e ajustes das lives"><i class="ic ic-adjustments" aria-hidden="true"></i> Otimização <span id="lv-modo-nome" class="lv-muted"></span></button>
           </header>
-          <!-- bônus de stream de cada conta do PokeIdle, lido do próprio jogo -->
-          <div id="lv-bonus" class="lv-bonus" aria-label="Bônus de stream" hidden></div>
+          <!-- um cartão por conta das lives: login, quantas lives estão rendendo e o bônus de stream da conta do PokeIdle com a mesma Twitch -->
+          <div class="lv-contas" role="group" aria-label="Contas das lives">
+            <div id="lv-accpills" class="lv-accpills"></div>
+            <button id="lv-accounts" class="lv-conta-mais" type="button" title="Entrar na Twitch e na Kick e escolher quantas contas usar"><i class="ic ic-settings" aria-hidden="true"></i> Contas e login</button>
+          </div>
           <div class="lv-body">
             <aside class="lv-side" aria-label="Canais">
-              <div class="lv-addrow">
-                <div class="seg" id="lv-target" role="group" aria-label="Site do canal a adicionar" title="Site do canal a adicionar">
-                  <button type="button" data-target="kick">Kick</button>
-                  <button type="button" data-target="twitch">Twitch</button>
-                </div>
-                <input id="lv-input" class="lv-input" type="text" aria-label="Canal ou link" placeholder="Canal ou link" />
-                <button id="lv-add" class="btn pr" type="button" title="Adicionar canal (vários separados por vírgula)"><i class="ic ic-plus" aria-hidden="true"></i></button>
-              </div>
-              <div class="filtros lv-filter" id="lv-filter" role="group" aria-label="Mostrar na lista" title="Mostrar na lista">
-                <button type="button" data-f="all" class="on">Todos</button>
-                <button type="button" data-f="live">Ao vivo</button>
-                <button type="button" data-f="kick">Kick</button>
-                <button type="button" data-f="twitch">Twitch</button>
-              </div>
+              <h2>Canais que dão bônus</h2>
               <ul id="lv-list" class="lv-list"></ul>
-              <div class="lv-sidefoot">
-                <div class="lv-menu">
-                  <button class="btn lv-menu-btn" type="button">Limpar lista</button>
-                  <div class="lv-menu-list lv-up">
-                    <button type="button" data-clear="kick">Só a Kick</button>
-                    <button type="button" data-clear="twitch">Só a Twitch</button>
-                    <button type="button" data-clear="all">Tudo</button>
-                  </div>
-                </div>
-              </div>
+              <p id="lv-side-resto" class="lv-side-resto"></p>
+              <p class="lv-legenda" aria-hidden="true"><span><i class="st aberta"></i>aberta</span><span><i class="st"></i>no ar, sem vaga</span></p>
+              <button id="lv-ocultos-ver" class="linkbtn" type="button" hidden></button>
             </aside>
             <div class="lv-area">
               <div id="lv-grids" class="lv-grids"></div>
@@ -170,11 +103,124 @@
               </div>
               <div id="lv-empty" class="vazio-cena">
                 <img class="vazio-sprite" src="assets/sprites/25.png" alt="" />
-                <h2 id="lv-empty-title">Adicione canais da Kick ou da Twitch ao lado</h2>
-                <p id="lv-empty-detail">Ex.: xqc, kick.com/canal, twitch.tv/canal</p>
+                <h2 id="lv-empty-title">Nenhuma live aberta no momento</h2>
+                <p id="lv-empty-detail"></p>
               </div>
             </div>
+            <!-- abas de configuração: ficam por cima dos blocos (sem esconder as lives, que seguem tocando e juntando pontos) -->
+            <section class="lv-cfg" data-aba="streamers" aria-label="Streamers" hidden>
+              <div class="lv-cfg-wrap">
+                <div>
+                  <h2 id="lv-st-conta">Ordem de abertura</h2>
+                  <p class="lv-muted">Com mais canais no ar do que vagas, abrem primeiro os principais (★) e depois quem está mais acima. Arraste para mudar.</p>
+                </div>
+                <div class="lv-cfg-cols">
+                  <section class="lv-cfg-card" aria-label="Canais da Twitch">
+                    <h3><span class="pf twitch">Twitch</span></h3>
+                    <div class="lv-addrow"><input class="lv-input" type="text" data-site="twitch" aria-label="Adicionar canal da Twitch" placeholder="Canal ou link (vários com vírgula)" /><button class="btn pr" type="button" data-add="twitch">Adicionar</button></div>
+                    <ol class="lv-prio" id="lv-prio-twitch"></ol>
+                  </section>
+                  <section class="lv-cfg-card" aria-label="Canais da Kick">
+                    <h3><span class="pf kick">Kick</span></h3>
+                    <div class="lv-addrow"><input class="lv-input" type="text" data-site="kick" aria-label="Adicionar canal da Kick" placeholder="Canal ou link (vários com vírgula)" /><button class="btn pr" type="button" data-add="kick">Adicionar</button></div>
+                    <ol class="lv-prio" id="lv-prio-kick"></ol>
+                  </section>
+                </div>
+                <section id="lv-ocultos" class="lv-ocultos" aria-labelledby="lv-ocultos-t" hidden>
+                  <div class="lv-ocultos-topo">
+                    <div><h3 id="lv-ocultos-t">Não dão bônus no jogo</h3><p class="lv-muted">O jogo não tem recompensas ativas nestes canais. Não abrem e ficam fora do Ao vivo. Se a parceria voltar, eles voltam sozinhos. A estrela (☆) abre mesmo assim.</p></div>
+                    <button id="lv-ocultos-tirar" class="btn" type="button"></button>
+                  </div>
+                  <ul id="lv-ocultos-lista"></ul>
+                </section>
+                <div class="lv-opt-actions">
+                  <button id="lv-copiar" class="btn" type="button" title="As outras contas das lives ficam com estes canais, nesta ordem e com os mesmos principais">Usar esta lista nas outras contas</button>
+                  <div class="lv-menu">
+                    <button class="btn lv-menu-btn" type="button">Limpar lista…</button>
+                    <div class="lv-menu-list lv-up">
+                      <button type="button" data-clear="kick">Só a Kick</button>
+                      <button type="button" data-clear="twitch">Só a Twitch</button>
+                      <button type="button" data-clear="all">Tudo</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section class="lv-cfg" data-aba="resgates" aria-label="Resgates" hidden>
+              <div class="lv-cfg-wrap lv-res">
+                <div class="lv-res-principal">
+                  <!-- o lote é a tela (montado em lives-resgate.js) -->
+                  <section id="lv-lote" class="lv-lote" aria-label="Resgatar horas de bônus"></section>
+                  <details id="lv-todos" class="lv-adv" open><summary>Pontos em todos os canais</summary></details>
+                  <details id="lv-autom" class="lv-adv">
+                    <summary id="lv-autom-titulo">Automático: desligado</summary>
+                    <p class="lv-aviso">Estas opções agem no chat sem você. A Twitch e a Kick podem tratar isso como bot: use por sua conta.</p>
+                    <p class="lv-muted">O resgate gasta os pontos do canal no bônus escolhido, sempre o pacote mais barato, só nos canais com as recompensas do PokeIdle ativas e com a live tocando. Se os pontos voltarem (site não vinculado no jogo), para naquele site da conta e avisa aqui.</p>
+                    <div class="lv-cfg-card"><table class="lv-res-tab"><thead><tr><th scope="col">Conta</th><th scope="col">Twitch</th><th scope="col">Kick</th><th scope="col" title="O resgate automático não deixa o saldo do canal ficar abaixo disto">Manter no canal</th><th scope="col">Situação</th></tr></thead><tbody id="lv-res-linhas"></tbody></table></div>
+                    <label class="lv-field"><input type="checkbox" class="sw" id="lv-bau" /> <span>Pegar o baú da Twitch sozinho<small>Clica no baú de pontos do chat quando ele aparece, em todas as contas. A raid e o momento são sempre automáticos.</small></span></label>
+                  </details>
+                </div>
+                <aside id="lv-reg" class="lv-cfg-card lv-reg" aria-label="Registro dos resgates"><h3>Registro</h3></aside>
+              </div>
+            </section>
           </div>
+          <!-- gaveta de otimização -->
+          <dialog id="lv-gaveta" class="lv-gaveta" aria-labelledby="lv-gaveta-t">
+            <header><h2 id="lv-gaveta-t">Otimização</h2><button id="lv-gaveta-x" class="btn lv-icone" type="button" aria-label="Fechar"><i class="ic ic-x" aria-hidden="true"></i></button></header>
+            <div class="lv-gaveta-corpo">
+              <section>
+                <h3 id="lv-modos-t">Quanto as lives pesam no PC</h3>
+                <div id="lv-modos" class="lv-modos" role="radiogroup" aria-labelledby="lv-modos-t">
+                  <label><input type="radio" name="lv-modo" value="minimo" />Mínimo</label>
+                  <label><input type="radio" name="lv-modo" value="leve" />Leve</label>
+                  <label><input type="radio" name="lv-modo" value="normal" />Normal</label>
+                  <label><input type="radio" name="lv-modo" value="personalizado" />Personalizado</label>
+                </div>
+                <p id="lv-modo-desc" class="lv-modo-desc" aria-live="polite"></p>
+              </section>
+              <section>
+                <h3>Abrir e fechar</h3>
+                <label class="lv-field"><input type="checkbox" class="sw" id="lv-auto" /> <span>Abrir quando o canal entra no ar<small>E fechar quando sai.</small></span></label>
+                <label class="lv-field lv-sel">Verificar a cada
+                  <select id="lv-poll">
+                    <option value="30">30 s</option><option value="60">1 min</option><option value="120">2 min</option><option value="300">5 min</option>
+                  </select>
+                </label>
+              </section>
+              <section>
+                <h3>Lives por conta</h3>
+                <div class="lv-limite" role="group" aria-label="Lives da Twitch por conta" data-p="twitch"><span class="pf twitch">Twitch</span><span class="lv-spacer"></span><span class="lv-passo"><button type="button" data-d="-1" aria-label="Menos">−</button><output></output><button type="button" data-d="1" aria-label="Mais">+</button></span><small></small></div>
+                <div class="lv-limite" role="group" aria-label="Lives da Kick por conta" data-p="kick"><span class="pf kick">Kick</span><span class="lv-spacer"></span><span class="lv-passo"><button type="button" data-d="-1" aria-label="Menos">−</button><output></output><button type="button" data-d="1" aria-label="Mais">+</button></span><small></small></div>
+              </section>
+              <section>
+                <h3>Links</h3>
+                <label class="lv-field lv-sel" title="O botão de abrir de cada bloco abre neste navegador">Abrir canais no
+                  <select id="lv-navegador">
+                    <option value="edge">Edge</option><option value="chrome">Chrome</option><option value="padrao">Navegador padrão</option>
+                  </select>
+                </label>
+              </section>
+              <details id="lv-fino" class="lv-adv">
+                <summary>Ajuste fino</summary>
+                <label class="lv-field lv-sel">Qualidade do vídeo
+                  <select id="lv-quality">
+                    <option value="160">Mínima (160p)</option><option value="360">Baixa (360p)</option><option value="480">Média (480p)</option><option value="0">Automática</option>
+                  </select>
+                </label>
+                <label class="lv-field"><input type="checkbox" class="sw" id="lv-twitch-eco" /> <span>Twitch econômica<small>Vídeo a 160p em blocos compactos. Os pontos continuam vindo.</small></span></label>
+                <label class="lv-field"><input type="checkbox" class="sw" id="lv-kick-eco" /> <span>Kick econômica<small>Qualidade mínima e chat leve.</small></span></label>
+                <label class="lv-field"><input type="checkbox" class="sw" id="lv-block" /> <span>Bloquear imagens<small>Sem avatares, emotes e selos nas páginas. Propaganda e rastreadores já ficam bloqueados sempre.</small></span></label>
+                <label class="lv-field"><input type="checkbox" class="sw" id="lv-hide-away" /> <span>Esconder o vídeo fora da tela Lives<small>Menos GPU. Se os pontos pararem de subir, desligue.</small></span></label>
+                <label class="lv-field"><input type="checkbox" class="sw" id="lv-chat" /> <span>Faixa de pontos do chat em cada bloco</span></label>
+              </details>
+            </div>
+            <footer>
+              <button id="lv-mute" class="btn" type="button">Silenciar todas</button>
+              <button id="lv-reload" class="btn" type="button" title="Use depois de fazer login">Recarregar todas</button>
+              <span class="lv-spacer"></span>
+              <button id="lv-off" class="btn" type="button" title="Desligadas: não abre nenhuma live nem consulta canais. Os bônus de stream continuam, porque vêm do jogo."></button>
+            </footer>
+          </dialog>
         </section>
 
         <!-- Mercado: metas de preço e aviso quando uma oferta bate (na comunidade, só consulta) -->
@@ -201,20 +247,32 @@
           </header>
           <div class="aj-wrap">
             <div class="mc-aba" data-aba="metas">
-            <h2 class="aj-sec">Monitor do mercado</h2>
-            <div class="card mc-barra">
-              <label class="mc-campo">Conta que vigia <select id="mc-conta" aria-label="Conta que vigia o mercado"></select></label>
-              <label class="mc-campo" title="Anúncio novo fica 2 minutos retido antes de poder ser comprado: com 30 s o app vê cada um bem antes de liberar, sem pesar no jogo">Verificar a cada
+            <!-- monitor numa faixa só: liga/desliga e o estado primeiro, os ajustes ao lado -->
+            <div class="card mc-monitor" role="group" aria-label="Monitor do mercado">
+              <label class="mc-campo mc-sw mc-liga">Monitorar <input id="mc-ligado" class="sw" type="checkbox" /></label>
+              <div class="mc-estado lv-muted"><span id="mc-estado" role="status"></span> <button id="mc-retomar" class="btn mc-limpar" type="button" hidden>Retomar agora</button></div>
+              <span class="lv-spacer"></span>
+              <label class="mc-campo">Conta <select id="mc-conta" aria-label="Conta que vigia o mercado"></select></label>
+              <label class="mc-campo" title="Anúncio novo fica 2 minutos retido antes de poder ser comprado: com 30 s o app vê cada um bem antes de liberar, sem pesar no jogo">A cada
                 <select id="mc-intervalo" aria-label="Intervalo de verificação do mercado">
                   <option value="15">15 s</option><option value="30">30 s</option><option value="60">1 min</option>
                 </select>
               </label>
               <label class="mc-campo mc-sw">Som no aviso <input id="mc-som" class="sw" type="checkbox" /></label>
-              <label class="mc-campo mc-sw">Monitorar <input id="mc-ligado" class="sw" type="checkbox" /></label>
               <label class="mc-campo mc-sw" title="Com o Mercado da Comunidade aberto no jogo da conta que vigia, o monitor não consulta: cada consulta faz o jogo redesenhar a lista que você está olhando. Volta sozinho quando você fecha o Mercado do jogo">Pausar com o Mercado do jogo aberto <input id="mc-respeitar" class="sw" type="checkbox" /></label>
             </div>
-            <div class="mc-estado lv-muted"><span id="mc-estado" role="status"></span> <button id="mc-retomar" class="btn mc-limpar" type="button" hidden>Retomar agora</button></div>
 
+            <div class="lx lx-dir">
+              <div class="lx-b">
+            <h2 class="aj-sec">Encontrados <button id="mc-limpar" class="btn mc-limpar" type="button">Limpar lista</button></h2>
+            <div id="mc-achados" class="card mc-lista"></div>
+
+            <h2 class="aj-sec">Suas metas</h2>
+            <div id="mc-metas" class="card mc-lista"></div>
+
+            <p class="lv-muted mc-nota">Só consulta: no Mercado da Comunidade o app nunca compra, vende nem cancela nada. Quando uma oferta bate com a meta, avisa (notificação do Windows, som e ponto na barra lateral) e você compra à mão no jogo. Uma conta aberta do jogo faz as consultas ao mercado. Anúncio novo fica 2 minutos retido: o app avisa de novo quando a compra libera, e quem pede nos 3 primeiros segundos entra num sorteio igual para todos (ser rápido não ajuda).</p>
+              </div>
+              <div class="lx-a">
             <h2 class="aj-sec">Nova meta</h2>
             <form id="mc-form" class="card mc-form" autocomplete="off">
               <div class="seg" id="mc-tipo" role="group" aria-label="Tipo de meta"><button type="button" data-t="item">Item</button><button type="button" data-t="pokemon">Pokémon</button></div>
@@ -225,12 +283,10 @@
               </div>
               <div class="mc-campos" data-para="pokemon" hidden>
                 <label class="mc-campo mc-grande">Espécie (opcional)<input id="mc-especie" placeholder="Ex.: Charizard" maxlength="40" /></label>
-                <label class="mc-campo">Potência mínima
-                  <select id="mc-pot"><option value="1">Qualquer</option><option value="2">2+</option><option value="3">3+</option><option value="4">4+</option><option value="5">5</option></select>
-                </label>
-                <label class="mc-campo">Nota mínima<input id="mc-nota" type="number" min="0" max="10" step="0.1" value="0" /></label>
                 <label class="mc-campo mc-sw">Só shiny <input id="mc-shiny" class="sw" type="checkbox" /></label>
                 <label class="mc-campo mc-sw" title="Não avisa de pokémon de Outland (Ancient, Furious e as espécies #2001+) nesta meta">Ignorar Outland <input id="mc-sem-outland" class="sw" type="checkbox" /></label>
+                <details class="mc-mais" open><summary>Faixas (mín. e máx.)</summary><div id="mc-faixas" class="mc-faixas"></div></details>
+                <details class="mc-mais"><summary>IVs (mín. e máx.)</summary><div id="mc-ivs" class="mc-faixas"></div></details>
               </div>
               <div class="mc-campos">
                 <label class="mc-campo">Moeda<select id="mc-moeda"><option value="gold">Coins</option><option value="orb">Gemas</option></select></label>
@@ -247,14 +303,8 @@
               </div>
               <div id="mc-erro" class="mc-erro" role="alert"></div>
             </form>
-
-            <h2 class="aj-sec">Suas metas</h2>
-            <div id="mc-metas" class="card mc-lista"></div>
-
-            <h2 class="aj-sec">Encontrados <button id="mc-limpar" class="btn mc-limpar" type="button">Limpar lista</button></h2>
-            <div id="mc-achados" class="card mc-lista"></div>
-
-            <p class="lv-muted mc-nota">Só consulta: no Mercado da Comunidade o app nunca compra, vende nem cancela nada. Quando uma oferta bate com a meta, avisa (notificação do Windows, som e ponto na barra lateral) e você compra à mão no jogo. Uma conta aberta do jogo faz as consultas ao mercado. Anúncio novo fica 2 minutos retido: o app avisa de novo quando a compra libera, e quem pede nos 3 primeiros segundos entra num sorteio igual para todos (ser rápido não ajuda).</p>
+              </div>
+            </div>
             </div>
 
             <!-- Catálogo: menor preço de cada item e as ofertas de um item -->
@@ -286,6 +336,9 @@
                   <button id="pr-todos" class="btn" type="button" title="Estima o preço de todos os pokémon lidos de uma vez (os normais na moeda escolhida abaixo, os shiny em Gemas)"><i class="ic ic-calculator" aria-hidden="true"></i> <span>Estimar todos</span></button>
                 </div>
                 <div class="mc-campos">
+                  <label class="mc-campo mc-grande">Ficha do jogo (abra a ficha do pokémon e clique em "Copiar p/ ChatGPT")<textarea id="pr-ficha" placeholder="Cole aqui o texto do botão Copiar p/ ChatGPT: os campos abaixo são preenchidos e o preço já é estimado"></textarea></label>
+                </div>
+                <div class="mc-campos">
                   <label class="mc-campo mc-grande">Espécie<input id="pr-especie" placeholder="Ex.: Charizard" maxlength="30" /></label>
                   <label class="mc-campo">Nível<input id="pr-level" type="number" min="1" step="1" placeholder="Ex.: 120" /></label>
                   <label class="mc-campo">Nota<input id="pr-nota" type="text" inputmode="decimal" placeholder="Ex.: 4,2" /></label>
@@ -293,9 +346,12 @@
                     <select id="pr-pot"><option value="1">P1</option><option value="2">P2</option><option value="3">P3</option><option value="4">P4</option><option value="5">P5</option></select>
                   </label>
                   <label class="mc-campo mc-sw">Shiny <input id="pr-shiny" class="sw" type="checkbox" /></label>
+                  <label class="mc-campo mc-sw" title="Soma 10 Z-Move Fragments pelo menor preço de agora no mercado (não vem no texto da ficha)">Z-Move <input id="pr-zmove" class="sw" type="checkbox" /></label>
+                  <label class="mc-campo mc-sw" title="Soma 10 fragmentos de AoE pelo menor preço de agora no mercado (não vem no texto da ficha)">AoE <input id="pr-aoe" class="sw" type="checkbox" /></label>
                   <label class="mc-campo">Moeda<select id="pr-moeda"><option value="orb">Gemas</option><option value="gold">Coins</option></select></label>
                   <button class="btn pr mc-add" type="submit"><i class="ic ic-search" aria-hidden="true"></i> Estimar preço</button>
                 </div>
+                <div id="pr-carga" class="pr-carga" hidden aria-hidden="true"><span><img src="assets/sprites/25.png" alt="" /></span></div>
                 <div id="pr-estado" class="lv-muted mc-estado" role="status"></div>
               </form>
               <div id="pr-resultado" hidden>
@@ -522,18 +578,17 @@
         <!-- PvP: montar o time do tabuleiro com a caixa de uma conta e ver o meta da semana (pvp.js). Só consulta: o time é salvo no jogo -->
         <section id="view-pvp" class="pvp-view" aria-label="PvP">
           <header class="tela-topo pv-topo" data-faixa="pvp">
-            <div class="pv-topo-linha">
-              <div class="tt-titulo"><h1>PvP</h1><p>Monte o time do tabuleiro com os seus pokémon e veja o meta da semana. O app sugere; a luta de verdade você testa no Treinamento do jogo.</p></div>
-              <div class="pv-topo-ctl">
-                <span class="pv-estado" id="pv-estado" role="status"></span>
-                <div class="seg" id="pv-contas" role="group" aria-label="Caixa da conta" title="De qual conta vem a caixa de pokémon"></div>
-                <button type="button" class="btn" id="pv-ler" title="Lê de novo a caixa da conta"><i class="ic ic-refresh" aria-hidden="true"></i>Ler de novo</button>
-              </div>
-            </div>
+            <div class="tt-titulo"><h1 title="Monte o time do tabuleiro com os seus pokémon e veja o meta da semana. O app sugere; a luta de verdade você testa no Treinamento do jogo.">PvP</h1></div>
             <nav class="mc-abas" id="pv-abas" role="tablist" aria-label="Seções do PvP">
               <button type="button" role="tab" data-aba="montar" class="on" aria-selected="true">Montar time</button>
               <button type="button" role="tab" data-aba="meta" aria-selected="false" tabindex="-1">Meta da semana</button>
             </nav>
+            <span class="lv-spacer"></span>
+            <div class="pv-topo-ctl">
+              <span class="pv-estado" id="pv-estado" role="status"></span>
+              <div class="seg" id="pv-contas" role="group" aria-label="Caixa da conta" title="De qual conta vem a caixa de pokémon"></div>
+              <button type="button" class="btn" id="pv-ler" title="Lê de novo a caixa da conta"><i class="ic ic-refresh" aria-hidden="true"></i>Ler de novo</button>
+            </div>
           </header>
 
           <div class="pv-corpo">
@@ -541,13 +596,15 @@
               <div class="pv-montar" id="pv-montar">
                 <div class="pv-col">
                   <div class="pv-card pv-caixa">
-                    <h2 id="pv-caixa-tit">Sua caixa</h2>
+                    <div class="pv-caixa-cab"><h2 id="pv-caixa-tit">Sua caixa</h2><button type="button" class="btn" id="pv-fora-abre" title="Põe na caixa qualquer espécie, com o nível e os status que você quiser, só para testar">Pokémon de fora</button></div>
                     <p class="pv-sub" id="pv-caixa-sub"></p>
                     <div class="pv-caixa-ctl">
-                      <input class="pv-campo" id="pv-busca" type="search" placeholder="Nome ou tipo" aria-label="Buscar na caixa" />
-                      <label class="pv-min">Poder mínimo<input class="pv-campo" id="pv-f-poder" type="search" inputmode="numeric" maxlength="11" placeholder="Ex.: 1.000" autocomplete="off" /></label>
-                      <select class="pv-campo" id="pv-f-funcao" aria-label="Função"><option value="">Todas as funções</option><option value="tanque">🛡️ Tanque (aguenta, luta encostado)</option><option value="perto">🗡️ Dano de perto</option><option value="a2">🏹 Atirador de 2 casas</option><option value="a3">🏹 Atirador de 3 casas</option><option value="a4">🏹 Atirador de 4 casas</option></select>
-                      <select class="pv-campo" id="pv-f-passiva" aria-label="Passiva do PvP"><option value="">Todas as passivas</option><option value="com">Só com passiva</option><option value="sem">Só sem passiva</option></select>
+                      <div class="pv-caixa-busca">
+                        <input class="pv-campo" id="pv-busca" type="search" placeholder="Nome ou tipo" aria-label="Buscar na caixa" />
+                        <input class="pv-campo" id="pv-f-poder" type="search" inputmode="numeric" maxlength="11" placeholder="Poder mín." aria-label="Poder mínimo" title="Só mostra quem tem pelo menos este poder. Ex.: 1.000" autocomplete="off" />
+                      </div>
+                      <select class="pv-campo" id="pv-f-funcao" aria-label="Função"><option value="">Função</option><option value="tanque">Tanque (aguenta, luta encostado)</option><option value="perto">Dano de perto</option><option value="a2">Atirador de 2 casas</option><option value="a3">Atirador de 3 casas</option><option value="a4">Atirador de 4 casas</option></select>
+                      <select class="pv-campo" id="pv-f-passiva" aria-label="Passiva do PvP"><option value="">Passiva</option><option value="com">Só com passiva</option><option value="sem">Só sem passiva</option></select>
                       <div class="filtros" id="pv-f-alc" role="group" aria-label="Alcance">
                         <button type="button" data-a="0" class="on" aria-pressed="true">Todos</button>
                         <button type="button" data-a="1" aria-pressed="false" title="Corpo a corpo: ataca a casa vizinha" aria-label="Corpo a corpo"><i class="ic ic-sword" aria-hidden="true"></i></button>
@@ -567,76 +624,86 @@
                         <span class="pv-adv-tit">Adversário <span id="pv-adv-nome"></span></span>
                         <span class="lv-spacer"></span>
                         <select class="pv-campo pv-adv-form" id="pv-adv-form" aria-label="Formação do adversário" title="Como o adversário se posiciona" hidden></select>
-                        <select class="pv-campo pv-adv-form" id="pv-adv-forca" aria-label="Força do adversário na simulação" title="Na simulação: o adversário com a força típica do Ranqueado, ou nivelado com o seu time (mesmos níveis e mesma força, para uma luta equilibrada)" hidden><option value="jogo">Força do Ranqueado</option><option value="nivelado">Nivelado com o meu time</option></select>
-                        <button type="button" class="btn pv-mini" data-colar title="Traz os pokémon de uma luta copiada do tracker do jogo"><i class="ic ic-clipboard-text" aria-hidden="true"></i>Colar luta do tracker</button>
-                        <button type="button" class="btn pv-mini" id="pv-adv-meta" title="Os 5 mais usados da semana na faixa escolhida em Meta da semana">5 do meta</button>
-                        <button type="button" class="btn pv-mini" id="pv-adv-limpar" hidden><i class="ic ic-eraser" aria-hidden="true"></i>Tirar</button>
+                        <div class="seg pv-forca" id="pv-adv-forca" role="group" aria-label="Força do adversário na simulação" hidden><button type="button" data-forca="jogo" title="Na simulação, o adversário entra com a força típica do Ranqueado, no nível dele">Ranqueado</button><button type="button" data-forca="nivelado" title="Na simulação, cada adversário entra com o nível de um dos seus e a mesma força: luta equilibrada">Nivelado</button></div>
+                        <button type="button" class="btn pv-mini pv-ico" id="pv-adv-copiar" title="Copia o time adversário e as casas dele como texto, para colar em outra conta ou mandar para alguém" aria-label="Copiar o time adversário" hidden><i class="ic ic-copy" aria-hidden="true"></i></button>
+                        <button type="button" class="btn pv-mini pv-ico" id="pv-adv-limpar" title="Limpar o time adversário" aria-label="Limpar o time adversário" hidden><i class="ic ic-eraser" aria-hidden="true"></i></button>
                       </div>
                       <div class="pv-adv-pecas" id="pv-adv-pecas">
-                        <input class="pv-campo pv-adv-busca" id="pv-adv-busca" type="text" list="pv-especies" placeholder="+ Pokémon do adversário" aria-label="Pôr um pokémon no time adversário" autocomplete="off" />
+                        <span class="pv-adv-add">
+                          <input class="pv-campo pv-adv-busca" id="pv-adv-busca" type="text" list="pv-especies" placeholder="+ Pokémon do adversário" aria-label="Pôr um pokémon no time adversário" autocomplete="off" />
+                          <button type="button" class="btn pv-mini" id="pv-adv-status" title="Monta um pokémon com nível, IVs, qualidade e Z-Move escolhidos e põe no time adversário"><i class="ic ic-adjustments" aria-hidden="true"></i>Com status…</button>
+                          <button type="button" class="btn pv-mini" id="pv-jogador" title="Procura um treinador do Ranqueado e traz o time de uma das últimas lutas dele"><i class="ic ic-search" aria-hidden="true"></i>Buscar jogador</button>
+                          <button type="button" class="btn pv-mini" data-colar title="Traz os pokémon de uma luta copiada do tracker do jogo ou de um time copiado no app"><i class="ic ic-clipboard-text" aria-hidden="true"></i>Colar</button>
+                          <button type="button" class="btn pv-mini" id="pv-adv-meta" title="Os 5 mais usados da semana na faixa escolhida em Meta da semana">5 do meta</button>
+                        </span>
                       </div>
                     </div>
                     <div class="pv-mesa-meio">
                       <div class="pv-tab-col">
                         <div class="pv-tab" id="pv-tab" aria-label="Tabuleiro"></div>
-                        <div class="pv-treinador"><i></i>Seu treinador fica aqui, parado na entrada</div>
+                        <div class="pv-tab-rodape">
+                          <span class="pv-treinador"><i></i>Seu treinador fica aqui, parado na entrada</span>
+                          <span class="pv-leg-tab" id="pv-leg-tab" hidden><span class="vant"><i></i>Acerta um adversário com ×2</span><span class="perig"><i></i>Acerta 2+ dos seus com ×2</span></span>
+                        </div>
                       </div>
                       <div class="pv-seu-lado">
                         <div class="pv-mesa-ctl">
                           <span class="pv-adv-tit">Seu lado</span>
-                          <button type="button" class="btn pv-mini" id="pv-do-jogo" hidden title="Traz o time e as casas que estão salvos no PvP do jogo nesta conta"><i class="ic ic-download" aria-hidden="true"></i>Time do jogo</button>
-                          <button type="button" class="btn pv-mini" id="pv-espelhar" title="Vira o seu time de lado: quem está à esquerda vai para a direita"><i class="ic ic-arrows-left-right" aria-hidden="true"></i>Espelhar</button>
-                          <button type="button" class="btn pv-mini" id="pv-limpar"><i class="ic ic-eraser" aria-hidden="true"></i>Limpar</button>
+                          <span class="lv-spacer"></span>
+                          <button type="button" class="btn pv-mini pv-ico" id="pv-espelhar" title="Espelhar: vira o seu time de lado, quem está à esquerda vai para a direita" aria-label="Espelhar o seu lado"><i class="ic ic-arrows-left-right" aria-hidden="true"></i></button>
+                          <button type="button" class="btn pv-mini pv-ico" id="pv-limpar" title="Limpar o seu lado" aria-label="Limpar o seu lado"><i class="ic ic-eraser" aria-hidden="true"></i></button>
                         </div>
                         <div class="pv-mesa-ctl pv-salvos">
                           <select class="pv-campo pv-adv-form" id="pv-salvo" aria-label="Times guardados desta conta" title="Troca para um time guardado"></select>
-                          <button type="button" class="btn pv-mini" id="pv-guardar" title="Guarda o time e as casas de agora com um nome">Guardar time</button>
-                          <button type="button" class="btn pv-mini" id="pv-esquecer" title="Apaga este time guardado (o do tabuleiro continua)" hidden><i class="ic ic-x" aria-hidden="true"></i>Apagar</button>
+                          <button type="button" class="btn pv-mini pv-ico" id="pv-esquecer" title="Apaga este time guardado (o do tabuleiro continua)" aria-label="Apagar este time guardado" hidden><i class="ic ic-x" aria-hidden="true"></i></button>
+                          <button type="button" class="btn pv-mini" id="pv-guardar" title="Guarda o time e as casas de agora com um nome">Guardar</button>
+                        </div>
+                        <div class="pv-mesa-ctl">
+                          <button type="button" class="btn pv-mini" id="pv-do-jogo" hidden title="Traz o time e as casas que estão salvos no PvP do jogo nesta conta"><i class="ic ic-download" aria-hidden="true"></i>Time do jogo</button>
+                          <button type="button" class="btn pv-mini" id="pv-copiar" title="Copia o seu time e as casas dele como texto, para colar em outra conta ou mandar para alguém"><i class="ic ic-copy" aria-hidden="true"></i>Copiar</button>
                         </div>
                         <div class="pv-forms" id="pv-form" role="group" aria-label="Formação do seu lado"></div>
                         <p class="pv-form-desc" id="pv-form-desc"></p>
                       </div>
                     </div>
-                    <p class="pv-dica" id="pv-dica" aria-live="polite"></p>
-                    <div class="pv-sim-barra">
-                      <button type="button" class="btn pr" id="pv-simular" title="Roda 200 lutas entre o seu lado e o adversário, nas casas de agora, e mostra uma delas golpe a golpe"><i class="ic ic-swords" aria-hidden="true"></i>Simular luta</button>
-                      <span class="pv-sim-nota">200 lutas com as casas de agora · acerta o vencedor em ~7 de 10 lutas reais</span>
+                    <div class="pv-mesa-pe">
+                      <button type="button" class="btn pr" id="pv-simular" title="Roda 200 lutas entre o seu lado e o adversário, nas casas de agora, e mostra uma delas golpe a golpe. Acerta o vencedor em ~7 de 10 lutas reais."><i class="ic ic-swords" aria-hidden="true"></i>Simular luta</button>
+                      <p class="pv-dica" id="pv-dica" aria-live="polite"></p>
                     </div>
                     <datalist id="pv-especies"></datalist>
                   </div>
                 </div>
 
-                <div class="pv-col rola">
-                  <div class="pv-card">
-                    <h2 id="pv-time-tit">Seu time</h2>
-                    <div class="pv-resumo" id="pv-resumo"></div>
-                    <div class="pv-membros" id="pv-time" aria-label="Seu time"></div>
+                <button type="button" class="pv-lado-tog" id="pv-lado-tog" aria-expanded="false" aria-controls="pv-lado" title="Mostra a análise do time: seu time, o adversário, a sua caixa e o meta"><i class="ic ic-chevron-down" aria-hidden="true"></i><span>Análise do time</span><b id="pv-lado-res"></b></button>
+                <div class="pv-col rola" id="pv-lado" aria-label="Análise do time" tabindex="-1">
+                  <div class="pv-lado-cab">
+                    <button type="button" class="pv-recolher" id="pv-recolher-tudo"><i class="ic ic-chevron-down" aria-hidden="true"></i><span>Recolher tudo</span></button>
                   </div>
-                  <div class="pv-card" id="pv-contra-card" hidden>
-                    <h2>Contra o adversário</h2>
-                    <p class="pv-sub" id="pv-contra-sub"></p>
-                    <div class="pv-sug" id="pv-contra"></div>
-                  </div>
-                  <div class="pv-card">
-                    <h2>Trocas da caixa</h2>
-                    <p class="pv-sub">Para cada um do time: quem da sua caixa faz a mesma função com mais poder, e quem faria outra função que o time não tem</p>
-                    <div class="pv-sug" id="pv-trocas"></div>
-                  </div>
-                  <div class="pv-card">
-                    <h2>Para completar o time</h2>
-                    <p class="pv-sub">Da sua caixa, pelo que falta no time e pelo meta da semana</p>
-                    <div class="pv-sug" id="pv-sug"></div>
-                  </div>
-                  <div class="pv-card">
-                    <h2>Ameaças do meta</h2>
-                    <p class="pv-sub">Os mais usados da semana que acertam vários do seu time com ×2</p>
-                    <div class="pv-sug" id="pv-ameacas"></div>
-                  </div>
-                  <div class="pv-card">
-                    <h2>O que caçar</h2>
-                    <p class="pv-sub">Do meta, entram bem neste time e não estão na sua caixa</p>
-                    <div class="pv-sug" id="pv-cacar"></div>
-                  </div>
+                  <section class="pv-card pv-sec" data-sec="time">
+                    <h2><button type="button" class="pv-sec-cab" aria-expanded="true" aria-controls="pv-sec-time"><span>Seu time</span><span class="pv-sec-res" id="pv-res-time"></span><i class="ic ic-chevron-down" aria-hidden="true"></i></button></h2>
+                    <div class="pv-sec-corpo" id="pv-sec-time">
+                      <div class="pv-resumo" id="pv-resumo"></div>
+                      <div class="pv-membros" id="pv-time" aria-label="Seu time"></div>
+                    </div>
+                  </section>
+                  <section class="pv-card pv-sec" data-sec="contra" id="pv-contra-card" hidden>
+                    <h2><button type="button" class="pv-sec-cab" aria-expanded="true" aria-controls="pv-sec-contra" title="Pelos tipos: quem do seu time acerta cada adversário com ×2, e quem leva ×2 dele"><span>Contra o adversário</span><span class="pv-sec-res" id="pv-res-contra"></span><i class="ic ic-chevron-down" aria-hidden="true"></i></button></h2>
+                    <div class="pv-sec-corpo pv-sug" id="pv-sec-contra"><div id="pv-contra"></div></div>
+                  </section>
+                  <section class="pv-card pv-sec" data-sec="caixa">
+                    <h2><button type="button" class="pv-sec-cab" aria-expanded="true" aria-controls="pv-sec-caixa" title="Da sua caixa: quem completa o que falta no time, e quem faz a função de um membro com mais poder"><span>Da sua caixa</span><span class="pv-sec-res" id="pv-res-caixa"></span><i class="ic ic-chevron-down" aria-hidden="true"></i></button></h2>
+                    <div class="pv-sec-corpo pv-sug" id="pv-sec-caixa">
+                      <div class="pv-grupo" id="pv-g-sug"><h3>Completar</h3><div id="pv-sug"></div></div>
+                      <div class="pv-grupo" id="pv-g-trocas"><h3>Trocar</h3><div id="pv-trocas"></div></div>
+                    </div>
+                  </section>
+                  <section class="pv-card pv-sec" data-sec="meta">
+                    <h2><button type="button" class="pv-sec-cab" aria-expanded="true" aria-controls="pv-sec-meta" title="Do meta da semana: quem acerta vários do seu time com ×2, e quem entraria bem e você ainda não tem"><span>Do meta</span><span class="pv-sec-res" id="pv-res-meta"></span><i class="ic ic-chevron-down" aria-hidden="true"></i></button></h2>
+                    <div class="pv-sec-corpo pv-sug" id="pv-sec-meta">
+                      <div class="pv-grupo"><h3>Ameaças</h3><div id="pv-ameacas"></div></div>
+                      <div class="pv-grupo"><h3>Caçar</h3><div id="pv-cacar"></div></div>
+                    </div>
+                  </section>
                 </div>
               </div>
               <div class="pv-sem-conta" id="pv-sem-conta" hidden></div>
@@ -646,7 +713,7 @@
               <div class="pv-meta">
                 <div class="pv-meta-inner">
                   <div class="pv-meta-ctl">
-                    <div class="seg" id="pv-faixa" role="group" aria-label="Faixa de rank">
+                    <div class="filtros" id="pv-faixa" role="group" aria-label="Faixa de rank">
                       <button type="button" data-f="todas" class="on" aria-pressed="true">Todas</button>
                       <button type="button" data-f="bronze" aria-pressed="false">Bronze</button>
                       <button type="button" data-f="prata" aria-pressed="false">Prata</button>
@@ -666,7 +733,8 @@
                     <select class="pv-campo pv-temporada" id="pv-temporada" aria-label="Temporada"></select>
                   </div>
                   <p class="pv-meta-estado" id="pv-meta-estado" role="status"></p>
-                  <dl class="pv-glossario" aria-label="O que cada coluna quer dizer">
+                  <button type="button" class="pv-recolher pv-leg-tog abrir" id="pv-leg-tog" aria-expanded="false" aria-controls="pv-glossario"><i class="ic ic-chevron-down" aria-hidden="true"></i><span>Legenda das colunas</span></button>
+                  <dl class="pv-glossario" id="pv-glossario" aria-label="O que cada coluna quer dizer" hidden>
                     <div><dt>Partidas</dt><dd>Quantas vezes a espécie entrou numa luta na semana, somando todos os jogadores.</dd></div>
                     <div><dt>Vitórias</dt><dd>Em quantas dessas lutas o time dela ganhou. Perto de 50% é o normal: verde a partir de 52%, laranja até 48%.</dd></div>
                     <div><dt>Dano por entrada</dt><dd>Quanto de vida ela tira dos adversários, em média, em cada luta.</dd></div>
@@ -699,7 +767,7 @@
         <!-- Ajustes: do que se mexe mais ao que se consulta (janela, lives, contas, desempenho, sobre) -->
         <section id="view-ajustes" class="ajustes-view" aria-label="Ajustes">
           <header class="tela-topo coluna" data-faixa="ajustes">
-            <div class="tt-titulo"><h1>Ajustes</h1><p>Como a janela abre, as lives, o Modo Economia e o ULTRA de cada conta e quanto o app gasta do PC.</p></div>
+            <div class="tt-titulo"><h1 title="Como a janela abre, as lives, o Modo Economia e o ULTRA de cada conta e quanto o app gasta do PC.">Ajustes</h1></div>
           </header>
           <div class="aj-wrap">
             <div class="card aj-nova" id="aj-nova" role="status" hidden><span><b id="aj-nova-titulo"></b><small id="aj-nova-texto"></small></span><button type="button" class="btn pr" id="aj-nova-baixar">Abrir a página para baixar</button></div>
@@ -714,7 +782,7 @@
             <h2 class="aj-sec">Lives</h2>
             <div class="card aj-lista">
               <label class="aj-linha"><span>Lives desligadas<small>Não abre nenhuma live nem consulta canais (consumo zero). O painel de bônus no topo da tela Lives continua, porque vem do próprio jogo. O bônus já resgatado segue até o prazo, mas os pontos do canal só sobem com o vídeo tocando (aqui ou em outro lugar).</small></span><input id="cfg-lives-off" class="sw" type="checkbox" /></label>
-              <label class="aj-linha"><span>Abrir links no<small>O 🌐 de cada bloco das lives e o botão Votar (TopIdle) abrem neste navegador. É a mesma escolha de Lives > Otimização.</small></span>
+              <label class="aj-linha"><span>Abrir links no<small>O botão <i class="ic ic-external-link" aria-label="abrir"></i> de cada bloco das lives abre neste navegador. É a mesma escolha de Lives > Otimização.</small></span>
                 <select id="cfg-navegador" aria-label="Navegador que abre os canais e o voto"><option value="edge">Edge</option><option value="chrome">Chrome</option><option value="padrao">Navegador padrão</option></select></label>
             </div>
 
@@ -726,6 +794,9 @@
                 <select id="cfg-quadros" aria-label="Quadros do mapa por segundo"><option value="60">Sem limite</option><option value="30">30 por segundo</option><option value="20">20 por segundo</option><option value="15">15 por segundo</option><option value="10">10 por segundo</option></select></label>
               <label class="aj-linha"><span>Sprites animados<small>De quanto em quanto tempo os Pokémon da equipe, das listas e do Mercado trocam de quadro. Cada conta tem mais de cem deles. Mais devagar vale na hora; mais rápido pega nos sprites novos ou ao recarregar a conta.</small></span>
                 <select id="cfg-sprites" aria-label="Velocidade dos sprites animados"><option value="220">Normal (como o jogo)</option><option value="440">Lento</option><option value="660">Bem lento</option><option value="1000">Muito lento</option><option value="1500">Quase parados</option></select></label>
+              <label class="aj-linha"><span>ULTRA nas contas fora da tela<small>A conta que passa 2 minutos sem aparecer (outra ampliada, outra tela do app ou a janela escondida) entra no Modo ULTRA Economia e sai dele quando volta à tela. A caça continua. Não mexe nas contas em que você ligou o ULTRA à mão.</small></span><input id="cfg-ultra-fora" class="sw" type="checkbox" /></label>
+              <label class="aj-linha"><span>Recarregar as contas fora da tela<small>Com as horas a página do jogo junta memória; recarregar devolve. Só recarrega a conta que não está na tela e nunca no boss, no Safari ou na Arena Mística (espera a luta acabar).</small></span>
+                <select id="cfg-recarga" aria-label="Recarregar as contas fora da tela"><option value="0">Nunca</option><option value="30">A cada 30 min</option><option value="60">A cada 1 h</option><option value="120">A cada 2 h</option><option value="240">A cada 4 h</option><option value="480">A cada 8 h</option><option value="720">A cada 12 h</option><option value="1440">A cada 24 h</option></select></label>
             </div>
             <div class="card aj-lista" id="aj-contas"></div>
 
@@ -782,7 +853,6 @@
     </div>
   </div>
 
-  <div id="lv-shield" hidden></div>
   <div id="lv-toast" role="status" aria-live="polite" hidden></div>
   <div id="aviso-buff" class="aviso-buff" role="alert" hidden></div>
 
@@ -820,6 +890,7 @@
   <script src="data/evolution.js"></script>
   <script src="data/pvp-passivas.js"></script>
   <script src="wiki-regras.js"></script>
+  <script src="layout-abas.js"></script>
   <script src="mercado.js"></script>
   <script src="mercado-abas.js"></script>
   <script src="mercado-agenda.js"></script>
