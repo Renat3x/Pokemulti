@@ -63,8 +63,9 @@
   const nasFaixas = (m, o) => Object.entries(m.faixas).every(([k, par]) => naFaixa(valorDaFaixa(o, k), par));
   function metaValida(m) {
     if (!m || typeof m !== 'object' || !['item', 'pokemon'].includes(m.tipo) || !['gold', 'orb'].includes(m.moeda)) return null;
-    const max = Math.round(num(m.max, 1, 1e12, 0));
-    if (!max) return null;
+    const max = m.max ? Math.round(num(m.max, 1, 1e12, 0)) : 0;
+    const desconto = m.tipo === 'pokemon' ? Math.round(num(m.desconto, 0, 90, 0)) : 0;   // só avisa a partir de X% abaixo do mercado
+    if (!max && !desconto) return null;   // com desconto, o preço máximo é opcional (0 = sem teto)
     const meta = { id: String(m.id || '').slice(0, 20) || Math.random().toString(36).slice(2, 10), tipo: m.tipo, moeda: m.moeda, max, ativa: m.ativa !== false };
     if (m.tipo === 'item') {
       meta.itemId = Math.round(num(m.itemId, 1, 1e9, 0));
@@ -75,6 +76,7 @@
       meta.shiny = m.shiny === true;
       meta.semOutland = m.semOutland === true;
       meta.faixas = faixasValidas(m);
+      if (desconto) meta.desconto = desconto;
     }
     return meta;
   }
@@ -178,6 +180,12 @@
       add({ tipo: 'pokemon', ordem: 'recentes', moeda: '' });
       for (const moeda of moedasPoke) add({ tipo: 'pokemon', ordem: 'menor_preco', moeda });
       for (const m of pokes) {
+        // meta com desconto: a boa oferta pode não estar entre as mais baratas, então olha também as mais recentes com os mesmos filtros.
+        // As vendas da espécie são postas em dia antes (de 30 em 30 min, na fila lenta da aba Preços).
+        if (m.desconto) {
+          add({ tipo: 'pokemon', ordem: 'recentes', moeda: m.moeda, busca: m.especie, soShiny: m.shiny, semOutland: m.semOutland, faixas: m.faixas });
+          if (m.especie && window.MercadoPrecos && algumaJogando() && !(S.respeitar && mercadoDoJogoAberto)) window.MercadoPrecos.sincronizar(m.especie, m.moeda, m.shiny).catch(() => {});
+        }
         // com faixas, um pedido só com todos os filtros da meta: a primeira página já traz os mais baratos que servem
         if (Object.keys(m.faixas).length) {
           add({ tipo: 'pokemon', ordem: 'menor_preco', moeda: m.moeda, busca: m.especie, soShiny: m.shiny, semOutland: m.semOutland, faixas: m.faixas });
@@ -307,20 +315,38 @@
   // pokémon de Outland: espécies do catálogo #2001 em diante (e as variantes "Ancient" e "Furious", que nunca existem fora dela)
   const ehOutland = (o) => (o.especie >= 2001 && o.especie < 3000) || /^(ancient|furious) /i.test(o.poke || '');   // #2001 a #2999; as Megas são #3000+ e NÃO são Outland
   function casa(m, o) {
-    if (!o || o.moeda !== m.moeda || !(o.preco > 0) || o.preco > m.max) return false;
+    if (!o || o.moeda !== m.moeda || !(o.preco > 0) || (m.max && o.preco > m.max)) return false;
     if (m.tipo === 'item') return !o.poke && o.itemId === m.itemId && o.qtd >= m.qtd;
     if (m.semOutland && ehOutland(o)) return false;
     return !!o.poke && (!m.especie || o.poke.toLowerCase().includes(m.especie)) && (!m.shiny || o.shiny) && nasFaixas(m, o);
   }
+  // a meta com desconto só vale com o veredito calculado: sem vendas para comparar, a oferta espera (não conta como vista)
+  const temDesconto = (m, v) => !m.desconto || (!!v && v.pct !== null && v.pct >= m.desconto);
+  const precoVeredito = (v, moeda) => (v.tipo === 'sem' ? '' : ` · ${explicarVeredito(v, moeda)}`);
+  function explicarVeredito(v, moeda) {
+    if (v.tipo === 'sem') return 'Ainda não há vendas parecidas suficientes para comparar o preço';
+    const quanto = v.pct < -100 ? `${fmt(Math.round((1 - v.pct / 100) * 10) / 10)} vezes o preço do mercado` : v.pct ? `${Math.abs(v.pct)}% ${v.pct > 0 ? 'abaixo' : 'acima'} do mercado` : v.grupos ? 'esta espécie vende em dois preços bem diferentes' : 'no preço do mercado';
+    return `${quanto} (${v.grupos ? (v.tipo === 'caro' ? 'grupo mais caro: ' : 'grupo mais barato: ') : ''}${fmt(v.ref)} ${MOEDA[moeda]}, ${fmt(v.vendas)} vendas)`;
+  }
   // relógio do servidor de cada conta (vem junto do saldo): a retenção de 2 min dos anúncios novos é medida por ele
   const offsets = [0, 0, 0, 0];
   const agoraServidor = (conta) => Date.now() - (offsets[conta] || 0);
-  function avaliar(conta, ofertas) {
+  async function avaliar(conta, ofertas) {
+    // o poder PvE das ofertas que interessam: com ele, o preço compara com o mercado todo e não só com a mesma espécie
+    if (window.MercadoPrecos) {
+      const pokes = ofertas.filter((o) => o && o.poke && !vistos.has(o.id) && S.metas.some((m) => m.ativa && casa(m, o)));
+      if (pokes.length) { try { await window.MercadoPrecos.preparar(pokes); } catch (_) { /* compara só com a mesma espécie */ } }
+    }
     const novos = [];
     const retidos = [];
     for (const o of ofertas) {
       if (!o || !Number.isFinite(o.id) || vistos.has(o.id)) continue;
-      const meta = S.metas.find((m) => m.ativa && casa(m, o));
+      const servem = S.metas.filter((m) => m.ativa && casa(m, o));
+      if (!servem.length) continue;
+      // pokémon: compara com as vendas guardadas (aba Preços de pokémon)
+      let v = null;
+      if (o.poke && window.MercadoPrecos) { try { v = window.MercadoPrecos.avaliarOferta(o); } catch (_) { v = null; } }
+      const meta = servem.find((m) => temDesconto(m, v));
       if (!meta) continue;
       vistos.add(o.id);
       const nome = meta.tipo === 'item' ? nomeItem(o.itemId) : `${o.shiny ? '✨ ' : ''}${o.poke}${o.level ? ` Nv ${fmt(o.level)}` : ''}${o.potencia > 1 ? ` P${o.potencia}` : ''}${o.nota ? ` · nota ${o.nota}` : ''}`;
@@ -328,11 +354,8 @@
       // anúncio novo fica 2 min retido; quem pede nos 3 s da liberação entra num sorteio igual para todos (velocidade não ajuda)
       const falta = o.liberaEm ? o.liberaEm - agoraServidor(conta) : 0;
       const retencao = falta > 1000 ? ` · libera em ${Math.ceil(falta / 1000)} s` : '';
-      // pokémon: compara com o preço estimado pelas vendas guardadas (aba Preços de pokémon); sem base suficiente, não diz nada
-      let selo = '';
-      if (meta.tipo === 'pokemon' && window.MercadoPrecos) { try { selo = window.MercadoPrecos.seloOferta(o); } catch (_) { selo = ''; } }
-      const texto = `${nome}${unid} por ${fmt(o.preco)} ${MOEDA[o.moeda]}${selo}${o.vendedor ? ` · vendedor ${o.vendedor}` : ''}${retencao}`;
-      const achado = { t: Date.now(), conta, oferta: o.id, texto, meta: meta.tipo === 'item' ? nomeItem(meta.itemId) : descricaoPokemon(meta) };
+      const texto = `${nome}${unid} por ${fmt(o.preco)} ${MOEDA[o.moeda]}${v ? precoVeredito(v, o.moeda) : ''}${o.vendedor ? ` · vendedor ${o.vendedor}` : ''}${retencao}`;
+      const achado = { t: Date.now(), conta, oferta: o.id, texto, meta: meta.tipo === 'item' ? nomeItem(meta.itemId) : descricaoPokemon(meta), ...(o.poke && o.shiny ? { shiny: true } : {}), ...(v ? { veredito: v.tipo, rotulo: v.rotulo } : {}) };
       novos.push(achado);
       if (falta > 1000 && falta < 10 * 60 * 1000) retidos.push({ achado, falta });
     }
@@ -362,7 +385,7 @@
   }
   function avisar(novos) {
     const primeiro = novos[0];
-    const corpo = `${primeiro.texto}${novos.length > 1 ? ` (e mais ${novos.length - 1})` : ''}`;
+    const corpo = `${primeiro.rotulo && primeiro.veredito !== 'sem' ? `${primeiro.rotulo}: ` : ''}${primeiro.texto}${novos.length > 1 ? ` (e mais ${novos.length - 1})` : ''}`;
     if (window.api && window.api.buffAviso) window.api.buffAviso('Meta no mercado', corpo).catch(() => {});
     if (S.som) bipe();
     if (vistaAtual() !== 'mercado') $('#mc-dot').hidden = false;
@@ -382,6 +405,7 @@
     const partes = [m.especie ? m.especie.charAt(0).toUpperCase() + m.especie.slice(1) : 'Qualquer pokémon'];
     if (m.shiny) partes.push('shiny');
     if (m.semOutland) partes.push('sem Outland');
+    if (m.desconto) partes.push(`${m.desconto}% abaixo do mercado`);
     for (const [k, nome, , , , iv] of FAIXAS) {
       if (!m.faixas[k]) continue;
       const [min, max] = m.faixas[k];
@@ -478,15 +502,28 @@
     return caixa;
   }
 
+  // shiny se destaca em Encontrados e em Suas metas: barra e fundo dourados na linha e a etiqueta "Shiny" (não depende só da cor)
+  function chipShiny() {
+    const chip = el('span', 'chip mc-shiny');
+    const ic = el('i', 'ic ic-sparkles'); ic.setAttribute('aria-hidden', 'true');
+    chip.append(ic, 'Shiny');
+    return chip;
+  }
+  // as ofertas guardadas antes de 24/12/2026 não têm a marca, só o ✨ no começo do texto
+  const achadoShiny = (a) => a.shiny === true || a.texto.startsWith('✨');
+
   function desenharMetas() {
     const caixa = $('#mc-metas');
     limpar(caixa);
     if (!S.metas.length) { caixa.appendChild(vazioComSprite(52, 'Nenhuma meta ainda', 'Crie uma em Nova meta, ao lado: item ou pokémon e o preço máximo que você pagaria.')); return; }
     for (const m of S.metas) {
-      const linha = el('div', `mc-linha${m.ativa ? '' : ' off'}`);
+      const soShiny = m.tipo === 'pokemon' && m.shiny;
+      const linha = el('div', `mc-linha${soShiny ? ' shiny' : ''}${m.ativa ? '' : ' off'}`);
       const info = el('div', 'mc-info');
-      info.appendChild(el('b', '', m.tipo === 'item' ? nomeItem(m.itemId) : descricaoPokemon(m)));
-      let detalhe = `até ${fmt(m.max)}${m.max >= 1000 ? ` (${abreviar(m.max)})` : ''} ${MOEDA[m.moeda]}${m.tipo === 'item' && m.qtd > 1 ? ` · mín. ${fmt(m.qtd)} un.` : ''}`;
+      const nomeMeta = el('b', '', m.tipo === 'item' ? nomeItem(m.itemId) : descricaoPokemon(m));
+      if (soShiny) nomeMeta.prepend(chipShiny());
+      info.appendChild(nomeMeta);
+      let detalhe = `${m.max ? `até ${fmt(m.max)}${m.max >= 1000 ? ` (${abreviar(m.max)})` : ''} ` : 'sem preço máximo, em '}${MOEDA[m.moeda]}${m.tipo === 'item' && m.qtd > 1 ? ` · mín. ${fmt(m.qtd)} un.` : ''}`;
       if (m.tipo === 'item' && FORA_DO_MERCADO.has(m.itemId)) {
         detalhe += ' · este item não vai mais à vitrine do Mercado da Comunidade: a meta nunca vai avisar. Pode apagar.';
         linha.classList.add('off');
@@ -515,9 +552,18 @@
     if (!S.achados.length) { caixa.appendChild(vazioComSprite(53, 'Nada encontrado ainda', 'Quando uma oferta bater com uma meta, ela aparece aqui e o app avisa.')); return; }
     // só os 5 mais recentes na tela (a lista já vem do mais novo para o mais antigo)
     for (const a of S.achados.slice(0, ACHADOS_NA_TELA)) {
-      const linha = el('div', 'mc-linha');
+      const shiny = achadoShiny(a);
+      const linha = el('div', `mc-linha${shiny ? ' shiny' : ''}`);
       const info = el('div', 'mc-info');
-      info.appendChild(el('b', '', a.texto));
+      const titulo = el('b', '', shiny ? a.texto.replace(/^✨\s*/, '') : a.texto);
+      const classe = { excepcional: 'ok', otimo: 'ok', bom: 'ok', justo: '', caro: 'bad', sem: '' }[a.veredito];
+      if (classe !== undefined && typeof a.rotulo === 'string') {
+        const chip = el('span', `chip mc-veredito ${classe}`, a.rotulo);
+        if (a.veredito === 'sem') chip.title = 'Ainda não há vendas parecidas suficientes para comparar o preço';
+        titulo.prepend(chip);
+      }
+      if (shiny) titulo.prepend(chipShiny());
+      info.appendChild(titulo);
       info.appendChild(el('small', 'lv-muted', `${new Date(a.t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · meta: ${a.meta} · vista pela ${nomeConta(a.conta)}`));
       linha.appendChild(info);
       if (!a.queda) {
@@ -585,7 +631,9 @@
     erro('');
     if (S.metas.length >= MAX_METAS) return erro(`Limite de ${MAX_METAS} metas.`);
     const max = precoDoFormulario();
-    if (!(max > 0)) return erro('Informe o preço máximo.');
+    const pct = tipoForm === 'pokemon' ? $('#mc-desconto').value.trim() : '';
+    if (pct && !(Number.isInteger(Number(pct)) && Number(pct) >= 5 && Number(pct) <= 90)) return erro('Abaixo do mercado: use um número inteiro de 5 a 90.');
+    if (!(max > 0) && !pct) return erro(tipoForm === 'pokemon' ? 'Informe o preço máximo ou quanto abaixo do mercado.' : 'Informe o preço máximo.');
     const base = { tipo: tipoForm, moeda: $('#mc-moeda').value, max, ativa: true };
     let meta;
     if (tipoForm === 'item') {
@@ -598,14 +646,14 @@
       if ($('#mc-shiny').checked && base.moeda === 'gold') return erro('Pokémon shiny só é vendido em Gemas: escolha a moeda Gemas.');
       const lidas = lerFaixas((k, i) => $(`#mc-fx-${k}-${i}`).value);
       if (lidas.erro) return erro(lidas.erro);
-      meta = metaValida({ ...base, especie: $('#mc-especie').value, shiny: $('#mc-shiny').checked, semOutland: $('#mc-sem-outland').checked, faixas: lidas.faixas });
+      meta = metaValida({ ...base, especie: $('#mc-especie').value, shiny: $('#mc-shiny').checked, semOutland: $('#mc-sem-outland').checked, faixas: lidas.faixas, desconto: pct });
       if (meta && !meta.especie && !meta.shiny && !meta.semOutland && !Object.keys(meta.faixas).length) return erro('Para pokémon, defina ao menos um filtro: espécie, shiny, uma faixa (nível, nota…) ou ignorar Outland.');
     }
     if (!meta) return erro('Confira os valores da meta.');
     if (!S.metas.length) ligar(true);   // a primeira meta liga o monitor
     S.metas.push(meta);
     salvar();
-    $('#mc-max').value = '';
+    $('#mc-max').value = ''; $('#mc-desconto').value = '';
     mostrarPrecoTotal();
     desenharMetas(); desenharEstado();
     varrer();
@@ -676,7 +724,7 @@
   }
   const GRUPOS = {
     mercado: ['Mercado', 'Metas de preço, preços da comunidade e os seus anúncios. Na comunidade é só consulta: comprar e vender é sempre no jogo.'],
-    guia: ['Guia', 'O que suas contas rendem, onde caçar, o Bestiário, o Altar e a agenda do jogo. Tudo calculado neste computador.'],
+    guia: ['Guia', 'O que suas contas rendem, onde caçar, o Bestiário, a Pokédex, o Altar e a agenda do jogo. Tudo calculado neste computador.'],
     automacao: ['Automação', 'O que o app faz sozinho em cada conta. Tudo vem desligado de fábrica; o Mercado da Comunidade continua só consulta.'],
   };
   // Mercado, Guia e Automação dividem a tela: cada um mostra só as suas abas e volta para a última aba usada nele
@@ -709,9 +757,25 @@
     $('#mc-max').focus();
   }
   // As seções (mercado-abas.js) usam só esta fachada
+  // comissão de um pokémon vendido em Gemas, por faixas como no jogo (shared/taxa-mercado.mjs): 13% até 500, 10% até 5.000 e 7,5% acima
+  function taxaPokemonGema(preco) {
+    const t = Math.max(0, Math.floor(Number(preco) || 0));
+    return Math.min(t, Math.ceil((Math.min(t, 500) * 1300 + Math.max(0, Math.min(t, 5000) - 500) * 1000 + Math.max(0, t - 5000) * 750) / 10000));
+  }
+  // da Pokédex: meta de uma espécie, sem as faixas que tivessem ficado de outra meta
+  function prefillMetaPokemon(especie) {
+    abrirAba('metas');
+    $('#mc-form').reset();
+    mostrarTipo('pokemon');
+    mostrarPrecoTotal();
+    $('#mc-erro').textContent = '';
+    $('#mc-especie').value = especie;
+    $('#mc-max').focus();
+  }
   window.Mercado = {
+    formulas: { taxaPokemonGema },
     pedir: (conta, pedido) => pedir(conta, pedido, true),
-    ouvir, contaAtiva, refConta, nomeConta, irParaOferta, algumaJogando, jogando, semConta, prefillMeta, menorPreco, nomeItem, historico,
+    ouvir, contaAtiva, refConta, nomeConta, irParaOferta, algumaJogando, jogando, semConta, prefillMeta, prefillMetaPokemon, explicarVeredito, menorPreco, nomeItem, historico,
     precoBola: (id) => (PRECO_BOLA.get(id) || {}).preco || 0, nomeBola: (id) => (PRECO_BOLA.get(id) || {}).nome || `Ball #${id}`,
     huntsDoJogo: () => HUNTS_JOGO, saldo: (c) => saldos[c],
     // itens que o Catálogo mostra: a lista embutida + o que está à venda agora e a lista ainda não conhece. Dos nomes que o jogo informa, só

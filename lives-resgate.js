@@ -3,6 +3,7 @@
 //   mesmas chamadas do botão de pontos do chat; na Twitch clicando no botão dos pontos, no bônus e no "Resgatar", como uma pessoa.
 //   Nada de audiência sem vídeo nem de passar pela checagem anti-robô.
 // - Só nos canais oficiais com as recompensas do PokeIdle ativas (o jogo informa) e o maior pacote do bônus que o saldo paga na hora.
+// - Prioridade: primeiro os pontos que a conta já tem em cada canal com os bônus (no ar ou offline), depois os novos das lives abertas.
 // - Se os pontos voltam depois de um resgate (Twitch ou Kick não vinculada no jogo), para naquela conta e avisa.
 // Ideia, regras e textos dos bônus do PokeIdle Deck (MIT, © 2026 Artur Bruno — ver PokeIdleDeck-LICENSE.txt).
 // O registro fica neste computador (localStorage 'pim-lives-resgates-v1'), 7 dias.
@@ -145,12 +146,24 @@
 
   // por conta das lives: em que site parou (pontos voltaram) e, por canal, a espera, o custo e o último resgate
   const EST = new Map();
-  const estadoDe = (A) => { if (!EST.has(A.i)) EST.set(A.i, { parado: {}, canais: new Map() }); return EST.get(A.i); };
+  const estadoDe = (A) => { if (!EST.has(A.i)) EST.set(A.i, { parado: {}, canais: new Map(), varrido: {}, varrendo: {} }); return EST.get(A.i); };
   const canalDe = (est, site, canal) => {
     const k = `${site}:${canal}`;
     if (!est.canais.has(k)) est.canais.set(k, { retryAt: 0, custo: 0, ultimo: null, erro: '' });
     return est.canais.get(k);
   };
+
+  /** Os pontos do último resgate neste canal voltaram? O streamer devolve quando a conta não está vinculada no jogo
+   *  (a devolução traz o custo inteiro; a raid, o baú e o assistir dão bem menos em 2 min). Se sim, para o site da conta e devolve o motivo. */
+  function devolveu(A, site, canal, c, pontos) {
+    if (!c.ultimo || typeof pontos !== 'number' || Date.now() - c.ultimo.em >= JANELA_DEVOLUCAO || pontos < c.ultimo.depois + c.ultimo.custo * 0.9) return '';
+    const motivo = `os pontos do resgate voltaram (a ${SITE[site]} está vinculada no jogo?); parei de resgatar na ${SITE[site]} desta conta`;
+    estadoDe(A).parado[site] = motivo;
+    c.ultimo = null;
+    registrar(A.i, site, canal, `${motivo}. Saldo ${fmt(pontos)}. Use Retomar em Lives > Resgates para voltar.`);
+    L.avisoNaTela(`Lives · conta ${A.i + 1}: resgate parado`, `Os pontos do resgate em ${canal} voltaram. Vincule a ${SITE[site]} no jogo e use Retomar em Lives > Resgates.`);
+    return motivo;
+  }
 
   /** Chamado depois de cada leitura do saldo (a cada 2 min). Devolve true se mudou o texto do bloco. */
   async function depoisDoSaldo(A, id, t, e) {
@@ -162,20 +175,15 @@
     const min = A.data.resgateMin || 0;
     if (est.parado[site]) return texto(est.parado[site]);
     if (!L.comBonusNoJogo(site, canal)) return texto('este canal não está com as recompensas do PokeIdle ativas agora');
+    // prioridade: primeiro os pontos que a conta já tem nos canais (varrer, abaixo), depois os novos desta live
+    if (est.varrendo[site]) return texto(`gastando primeiro os pontos que a conta já tem nos canais (${est.varrendo[site]})`);
+    if (!est.varrido[site]) return texto('esperando gastar primeiro os pontos que a conta já tem nos canais');
     if (site === 'twitch' && !t.account) return texto('a página da Twitch não está logada');
     if (t.pontos == null) return texto('esperando o saldo');
     // a conta do PokeIdle com a mesma Twitch não está vinculada: o resgate não viraria bônus
     if (site === 'twitch') { const g = L.pokeidleDe(A); if (g && g.tw && g.tw.vinculado === false) return texto('a Twitch desta conta não está vinculada no jogo'); }
-    // os pontos do último resgate voltaram: o streamer devolve quando a conta não está vinculada no jogo
-    // (a devolução traz o custo inteiro; a raid, o baú e o assistir dão bem menos em 2 min)
-    if (c.ultimo && Date.now() - c.ultimo.em < JANELA_DEVOLUCAO && t.pontos >= c.ultimo.depois + c.ultimo.custo * 0.9) {
-      const motivo = `os pontos do resgate voltaram (a ${SITE[site]} está vinculada no jogo?); parei de resgatar na ${SITE[site]} desta conta`;
-      est.parado[site] = motivo;
-      c.ultimo = null;
-      registrar(A.i, site, canal, `${motivo}. Saldo ${fmt(t.pontos)}. Use Retomar em Lives > Resgates para voltar.`);
-      L.avisoNaTela(`Lives · conta ${A.i + 1}: resgate parado`, `Os pontos do resgate em ${canal} voltaram. Vincule a ${SITE[site]} no jogo e use Retomar em Lives > Resgates.`);
-      return texto(motivo);
-    }
+    const devol = devolveu(A, site, canal, c, t.pontos);
+    if (devol) return texto(devol);
     if (Date.now() < c.retryAt) return texto(`esperando para tentar de novo (${c.erro})`);
     // lê os pacotes do canal uma vez, sem gastar
     if (!c.opcoes) {
@@ -227,6 +235,87 @@
     return texto(`não passou (${motivo}); tento de novo em 30 min`);
   }
 
+  // Pontos que a conta já tem: antes de gastar os novos das lives abertas, passa por todos os canais com os bônus do PokeIdle
+  // (no ar ou offline, pela mesma página do lote) e gasta o saldo de cada um, o maior pacote que cabe, até não caber mais.
+  const REVARRER = 60 * 60000;   // shortcut: repassa a cada 1 h (canal fechado quase não ganha pontos); diminuir se pedirem
+  let varrendo = false;
+  async function varrer(A, site) {
+    const est = estadoDe(A), k = A.data.resgate[site], b = BONUS[k], min = A.data.resgateMin || 0;
+    const g = L.pokeidleDe(A);
+    const canais = site === 'twitch' && g && g.tw && g.tw.vinculado === false ? []
+      : L.canaisComBonus().filter((c) => c.p === site && L.comBonusNoJogo(site, c.canal));
+    const vinculada = site === 'kick' ? kickVinculada(A) : '';
+    try {
+      for (const [n, { canal }] of canais.entries()) {
+        est.varrendo[site] = `${n + 1} de ${canais.length}: ${canal}`;
+        if (abaVisivel()) pintarSituacao();
+        const c = canalDe(est, site, canal);
+        for (let vez = 0; vez < 30; vez++) {
+          if (A.data.resgate[site] !== k || est.parado[site] || mLote.dataset.ocupado) return;
+          const q = await chamar(paginaDe(A, site, canal, true), { canal, palavra: b.palavra, gastar: false, vinculada });
+          if (devolveu(A, site, canal, c, q.pontos)) return;
+          const cabe = typeof q.pontos === 'number' ? (Array.isArray(q.opcoes) ? q.opcoes : []).filter((o) => !o.pausado && o.custo > 0 && q.pontos - o.custo >= min) : [];
+          if (!cabe.length) break;
+          const maior = cabe.reduce((x, y) => (y.horas > x.horas ? y : x));
+          const r = await chamar(paginaDe(A, site, canal, true), { canal, palavra: b.palavra, horas: maior.horas, gastar: true, vinculada });
+          if (r.outraConta) {
+            est.parado[site] = `${r.recusado}; parei de resgatar na Kick desta conta`;
+            registrar(A.i, site, canal, `${est.parado[site]}. Entre na Kick certa em Lives > Contas e login e use Retomar.`);
+            return;
+          }
+          if (!r.resgatou) {
+            registrar(A.i, site, canal, `pontos guardados: o resgate de ${r.titulo || b.nome} não passou (${r.recusado || (r.pausado ? 'o bônus está pausado no canal' : r.erro) || 'sem resposta'})`);
+            break;
+          }
+          c.ultimo = { em: Date.now(), depois: r.pontos, custo: r.custo };   // a conferência abaixo (ou o bloco, se aberto) vê se voltaram
+          registrar(A.i, site, canal, `pontos guardados: resgatou ${r.titulo} (${fmt(r.custo)} pontos; sobraram ${fmt(r.pontos)}); o jogo soma em alguns minutos`);
+          esperarJogo(A, site, canal, k, r.horas || maior.horas);
+          L.toast(`Conta ${A.i + 1}: resgatou ${b.nome}${r.horas ? ` (${r.horas} h)` : ''} em ${canal} com os pontos guardados`);
+          await dorme(5000);   // como no lote: resgates seguidos entram todos no jogo
+        }
+      }
+    } finally {
+      delete est.varrendo[site];
+      est.varrido[site] = Date.now();
+      if (abaVisivel()) pintarSituacao();
+    }
+  }
+  // um site de uma conta por vez, para não abrir páginas escondidas demais
+  setInterval(async () => {
+    if (varrendo || mLote.dataset.ocupado) return;
+    for (const A of contasAtivas()) {
+      for (const site of ['twitch', 'kick']) {
+        const est = estadoDe(A);
+        if (!BONUS[A.data.resgate[site]] || est.parado[site] || Date.now() - (est.varrido[site] || 0) < REVARRER) continue;
+        varrendo = true;
+        try { await varrer(A, site); } finally { varrendo = false; }
+        return;
+      }
+    }
+  }, 30000);
+
+  // Depois da passada, os canais que não estão abertos em bloco não passam por depoisDoSaldo: a cada 2 min relê (só leitura)
+  // o saldo de cada um com resgate recente e confere se os pontos voltaram, até fechar a janela de 30 min.
+  let conferindo = false;
+  setInterval(async () => {
+    if (conferindo) return;
+    conferindo = true;
+    try {
+      for (const A of contasAtivas()) {
+        const est = EST.get(A.i);
+        if (!est) continue;
+        for (const [chave, c] of est.canais) {
+          const [site, canal] = chave.split(':');
+          if (!c.ultimo || est.parado[site] || Date.now() - c.ultimo.em >= JANELA_DEVOLUCAO) continue;
+          const aberta = [...A.tiles.keys()].some((id) => { const e = L.findItem(A, id); return e && e.p === site && e.i.channel === canal; });
+          if (aberta) continue;   // o bloco confere a cada leitura do saldo
+          const r = await chamar(paginaDe(A, site, canal, false), { canal, palavra: BONUS.xp.palavra, gastar: false });
+          devolveu(A, site, canal, c, r.pontos);
+        }
+      }
+    } finally { conferindo = false; }
+  }, 2 * 60000);
+
   /** Baú, raid e momento que a página clicou. */
   function evento(A, wv, ev) {
     const nomes = { bau: 'pegou o baú', raid: 'entrou na raid', momento: 'pegou o momento' };
@@ -247,7 +336,7 @@
       const b = BONUS[novo];
       const ok = await window.pimConfirmar({
         titulo: `Resgatar sozinho na ${SITE[site]} da conta ${A.i + 1}?`,
-        texto: `O app gasta os pontos do canal desta conta no ${b.nome} (${custoTxt(b)} pontos por hora), o maior pacote que o saldo paga na hora (10 h, 5 h, 3 h ou 1 h). Um por live a cada 2 min enquanto o saldo der; as horas somam no jogo. ` +
+        texto: `O app gasta os pontos do canal desta conta no ${b.nome} (${custoTxt(b)} pontos por hora), o maior pacote que o saldo paga na hora (10 h, 5 h, 3 h ou 1 h). Primeiro gasta os pontos que a conta já tem em cada canal com os bônus (no ar ou offline); depois, os novos das lives abertas, um por live a cada 2 min enquanto o saldo der; as horas somam no jogo. ` +
           'Só nos canais oficiais com as recompensas do PokeIdle ativas, com a live tocando. Se os pontos voltarem (site não vinculado no jogo), para e avisa. ' +
           (site === 'twitch' ? 'Na Twitch o resgate é feito clicando no chat; se não der certo, o motivo vai para o registro abaixo.' : ''),
         ok: 'Ligar o resgate', cancelar: 'Cancelar',
@@ -263,6 +352,7 @@
     const est = EST.get(A.i);
     if (!est) return;
     delete est.parado[site];
+    delete est.varrido[site];   // ligar ou retomar passa de novo pelos pontos guardados antes dos novos
     for (const [k, c] of est.canais) if (k.startsWith(`${site}:`)) { c.ultimo = null; c.retryAt = 0; }
     pintarSituacao();
   }
@@ -380,6 +470,7 @@
   const textoPlano = (plano) => [...new Set(plano.map((o) => o.horas))].map((h) => `${plano.filter((o) => o.horas === h).length} × ${h} h`).join(' + ');
 
   const loteConta = el('select', { 'aria-label': 'Conta das lives' });
+  const loteSite = el('select', { 'aria-label': 'Site' }, ...Object.entries(SITE).map(([p, nome]) => el('option', { value: p, text: nome })));
   const loteCanal = el('select', { 'aria-label': 'Canal' });
   const loteSaldo = el('b', { class: 'lv-num', text: '–' });
   const loteAviso = el('p', { class: 'lv-erro', role: 'status', hidden: true });
@@ -413,7 +504,7 @@
   const mLote = $('#lv-lote');
   mLote.append(
     el('h2', { text: 'Resgatar horas de bônus' }),
-    el('div', { class: 'lv-lote-topo' }, el('label', {}, 'Conta', loteConta), el('label', {}, 'Canal', loteCanal),
+    el('div', { class: 'lv-lote-topo' }, el('label', {}, 'Conta', loteConta), el('label', {}, 'Site', loteSite), el('label', {}, 'Canal', loteCanal),
       el('span', { class: 'lv-lote-saldo' }, loteSaldo, 'pontos neste canal'), loteLer),
     loteAviso,
     el('div', { class: 'lv-lote-caixa' }, ...loteLinhas,
@@ -438,19 +529,21 @@
     return t && e ? { A, t, e } : null;
   };
   let lidas = '';      // as contas e lives que estão nas listas: só refaz quando mudam
-  let abrirCom = null; // { conta, id, pac }: o "Resgatar" de um bloco
+  let abrirCom = null; // { conta, site, id, pac }: o "Resgatar" de um bloco ou de uma linha dos pontos
   function pintarCanais() {
     if (mLote.dataset.ocupado || !abaVisivel()) return;
     const contas = contasAtivas();
     if (abrirCom) loteConta.value = '';
     const conta = String(abrirCom ? abrirCom.conta : contas.some((A) => String(A.i) === loteConta.value) ? loteConta.value : L.current().i);
     const A = L.AC[Number(conta)];
-    const abertas = [...A.tiles.keys()].map((id) => L.findItem(A, id)).filter(Boolean)
+    if (abrirCom) loteSite.value = abrirCom.site;
+    const site = loteSite.value;   // só os canais de um site por vez
+    const abertas = [...A.tiles.keys()].map((id) => L.findItem(A, id)).filter((e) => e && e.p === site)
       .sort((x, y) => Number(L.comBonusNoJogo(y.p, y.i.channel)) - Number(L.comBonusNoJogo(x.p, x.i.channel)));
     // os outros canais com os bônus do PokeIdle, no ar ou offline, que não estão abertos nesta conta
-    const outros = L.canaisComBonus().filter((c) => !abertas.some((e) => e.p === c.p && e.i.channel === c.canal))
+    const outros = L.canaisComBonus().filter((c) => c.p === site && !abertas.some((e) => e.p === c.p && e.i.channel === c.canal))
       .sort((x, y) => Number(y.aoVivo) - Number(x.aoVivo) || x.canal.localeCompare(y.canal));
-    const chave = JSON.stringify([contas.map((c) => c.i), conta, abertas.map((e) => [e.i.id, L.comBonusNoJogo(e.p, e.i.channel)]), outros]);
+    const chave = JSON.stringify([contas.map((c) => c.i), conta, site, abertas.map((e) => [e.i.id, L.comBonusNoJogo(e.p, e.i.channel)]), outros]);
     pintarTodos(conta);
     if (chave === lidas && !abrirCom) return;
     lidas = chave;
@@ -459,16 +552,17 @@
     loteConta.value = conta;
     loteCanal.replaceChildren(
       el('optgroup', { label: 'Lives abertas' }, ...(abertas.length ? abertas.map((e) => el('option', { value: e.i.id,
-        text: `${e.i.channel} (${SITE[e.p]})${L.comBonusNoJogo(e.p, e.i.channel) ? '' : ' · sem bônus'}` })) : [el('option', { value: '', disabled: true, text: 'nenhuma live aberta' })])),
+        text: `${e.i.channel}${L.comBonusNoJogo(e.p, e.i.channel) ? '' : ' · sem bônus'}` })) : [el('option', { value: '', disabled: true, text: 'nenhuma live aberta' })])),
       ...(outros.length ? [el('optgroup', { label: 'Outros canais com bônus' }, ...outros.map((c) => el('option', { value: `of:${c.p}:${c.canal}`,
-        text: `${c.canal} (${SITE[c.p]}) · ${c.aoVivo ? 'no ar' : 'offline'}` })))] : []));
+        text: `${c.canal} · ${c.aoVivo ? 'no ar' : 'offline'}` })))] : []));
     if ([...loteCanal.options].some((o) => o.value === live && !o.disabled)) loteCanal.value = live;
     else if (loteCanal.selectedOptions[0]?.disabled) loteCanal.value = loteCanal.querySelector('option:not([disabled])')?.value || '';
     lerLote();
   }
   /** O "Resgatar" de um bloco: abre a aba já com a conta, a live e o bônus que o saldo paga. Quem gasta é o botão daqui. */
   function abrirLote(A, id, pac) {
-    if (!mLote.dataset.ocupado) abrirCom = { conta: A.i, id, pac };
+    const e = L.findItem(A, id);
+    if (e && !mLote.dataset.ocupado) abrirCom = { conta: A.i, site: e.p, id, pac };
     L.abrirAbaLives('resgates');
     pintarCanais();
   }
@@ -565,7 +659,7 @@
   /** Resgatando: tudo travado, e o botão vira "Parar". */
   function ocupar(sim) {
     if (sim) mLote.dataset.ocupado = '1'; else delete mLote.dataset.ocupado;
-    for (const x of [loteConta, loteCanal, loteLer]) x.disabled = sim;
+    for (const x of [loteConta, loteSite, loteCanal, loteLer]) x.disabled = sim;
     if (sim) for (const k of Object.keys(BONUS)) travar(k, true);
     loteIr.classList.toggle('pr', !sim);
     loteIr.classList.toggle('perigo', sim);
@@ -573,6 +667,7 @@
     if (sim) loteIr.textContent = 'Parar';
   }
   loteConta.addEventListener('change', pintarCanais);
+  loteSite.addEventListener('change', pintarCanais);
   loteCanal.addEventListener('change', () => lerLote());
   loteIr.addEventListener('click', async () => {
     if (mLote.dataset.ocupado) { parar = true; loteIr.disabled = true; loteIr.textContent = 'Parando…'; return; }
@@ -611,55 +706,67 @@
 
   // ---------------- Pontos em todos os canais (no ar ou offline) ----------------
 
-  // Lê o saldo da conta em cada canal oficial com os bônus ativos, um por vez, só leitura. "Resgatar" leva o canal para o lote, acima.
+  // Lê o saldo da conta em cada canal oficial com os bônus ativos, um por vez, só leitura, com a Twitch e a Kick em quadros separados. "Resgatar" leva o canal para o lote, acima.
   const todos = new Map();   // "conta:site:canal" -> { pontos, erro }
-  const todosLer = el('button', { class: 'btn', type: 'button', text: 'Ler todos os pontos' });
+  const todosLer = el('button', { class: 'btn', type: 'button', text: 'Ler todos os pontos', onclick: () => lerTodos() });
   const todosStatus = el('span', { class: 'lv-muted', role: 'status', text: '' });
-  const todosCorpo = el('tbody', {});
+  const grupos = Object.entries(SITE).map(([p, nome]) => {
+    const total = el('span', { class: 'lv-muted', text: '' });
+    const ler = el('button', { class: 'btn', type: 'button', text: `Ler só a ${nome}`, onclick: () => lerTodos(p) });
+    const corpo = el('tbody', {});
+    const caixa = el('section', { class: 'lv-cfg-card', 'aria-label': `Pontos na ${nome}` },
+      el('div', { class: 'lv-acc-line' }, el('h3', { text: nome }), total, el('span', { class: 'lv-spacer' }), ler),
+      el('table', { class: 'lv-res-tab' }, el('thead', {}, el('tr', {}, ...['Canal', 'Agora', 'Pontos', ''].map((t) => el('th', { scope: 'col', text: t })))), corpo));
+    return { p, total, ler, corpo, caixa };
+  });
   $('#lv-todos').append(
     el('p', { class: 'lv-muted', text: 'O saldo desta conta (a escolhida no resgate, acima) em cada canal com os bônus do PokeIdle, inclusive os offline. Só lê; o resgate é no botão de cada linha.' }),
     el('div', { class: 'lv-acc-line' }, todosLer, todosStatus),
-    el('div', { class: 'lv-cfg-card' }, el('table', { class: 'lv-res-tab' },
-      el('thead', {}, el('tr', {}, ...['Canal', 'Site', 'Agora', 'Pontos', ''].map((t) => el('th', { scope: 'col', text: t })))), todosCorpo)));
+    el('div', { class: 'lv-cfg-cols lv-pontos' }, ...grupos.map((g) => g.caixa)));
   let lendoTodos = false;
   function pintarTodos(conta = loteConta.value) {
     const A = L.AC[Number(conta)];
     if (!A) return;
-    const linhas = L.canaisComBonus().map((c) => ({ ...c, r: todos.get(`${A.i}:${c.p}:${c.canal}`) }))
+    const lista = L.canaisComBonus().map((c) => ({ ...c, r: todos.get(`${A.i}:${c.p}:${c.canal}`) }))
       .sort((x, y) => ((y.r && y.r.pontos) || -1) - ((x.r && x.r.pontos) || -1) || Number(y.aoVivo) - Number(x.aoVivo) || x.canal.localeCompare(y.canal));
-    const soma = (p) => linhas.filter((x) => x.p === p && x.r && typeof x.r.pontos === 'number').reduce((s, x) => s + x.r.pontos, 0);
-    if (!lendoTodos) todosStatus.textContent = linhas.some((x) => x.r) ? `Total: ${fmt(soma('twitch'))} na Twitch, ${fmt(soma('kick'))} na Kick.` : '';
-    trocar(todosCorpo, String(A.i), linhas.length ? linhas.map((x) => el('tr', {},
-      el('th', { scope: 'row', text: x.canal }), el('td', { text: SITE[x.p] }), el('td', { text: x.aoVivo ? 'no ar' : 'offline' }),
+    if (!lendoTodos) todosStatus.textContent = '';
+    for (const g of grupos) pintarGrupo(A, g, lista.filter((x) => x.p === g.p), lista.length > 0);
+  }
+  function pintarGrupo(A, { p, total, corpo }, linhas, informou) {
+    const lidos = linhas.filter((x) => x.r && typeof x.r.pontos === 'number');
+    total.textContent = lidos.length ? `${fmt(lidos.reduce((s, x) => s + x.r.pontos, 0))} pontos` : '';
+    trocar(corpo, String(A.i), linhas.length ? linhas.map((x) => el('tr', {},
+      el('th', { scope: 'row', text: x.canal }), el('td', { text: x.aoVivo ? 'no ar' : 'offline' }),
       el('td', { class: 'lv-num', text: !x.r ? '–' : typeof x.r.pontos === 'number' ? fmt(x.r.pontos) : '', title: x.r && x.r.erro ? x.r.erro : null },
         x.r && typeof x.r.pontos !== 'number' ? el('span', { class: 'lv-erro', text: 'não li' }) : null),
       el('td', {}, el('button', { class: 'btn', type: 'button', text: 'Resgatar', disabled: !!mLote.dataset.ocupado, onclick: () => levarAoLote(A, x) }))))
-      : [el('tr', {}, el('td', { colspan: '5', class: 'lv-muted', text: 'O jogo ainda não informou os canais oficiais. Abra uma conta do PokeIdle.' }))]);
+      : [el('tr', {}, el('td', { colspan: '4', class: 'lv-muted', text: informou ? `Nenhum canal da ${SITE[p]} com os bônus agora.` : 'O jogo ainda não informou os canais oficiais. Abra uma conta do PokeIdle.' }))]);
   }
   // não troca a tabela à toa (o clique no botão no meio da troca se perde)
   function trocar(box, chave, nos) { const s = chave + nos.map((n) => n.outerHTML).join(''); if (box.dataset.assinatura === s) return; box.dataset.assinatura = s; box.replaceChildren(...nos); }
   function levarAoLote(A, x) {
     if (mLote.dataset.ocupado) return;
     const aberta = [...A.tiles.keys()].find((id) => { const e = L.findItem(A, id); return e && e.p === x.p && e.i.channel === x.canal; });
-    loteConta.value = String(A.i);
-    loteCanal.value = aberta || `of:${x.p}:${x.canal}`;
-    lerLote();
+    abrirCom = { conta: A.i, site: x.p, id: aberta || `of:${x.p}:${x.canal}`, pac: null };
+    pintarCanais();
     mLote.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-  todosLer.addEventListener('click', async () => {
+  /** Lê os saldos da conta escolhida: de um site só, ou dos dois. */
+  async function lerTodos(site) {
     const A = L.AC[Number(loteConta.value)];
     if (!A || lendoTodos) return;
-    lendoTodos = true; todosLer.disabled = true;
-    const lista = L.canaisComBonus();
+    const botoes = [todosLer, ...grupos.map((g) => g.ler)];
+    lendoTodos = true; for (const b of botoes) b.disabled = true;
+    const lista = L.canaisComBonus().filter((c) => !site || c.p === site);
     for (const [n, c] of lista.entries()) {
       todosStatus.textContent = `Lendo ${n + 1} de ${lista.length} (${c.canal}, ${SITE[c.p]})…`;
       const r = await chamar(paginaDe(A, c.p, c.canal, false), { canal: c.canal, palavra: BONUS.xp.palavra, gastar: false });
       todos.set(`${A.i}:${c.p}:${c.canal}`, typeof r.pontos === 'number' ? { pontos: r.pontos } : { erro: r.erro || 'sem resposta' });
-      pintarTodos(String(A.i));
+      pintarTodos();
     }
-    lendoTodos = false; todosLer.disabled = false;
-    pintarTodos(String(A.i));
-  });
+    lendoTodos = false; for (const b of botoes) b.disabled = false;
+    pintarTodos();
+  }
 
   // O pacote mais barato do canal entre os três bônus do PokeIdle (para o selo "· resgate" do bloco): lido na página da live, só leitura,
   // e guardado por canal por 30 min. { custo, horas, nome } ou { custo: 0 } quando o canal não tem os bônus do PokeIdle; null sem leitura.

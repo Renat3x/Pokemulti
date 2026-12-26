@@ -1,5 +1,6 @@
 // "oráculo": ajusta ATK/SP.ATK e DEF/SP.DEF de cada pokémon pelos golpes reais da luta (equivale a saber os stats de verdade)
-module.exports = function oraculo(d, ent, lados) {
+// ref: os reforços das passivas do começo (PL.reforcosDe), que o motor soma de novo na luta e por isso saem da conta aqui
+module.exports = function oraculo(d, ent, lados, ref) {
   const med = (a) => { a = a.slice().sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; };
   const hits = [];
   for (const g of d.golpes) {
@@ -8,11 +9,12 @@ module.exports = function oraculo(d, ent, lados) {
     const A = ent[lado][a], D = ent[1 - lado][al];
     let mv;
     if (nm === 'Investida') mv = { power: 30, cat: 0, tipo: d.tabelaGolpes[gi].tipo.toLowerCase() };
-    else if (/^Z-/.test(nm)) mv = { power: 1800, cat: A.z && A.z.fisico ? 0 : 1, tipo: d.tabelaGolpes[gi].tipo.toLowerCase() };
+    else if (/^(Z-|TM )/.test(nm)) mv = { power: /^TM/.test(nm) ? 900 : 1800, cat: A.z && A.z.fisico ? 0 : 1, tipo: d.tabelaGolpes[gi].tipo.toLowerCase() };
     else { mv = A.golpes.find((x) => x.nome === nm); if (!mv) continue; }
     if (dano <= 0 || ef <= 0) continue;
     const atk = mv.cat ? A.stats.spAtk : A.stats.atk, def = mv.cat ? D.stats.spDef : D.stats.def;
-    const pred = ((2 * A.nivel / 5 + 2) * mv.power * atk / def / 50) * (A.tipos.includes(mv.tipo) ? 1.5 : 1) * (ef / 100) * 0.925;
+    const pred = ((2 * A.nivel / 5 + 2) * mv.power * atk / def / 50) * (A.tipos.includes(mv.tipo) ? 1.5 : 1) * (ef / 100) * 0.925
+      * (ref ? Math.max(0.5, 1 + ref[lado][a].dano - (ref[lado][a].intimidado ? 0.1 : 0)) / (1 + ref[1 - lado][al].def) : 1);
     hits.push({ la: lado, a, al, cat: mv.cat, lr: Math.log(dano / pred) });
   }
   const o = {}, f = {};

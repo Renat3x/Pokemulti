@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('api', {
   // tela PvP: o meta da semana do tracker do jogo (guardado 12 h)
   pvpMeta: (temporada, faixa, forcar) => ipcRenderer.invoke('pvp-meta', String(temporada || ''), String(faixa || ''), forcar === true),
   pvpTracker: (tipo, valor) => ipcRenderer.invoke('pvp-tracker', String(tipo || ''), String(valor || '')),
+  // Mercado > Preços: o dólar do dia (Banco Central), para mostrar as Gemas em reais
+  dolar: () => ipcRenderer.invoke('dolar-hoje'),
   // versão do app e aviso de versão nova (Ajustes)
   versao: (verificar) => ipcRenderer.invoke('versao', verificar === true),
   baixarVersao: () => ipcRenderer.send('versao-baixar'),
@@ -31,6 +33,7 @@ contextBridge.exposeInMainWorld('api', {
   clearLivesLogin: (account) => ipcRenderer.invoke('lives-clear-login', Number(account)),
   livesLoginStatus: () => ipcRenderer.invoke('lives-login-status'),
   setLivesSaver: (on) => ipcRenderer.send('lives-saver', on === true),
+  livesAbrirCanal: (site, canal, conta) => ipcRenderer.invoke('lives-abrir-canal', site, canal, conta),
   onLivesLoginChanged: (cb) => ipcRenderer.on('lives-login-changed', () => cb()),
   onAddLive: (cb) => ipcRenderer.on('add-live', (_e, link) => cb(String(link)))
 });

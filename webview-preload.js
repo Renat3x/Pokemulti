@@ -3,7 +3,7 @@ const { ipcRenderer, webFrame } = require('electron');
 // Lê, das mensagens de ESTADO que o próprio jogo já recebe, (1) os canais oficiais da Twitch e da Kick e (2) o bônus de stream
 // da conta (Twitch e Kick: vínculo, % e até quando cada bônus resgatado vale). A aba Lives usa
 // isso sozinha, sem ninguém precisar abrir janela nem clicar em nada.
-// Só interpreta mensagens "welcome", "estado", "batalha", "market" e "pvp" (desta, só o time salvo; o tipo vem no começo do texto): o chat do jogo e qualquer outra mensagem
+// Só interpreta mensagens "welcome", "estado", "batalha", "market", "ginasio" e "pvp" (desta, o time salvo, a fila e, de cada luta, o resultado e os dois times; o tipo vem no começo do texto): o chat do jogo e qualquer outra mensagem
 // nunca são lidos. As de "market" alimentam a aba Mercado (ver mais abaixo). A importação dos canais é baseada no game-channels.js do PokeFarm
 // (MIT, © PokeFarm contributors — ver PokeFarm-LICENSE.txt).
 function watchGame() {
@@ -75,7 +75,8 @@ function watchGame() {
       itemId: diamante ? 999999 : numero(a.itemId || f.itemId || extra.itemId), itemNome: texto(a.itemNome),
       poke: texto(a.pokemonNome || f.nome), especie: numero(f.speciesId), pokemonId: numero(a.pokemonId || f.id),
       shiny: !!(a.shiny || a.isShiny || f.shiny || f.isShiny), potencia: numero(a.potencia || f.potencia), nota: numero(f.nota || a.nota), level: numero(f.level || a.level),
-      q: numero(f.quality ?? f.qualidade), bst: bstDe(f.speciesId),
+      q: numero(f.quality ?? f.qualidade), quality: numero(f.quality ?? f.qualidade),
+      ivTotal: numero(f.ivTotal ?? f.iv) || (f.ivs && typeof f.ivs === 'object' ? Object.values(f.ivs).reduce((s, v) => s + numero(v), 0) : 0), bst: bstDe(f.speciesId), zmove: !!f.tmElemental, aoe: !!f.tmAoe,
       ivs: f.ivs && typeof f.ivs === 'object' ? Object.fromEntries(['hp', 'atk', 'def', 'spAtk', 'spDef', 'speed'].map((k) => [k, numero(f.ivs[k])])) : null,
       liberaEm: numero(a.compravelEm), expiraEm: numero(a.expiraEm),
       aberto: !(a.comprador || (a.estado && a.estado !== 'aberto')),
@@ -96,6 +97,7 @@ function watchGame() {
             id: numero(l.id), em: numero(l.em), moeda: moedaDe(l.moeda), preco: numero(l.bruto ?? l.preco),
             especie: numero(f.speciesId), nome: texto(f.nome), level: numero(f.level), nota: Number.isFinite(Number(f.nota)) ? Number(f.nota) : null,
             potencia: numero(f.potencia) || 1, quality: numero(f.quality ?? f.qualidade), shiny: !!(f.shiny || f.isShiny), ivTotal: numero(f.ivTotal) || ivs,
+            aoe: !!f.tmAoe, zmove: !!f.tmElemental,
           };
         }).filter((v) => v && v.especie && v.preco > 0 && v.em > 0);
         emitir({ tipo: 'historico', seq: numero(p.seq) || null, pagina: numero(p.pagina), temMais: p.temMais === true, n: lista(p.linhas, 200).length, vendas });
@@ -113,13 +115,13 @@ function watchGame() {
       const extra = aba === 'item' ? { itemId: p.itemId, moeda: p.moeda } : {};
       const bruto = [].concat(lista(p.anuncios, 200), lista(p.itens, 200), lista(p.linhas, 200), p.anuncio ? [p.anuncio] : []);
       if (aba === 'meus') {
-        emitir({ tipo: 'meus', linhas: bruto.map((a) => ofertaDe(a, extra, true)).filter(Boolean).slice(0, 200) });
+        emitir({ tipo: 'meus', linhas: bruto.map((a) => { const o = ofertaDe(a, extra, true); guardarAnuncio(o); return o; }).filter(Boolean).slice(0, 200) });
         return;
       }
       if (aba === 'cancelado') return;
-      const ofertas = bruto.map((a) => { const o = ofertaDe(a, extra, false); guardarFicha(a, o); return o; }).filter(Boolean).slice(0, 200);
-      // a lista de um item vai mesmo vazia: o Catálogo precisa saber que a consulta voltou ("sem ofertas", não "carregando")
-      if (ofertas.length || aba === 'item') emitir({ tipo: 'ofertas', aba, itemId: numero(p.itemId), moeda: moedaDe(p.moeda), ofertas });
+      const ofertas = bruto.map((a) => { const o = ofertaDe(a, extra, false); guardarFicha(a, o); guardarAnuncio(o); return o; }).filter(Boolean).slice(0, 200);
+      // a lista vai mesmo vazia: o Catálogo e a Pokédex precisam saber que a consulta voltou ("sem ofertas", não "carregando")
+      if (ofertas.length || aba === 'item' || [p.anuncios, p.itens, p.linhas].some(Array.isArray)) emitir({ tipo: 'ofertas', aba, itemId: numero(p.itemId), moeda: moedaDe(p.moeda), ofertas });
     } catch (_) { /* mensagem incompleta: espera a próxima */ }
   };
 
@@ -153,6 +155,7 @@ function watchGame() {
           });
         } else if (e.k === 'bossEntrou') empurrar({ k: 'bossEntrada', itemId: numero(e.entrada && e.entrada.itemId) || 70000, qtd: numero(e.entrada && e.entrada.qtd) || 1 });
         else if (e.k === 'compra') recompra.comprou(e);
+        else if (e.k === 'tfaPedir') { if (e.acao === 'descarte') casa.pediuCodigo(); }
         else if (e.k === 'hunt') automacao.porta(numero(e.trocaLivreEm));   // a porta de troca de hunt (o jogo segura trocas seguidas)
         else if (e.k === 'bola') empurrar({ k: 'bola', ok: !!e.sucesso, ballId: numero(e.ballId), shiny: !!e.shiny });
         else if (e.k === 'capturado' && e.pokemon) { empurrar({ k: 'capturado', nome: texto(e.pokemon.nome), shiny: !!e.pokemon.shiny }); automacao.capturou(); }
@@ -209,7 +212,7 @@ function watchGame() {
     id: numero(k.id), speciesId: numero(k.speciesId), nome: texto(k.nome), level: numero(k.level), shiny: !!k.shiny, potencia: numero(k.potencia) || 1,
     quality: numero(k.quality ?? k.qualidade), nota: Number.isFinite(Number(k.nota)) ? Number(k.nota) : null,
     ivTotal: numero(k.iv ?? k.ivTotal) || (k.ivs && typeof k.ivs === 'object' ? Object.values(k.ivs).reduce((s, v) => s + numero(v), 0) : 0),
-    slot: k.slot == null ? null : numero(k.slot), held: numero(k.heldItemId),
+    slot: k.slot == null ? null : numero(k.slot), held: numero(k.heldItemId), xp: numero(k.xp), starter: !!k.starter,
     zmove: !!k.tmElemental, aoe: k.tmAoe === true || k.tmAoe === 1 || k.tmAoe === 'true',
   });
   // Leitura sob demanda (a aba pede quando precisa; nada disso fica em disco)
@@ -238,6 +241,7 @@ function watchGame() {
     const c = eu.campos || {};
     return JSON.stringify({
       ok: !!eu.campos, ativo: c.activeId == null ? null : numero(c.activeId),
+      treinador: { level: numero(c.level), xp: numero(c.xp) },
       itens: c.items && typeof c.items === 'object' ? c.items : {},
       vitrine: lista(c.vitrine, 600).map(numero), travados: lista(c.automation && c.automation.pokemonTravado, PK_MAX).map(numero),
       autoLock: numero(c.automation && c.automation.autoLockNotaMin), casas: numero(c.oferenda && c.oferenda.casas),
@@ -283,36 +287,38 @@ function watchGame() {
     cruz.corrigirNiveisDeEvolucao(listaEsp);
     for (const m of megas.criarEspeciesMega(listaEsp)) { listaEsp.push(m); especies.set(m.pokeId, m); }
     linh.anotarLinhagemDaNota(listaEsp, (id) => especies.get(id), megas.elosMegaDaNota(listaEsp));
-    return { nota, ramif, refino, mist, especies };
+    return { nota, ramif, refino, mist, outl, especies };
   })().catch((e) => { notaJogo = null; throw e; }));
+  /** A nota de agora, a melhor nota entre as últimas evoluções (sem Mega; null para quem não evolui mais) e se é raro (shiny, P5, lendário ou mítico). */
+  const notasDe = (J, k) => {
+    const { nota: N, ramif, refino, mist, especies } = J;
+    const get = (id) => especies.get(id);
+    const tres = (x) => (x == null || !Number.isFinite(Number(x)) ? null : Math.round(Number(x) * 1000) / 1000);
+    const esp = get(k.speciesId);
+    const notaAgora = tres(N.notaMercadoDoPokemon(k, especies));
+    const sempre = !!k.shiny || Number(k.potencia) === (N.POTENCIA_MAX || 5) || mist.ehLendarioOuMitico(k.speciesId);
+    const iv = k.iv != null ? k.iv : k.ivTotal != null ? k.ivTotal : k.ivs ? Object.values(k.ivs).reduce((s, v) => s + (Number(v) || 0), 0) : null;
+    let melhor = null;
+    if (esp && iv != null && Number.isFinite(Number(iv))) {
+      for (const alvo of ramif.evolucoesFinais(esp, get)) {
+        const bl = N.basesDaEspecie(alvo);
+        const n = tres(N.notaPokemon({
+          iv: Math.round(Number(iv)), ivs: k.ivs, qualidade: Number(k.quality != null ? k.quality : k.qualidade) || 1,
+          potencia: Math.min(N.POTENCIA_MAX || 5, Math.max(N.POTENCIA_MIN || 1, Number(k.potencia) || 1)), shiny: !!k.shiny,
+          bases: k.refino ? refino.basesComRefino(alvo, k.refino) : bl, basesLimites: bl, basesAncestrais: alvo.notaAncestrais || null,
+        }).nota);
+        if (n != null && (!melhor || n > melhor.nota)) melhor = { especie: numero(alvo.pokeId), nome: texto(alvo.name), nota: n };
+      }
+    }
+    return { nota: notaAgora, sempre, final: melhor };
+  };
   window.__pimMercadoVendaveis = async () => {
     let J;
     try { J = await carregarNotaJogo(); } catch (e) { return JSON.stringify({ ok: false, erro: texto(e && e.message) || 'erro' }); }
-    const { nota: N, ramif, refino, mist, especies } = J;
-    const MIN = N.MERCADO_POKEMON_MIN || { level: 50, nota: 3.5 };
-    const get = (id) => especies.get(id);
-    const tres = (x) => (x == null || !Number.isFinite(Number(x)) ? null : Math.round(Number(x) * 1000) / 1000);
+    const MIN = J.nota.MERCADO_POKEMON_MIN || { level: 50, nota: 3.5 };
     const r = {};
     for (const k of [...eu.pokemons.values()].slice(0, PK_MAX)) {
-      try {
-        const esp = get(k.speciesId);
-        const notaAgora = tres(N.notaMercadoDoPokemon(k, especies));
-        const sempre = !!k.shiny || Number(k.potencia) === (N.POTENCIA_MAX || 5) || mist.ehLendarioOuMitico(k.speciesId);
-        const iv = k.iv != null ? k.iv : k.ivTotal != null ? k.ivTotal : k.ivs ? Object.values(k.ivs).reduce((s, v) => s + (Number(v) || 0), 0) : null;
-        let melhor = null;
-        if (esp && iv != null && Number.isFinite(Number(iv))) {
-          for (const alvo of ramif.evolucoesFinais(esp, get)) {
-            const bl = N.basesDaEspecie(alvo);
-            const n = tres(N.notaPokemon({
-              iv: Math.round(Number(iv)), ivs: k.ivs, qualidade: Number(k.quality != null ? k.quality : k.qualidade) || 1,
-              potencia: Math.min(N.POTENCIA_MAX || 5, Math.max(N.POTENCIA_MIN || 1, Number(k.potencia) || 1)), shiny: !!k.shiny,
-              bases: k.refino ? refino.basesComRefino(alvo, k.refino) : bl, basesLimites: bl, basesAncestrais: alvo.notaAncestrais || null,
-            }).nota);
-            if (n != null && (!melhor || n > melhor.nota)) melhor = { especie: numero(alvo.pokeId), nome: texto(alvo.name), nota: n };
-          }
-        }
-        r[k.id] = { nota: notaAgora, sempre, final: melhor };
-      } catch (_) { /* um pokémon estranho não derruba a lista */ }
+      try { r[k.id] = notasDe(J, k); } catch (_) { /* um pokémon estranho não derruba a lista */ }
     }
     return JSON.stringify({ ok: true, min: { nota: numero(MIN.nota) || 3.5, level: numero(MIN.level) || 50 }, pokemons: r });
   };
@@ -335,10 +341,13 @@ function watchGame() {
         if (poderCache.has(chave)) return poderCache.get(chave);
         let r = null;
         try {
-          const esp = get(numero(especie));
+          // a Mega conta como a forma normal dela (as pedras saem do preço em mercado-precos.js)
+          const n = numero(especie), mega = (n >= 3000 && n < 4000) || (n >= 9000 && n < 10000);
+          const esp = (mega && get(n % 1000)) || get(n);
           if (esp && numero(iv) > 0) {
             const pk = { level: 100, ivs: J.nota.ivsDeSoma(Math.round(numero(iv))), quality: Number(q) || 1, potencia: Math.min(5, Math.max(1, numero(pot) || 1)), shiny: !!shiny };
-            for (const alvo of J.ramif.evolucoesFinais(esp, get)) {
+            const finais = J.ramif.evolucoesFinais(esp, get);   // vazio para quem não evolui mais: aí vale ela mesma
+            for (const alvo of finais.length ? finais : [esp]) {
               const e = jogo.especies.get(alvo.pokeId);
               if (!e) continue;
               const pve = numero(gin.poderNoNivel(pk, e, 100));
@@ -472,8 +481,76 @@ function watchGame() {
       const casas = p.timeSalvo !== undefined ? p.casasSalvas : p.casas;
       if (time !== undefined) pvpJogo.time = lista(time, 5).map(numero).filter(Boolean);
       if (casas !== undefined) pvpJogo.casas = casasLimpas(casas);
+      pvpCasas.aoReceber(p);
     } catch (_) { /* mensagem incompleta */ }
   };
+  // PvP > Automático e "Aplicar no jogo": guarda o time e as casas pelo mesmo pedido do botão Salvar equipe do jogo (pvp.time.salvar). O jogo
+  // fecha a equipe antes da fila, então na fila nada é mandado. De cada luta que chega, só o resultado e os dois times com as casas da fita.
+  const pvpCasas = (() => {
+    const est = { fila: null, nvReal: false, pedido: 0, pend: null };
+    const conectada = () => !!(eu.campos && socketJogo && socketJogo.readyState === 1);
+    const mandar = (m) => { try { socketJogo.send(JSON.stringify(m)); return true; } catch (_) { return false; } };
+    const nickDe = () => texto(eu.campos && (eu.campos.nick || eu.campos.name || eu.campos.nome));
+    const mesmos = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+    const fim = (r) => { const p = est.pend; est.pend = null; if (p) { clearTimeout(p.t); p.ok(r); } };
+    const lerPartida = (p) => {
+      const atores = lista(p.replay && p.replay.atores, 40).filter((a) => a && typeof a === 'object' && !a.tr && (a.g === 0 || a.g === 1));
+      let meu = numero(p.meuLado) === 1 ? 0 : numero(p.meuLado) === 2 ? 1 : null;
+      if (meu == null) { const a = atores.find((x) => texto(x.dono).toLowerCase() === nickDe().toLowerCase()); meu = a ? a.g : null; }
+      const lado = (g) => (meu == null ? [] : atores.filter((a) => a.g === g).slice(0, 5).map((a) => ({ id: numero(a.e), nome: texto(a.n), nivel: numero(a.nv), shiny: !!a.sh, hp: numero(a.mhp || a.hp),
+        casa: Number.isInteger(a.cs) && a.cs >= 0 && a.cs < 30 ? a.cs : null })).filter((x) => x.id > 0));
+      const eus = lado(meu), eles = lado(1 - meu);
+      // a fita traz o nível de verdade ou o de arena? Os seus pokémon respondem: o nível deles a conta sabe
+      const niveis = (pvpJogo.time || []).map((u) => eu.pokemons.get(u)).filter(Boolean).map((k) => [numero(k.speciesId), numero(k.level)]);
+      const nvReal = eus.some((x) => x.nivel > 150 && niveis.some(([id, nv]) => id === x.id && Math.abs(nv - x.nivel) <= Math.max(3, nv * 0.02)));
+      emitir({ tipo: 'pvp-partida', id: numero(p.id), nick: texto(p.oponente && p.oponente.nick), venci: !!p.venci, delta: numero(p.delta), nvReal, eu: eus, ele: eles });
+    };
+    const aoReceber = (p) => {
+      if (p.fila && typeof p.fila === 'object' && p.fila.na !== undefined) est.fila = !!p.fila.na;
+      if (p.filaRecusa) est.fila = false;
+      if (est.fila == null && (p.rank !== undefined || p.regras !== undefined)) est.fila = false;   // sem fila na resposta completa: fora dela, como na tela do jogo
+      if (p.timeSalvo !== undefined) fim({ ok: true });
+      if (p.recusa) fim({ ok: false, motivo: texto(p.recusa.msg).slice(0, 160) || 'o jogo recusou a equipe' });
+      if (p.partida && typeof p.partida === 'object') { est.fila = false; lerPartida(p.partida); }
+    };
+    // o que falta saber (time, casas e se está na fila) vem do mesmo pedido que a tela PvP do jogo faz ao abrir, no máximo um por minuto
+    const falta = () => !pvpJogo.time || !pvpJogo.casas || est.fila == null;
+    const saber = async () => {
+      if (!conectada()) return false;
+      if (falta() && Date.now() - est.pedido > 60000) { est.pedido = Date.now(); mandar({ t: 'pvp.info' }); }
+      for (let i = 0; i < 25 && falta(); i++) await new Promise((r) => setTimeout(r, 200));
+      return !falta();
+    };
+    const estado = async () => {
+      const sabe = await saber();
+      return JSON.stringify({ conectada: conectada(), sabe, nick: nickDe(), naFila: est.fila, time: pvpJogo.time, casas: pvpJogo.casas,
+        pks: (pvpJogo.time || []).map((u) => { const k = eu.pokemons.get(u); return k ? { uid: u, id: numero(k.speciesId), nome: texto(k.nome), nivel: numero(k.level), shiny: !!k.shiny } : null; }) });
+    };
+    // esperado: o time que o app calculou. Se o do jogo mudou no meio da conta, nada é mandado
+    const aplicar = async ({ time, casas, esperado } = {}) => {
+      const r = (motivo, codigo) => JSON.stringify({ ok: false, motivo, codigo });
+      if (!conectada()) return r('a conta não está conectada ao jogo', 'fora');
+      if (!(await saber())) return r('o jogo não respondeu como está a sua equipe', 'fora');
+      const ids = lista(time, 5).map(numero).filter((u) => u > 0 && eu.pokemons.has(u));
+      const mapa = casasLimpas(casas);
+      if (!ids.length || ids.length !== lista(time, 5).length || new Set(ids).size !== ids.length) return r('algum pokémon desse time não está mais na conta', 'time');
+      if (ids.some((u) => mapa[u] === undefined) || new Set(ids.map((u) => mapa[u])).size !== ids.length) return r('as casas não ficaram completas', 'casas');
+      if (esperado && !mesmos(lista(esperado, 5).map(numero), pvpJogo.time)) return r('a equipe do jogo mudou durante a conta', 'time');
+      if (est.fila) return r('a conta está na fila, e o jogo fecha a equipe antes dela', 'fila');
+      if (document.querySelector('.tbu')) return r('o tabuleiro do jogo está aberto', 'aberto');
+      if (est.pend) return r('já há um pedido em andamento', 'espera');
+      if (mesmos(ids, pvpJogo.time) && ids.every((u) => pvpJogo.casas[u] === mapa[u])) return JSON.stringify({ ok: true, igual: true });
+      const resposta = new Promise((ok) => { est.pend = { ok, t: setTimeout(() => fim({ ok: false, motivo: 'o jogo não confirmou em 10 segundos', codigo: 'tempo' }), 10000) }; });
+      if (!mandar({ t: 'pvp.time.salvar', pokemonIds: ids, casas: Object.fromEntries(ids.map((u) => [String(u), mapa[u]])) })) fim({ ok: false, motivo: 'a conexão caiu', codigo: 'fora' });
+      const d = await resposta;
+      // confere no que o jogo guardou, e não só na resposta
+      if (d.ok && !(mesmos(ids, pvpJogo.time || []) && ids.every((u) => (pvpJogo.casas || {})[u] === mapa[u]))) return r('o jogo guardou casas diferentes das pedidas', 'conferir');
+      return JSON.stringify(d);
+    };
+    window.__pimPvpCasas = Object.freeze({ estado, aplicar });
+    return { aoReceber, welcome: () => { est.fila = null; est.pedido = 0; fim({ ok: false, motivo: 'a conta reconectou', codigo: 'fora' }); } };
+  })();
+
   // PvP > Pokémon de fora: um pokémon que a conta não tem, montado à mão (espécie, nível, shiny, IVs, qualidade, potência e Z-Move).
   // Vira um "pokémon" no formato do jogo para as mesmas contas dele (statsNoGinasio, poderNoGinasio); o uid é negativo. Só conta.
   const limitar = (v, a, b, p) => { const n = Number(v); return Number.isFinite(n) ? Math.min(b, Math.max(a, n)) : p; };
@@ -483,7 +560,7 @@ function watchGame() {
     const ivs = {};
     for (const k of ['hp', 'atk', 'def', 'spAtk', 'spDef', 'speed']) ivs[k] = Math.round(limitar(iv[k], 1, 32, 28));
     const z = f.z && typeof f.z === 'object' && /^[a-z]{3,10}$/i.test(texto(f.z.tipo)) ? { tipo: texto(f.z.tipo), fisico: f.z.fisico === true } : null;
-    return { uid: Math.round(numero(f.uid)), id: Math.round(numero(f.id)), nivel: Math.round(limitar(f.nivel, 1, 5000, 100)), shiny: f.shiny === true, ivs,
+    return { uid: Math.round(numero(f.uid)), id: Math.round(numero(f.id)), nivel: Math.round(limitar(f.nivel, 1, 20000, 100)), shiny: f.shiny === true, ivs,
       qualidade: limitar(f.qualidade, 0.8, 1.8, 1), potencia: Math.round(limitar(f.potencia, 1, 5, 1)), z };
   }).filter(Boolean);
   const pkFicticio = (f, e) => {
@@ -591,7 +668,147 @@ function watchGame() {
     } catch (_) { return ''; }
   };
 
-  // PvP > Simular luta: a ficha de combate de cada pokémon do seu time (os stats no nível de arena pelo statsNoGinasio do jogo, os golpes,
+  // as contas públicas do jogo que a simulação usa, e a ficha de combate de um pokémon com elas
+  const contasDeLuta = async (P) => {
+    const imp = (c) => import(`${location.origin}/shared/${c}.mjs`);
+    const [gin, tab, pas, mi, jogo] = await Promise.all([imp('ginasios'), imp('pvp-tabuleiro'), imp('pvp-passivas').catch(() => null), imp('mistico').catch(() => null), P.carregarJogo()]);
+    const esp = (id) => jogo.especies.get(Number(id));
+    const porNome = new Map();
+    for (const e of jogo.especies.values()) { const n = texto(e && e.name); if (n && !porNome.has(n)) porNome.set(n, e); }
+    const tiposDe = (e) => [e.type1, e.type2].map((t) => texto(t).toLowerCase()).filter(Boolean);
+    const golpesDe = (e) => lista(e.attacks, 40).map((a) => [texto(a.name), texto(a.type).toLowerCase(), a.category === 'SPECIAL' ? 1 : 0, numero(a.power), numero(a.cooldownMs), numero(a.learnLevel) || 1]);
+    const pasDe = (e) => { try { const p = pas && pas.passivaDaEspecie(e); return p ? texto(p.id) : null; } catch (_) { return null; } };
+    // quem é ou tem mega não recebe nem dispara Rain Dance/Recover (Wiki de 12/12): o motor vê como BST acima de 500
+    const bstDe = (e) => { try { return pas && typeof pas.ehOuTemMega === 'function' && pas.ehOuTemMega(e) ? 999 : numero(pas && pas.bstDaEspecie(e)); } catch (_) { return 0; } };
+    const alcDe = (e) => { try { return numero(tab.alcanceDaEspecie(e)); } catch (_) { return 1; } };
+    const fichaDe = (u, k) => {
+      const e = esp(k.speciesId) || porNome.get(texto(k.nome));
+      if (!e) return { uid: u, erro: 'Espécie fora do catálogo.' };
+      let st = null;
+      try { st = gin.statsNoGinasio(k, e); } catch (_) { /* sem IVs: o app estima */ }
+      const ivs = k.ivs && typeof k.ivs === 'object' ? k.ivs : {};
+      return {
+        uid: u, id: numero(e.pokeId), nome: texto(e.name), nivel: numero(k.level), shiny: !!k.shiny, tipos: tiposDe(e),
+        stats: st ? { hp: numero(st.hp), atk: numero(st.atk), def: numero(st.def), spAtk: numero(st.spAtk), spDef: numero(st.spDef), speed: numero(st.speed) } : null,
+        golpes: golpesDe(e), z: k.tmElemental ? { tipo: texto(k.tmElemental).toLowerCase(), fisico: k.tmFisico === true, inicial: k.zmoveInicial === true } : null,
+        alc: alcDe(e), baseSpeed: numero(e.baseSpeed), ivSpeed: numero(ivs.speed) || 1, passiva: pasDe(e), bst: bstDe(e),
+      };
+    };
+    return { gin, mi, jogo, esp, tiposDe, golpesDe, pasDe, bstDe, alcDe, fichaDe };
+  };
+
+  // PvP > Ginásio: os 18 ginásios, o pódio de um tipo com a ficha de cada um e "Salvar no ginásio", pelos mesmos pedidos da tela Ginásios do
+  // jogo (ginasio.info, ginasio.painel e ginasio.salvar). Só salva quando você manda, e nunca desafia o líder: isso gasta o desafio do dia.
+  const ginasio = (() => {
+    const est = { info: null, infoEm: 0, paineis: new Map(), pend: null, ocupado: false };
+    const conectada = () => !!(eu.campos && socketJogo && socketJogo.readyState === 1);
+    const mandar = (m) => { try { socketJogo.send(JSON.stringify(m)); return true; } catch (_) { return false; } };
+    const nickDe = () => texto(eu.campos && (eu.campos.nick || eu.campos.name || eu.campos.nome));
+    const TIPO = /^[A-Z]{3,10}$/;
+    const tipoDe = (x) => { const t = texto(x).toUpperCase(); return TIPO.test(t) ? t : ''; };
+    const nao = (motivo, codigo) => JSON.stringify({ ok: false, motivo, codigo });
+    const fim = (x) => { const p = est.pend; est.pend = null; if (p) { clearTimeout(p.t); p.ok(x); } };
+    const lerDesafio = (d) => {
+      // as casas do líder só aparecem na fita do seu desafio
+      const nick = texto(d.lider && d.lider.nick), tipo = tipoDe(d.tipo);
+      const ele = lista(d.replay && d.replay.atores, 40).filter((a) => a && !a.tr && a.g === 1).slice(0, 5)
+        .map((a) => ({ id: numero(a.e), nome: texto(a.n), nivel: numero(a.nv), shiny: !!a.sh, hp: numero(a.mhp || a.hp), casa: Number.isInteger(a.cs) && a.cs >= 0 && a.cs < 30 ? a.cs : null })).filter((x) => x.id > 0);
+      if (nick && tipo && ele.length) emitir({ tipo: 'gin-desafio', ginasio: tipo.toLowerCase(), nick, venci: !!d.venci, ele });
+    };
+    const ler = (txt) => {
+      try {
+        const m = JSON.parse(txt);
+        if (m.info && typeof m.info === 'object') { est.info = m.info; est.infoEm = Date.now(); }
+        if (m.painel && tipoDe(m.painel.tipo)) est.paineis.set(tipoDe(m.painel.tipo), { p: m.painel, em: Date.now() });
+        if (m.salvo) { const t = tipoDe(m.salvo.tipo); est.paineis.delete(t); est.infoEm = 0; if (est.pend && est.pend.tipo === t) fim({ ok: true, ids: lista(m.salvo.pokemonIds, 5).map(numero), casas: casasLimpas(m.salvo.casas) }); }
+        if (m.recusado) fim({ ok: false, motivo: texto(m.recusado.msg || (typeof m.recusado === 'string' ? m.recusado : '')).slice(0, 160) || 'o jogo recusou o time' });
+        if (m.desafio && typeof m.desafio === 'object') lerDesafio(m.desafio);
+      } catch (_) { /* mensagem incompleta */ }
+    };
+    const ate = async (pronto) => { for (let i = 0; i < 40; i++) { if (pronto()) return true; await new Promise((ok) => setTimeout(ok, 200)); } return pronto(); };
+    const pegarInfo = async (forcar) => {
+      const idade = Date.now() - est.infoEm;
+      if (est.info && idade < (forcar ? 3000 : 60000)) return true;
+      const em = est.infoEm;
+      return mandar({ t: 'ginasio.info' }) && ate(() => est.infoEm > em);
+    };
+    const pegarPainel = async (tipo, forcar) => {
+      const v = est.paineis.get(tipo);
+      if (v && Date.now() - v.em < (forcar ? 3000 : 60000)) return true;
+      return mandar({ t: 'ginasio.painel', tipo }) && ate(() => { const n = est.paineis.get(tipo); return !!n && n !== v; });
+    };
+    const donos = () => Object.fromEntries(Object.entries((est.info && est.info.pokemonEmGinasio) || {}).slice(0, 200).map(([u, t]) => [numero(u), tipoDe(t).toLowerCase()]).filter(([u, t]) => u > 0 && t));
+    const info = async (forcar) => {
+      if (!conectada()) return nao('A conta não está conectada ao jogo.', 'fora');
+      if (!(await pegarInfo(forcar))) return nao('O jogo não respondeu sobre os ginásios.', 'tempo');
+      const n = est.info;
+      return JSON.stringify({ ok: true, podeRegistrar: !!n.podeRegistrar, nivelMin: numero(n.nivelMin) || 150, emGinasio: donos(),
+        ginasios: lista(n.ginasios, 30).map((g) => ({ tipo: tipoDe(g && g.tipo).toLowerCase(), lider: g.lider ? { nick: texto(g.lider.nick), poder: numero(g.lider.poder) } : null, souLider: !!g.souLider, meuLugar: numero(g.meuLugar), meuPoder: numero(g.meuTime && g.meuTime.poder) })).filter((g) => g.tipo) });
+    };
+    // o pódio manda o pokémon inteiro. Sem os IVs, os stats saem do poder que o jogo mostra: ele cresce com ataque × vida × defesa
+    const fichaDoPodio = (c, k) => {
+      const e = c.esp(k.speciesId);
+      if (!e) return null;
+      const real = !!(k.ivs && typeof k.ivs === 'object');
+      const q = real ? k : { ...k, ivs: { hp: 28, atk: 28, def: 28, spAtk: 28, spDef: 28, speed: 28 }, quality: Number(k.quality ?? k.qualidade) || 1 };
+      const f = c.fichaDe(0, q);
+      if (f.erro || !f.stats) return null;
+      if (!real) {
+        let p = 0;
+        try { p = numero(c.gin.poderNoGinasio(q, e)); } catch (_) { /* fica com a média */ }
+        const x = p > 0 && numero(k.poder) > 0 ? Math.cbrt(numero(k.poder) / p) : 1;
+        for (const s of Object.keys(f.stats)) f.stats[s] = Math.max(1, Math.round(f.stats[s] * x));
+      }
+      return { ...f, est: !real };
+    };
+    const painel = async (qual, forcar) => {
+      const tipo = tipoDe(qual), P = window.__pokeidleHunt;
+      if (!tipo) return nao('Tipo de ginásio desconhecido.', 'tipo');
+      if (!conectada()) return nao('A conta não está conectada ao jogo.', 'fora');
+      if (!P || typeof P.carregarJogo !== 'function') return nao('A /hunt não carregou nesta conta (ela traz o catálogo de espécies).', 'fora');
+      if (!(await pegarPainel(tipo, forcar))) return nao('O jogo não respondeu sobre este ginásio.', 'tempo');
+      try {
+        const p = est.paineis.get(tipo).p, c = await contasDeLuta(P), eles = nickDe().toLowerCase();
+        const ranking = lista(p.ranking, 50).map((l, i) => {
+          const casas = l.casas && typeof l.casas === 'object' ? casasLimpas(l.casas) : {};
+          return { pos: numero(l.pos) || i + 1, nick: texto(l.nick), poder: numero(l.poder), eu: texto(l.nick).toLowerCase() === eles,
+            pks: i >= 10 ? [] : lista(l.pokemons, 5).map((k) => { const f = k && fichaDoPodio(c, k); return f ? { ...f, poder: numero(k.poder), casa: casas[numero(k.id)] ?? null } : null; }).filter(Boolean) };
+        });
+        const meu = p.meuTime;
+        return JSON.stringify({ ok: true, tipo: tipo.toLowerCase(), total: numero(p.total) || ranking.length, cooldownMs: numero(p.desafioCooldownMs), ranking,
+          meu: meu ? { time: lista(meu.pokemons, 5).map((k) => numero(k && k.id)).filter(Boolean), casas: casasLimpas(meu.casas), poder: numero(meu.poder) } : null });
+      } catch (e) { return nao(`Não deu para ler o pódio (${texto(String((e && e.message) || e)).slice(0, 120)}).`, 'erro'); }
+    };
+    const aplicar = async ({ tipo: qual, time, casas } = {}) => {
+      const tipo = tipoDe(qual);
+      if (!tipo) return nao('o tipo do ginásio não veio', 'tipo');
+      if (!conectada()) return nao('a conta não está conectada ao jogo', 'fora');
+      const ids = lista(time, 5).map(numero).filter((u) => u > 0 && eu.pokemons.has(u)), mapa = casasLimpas(casas);
+      if (!ids.length || ids.length !== lista(time, 6).length || new Set(ids).size !== ids.length) return nao('algum pokémon desse time não está mais na conta', 'time');
+      if (ids.some((u) => mapa[u] === undefined) || new Set(ids.map((u) => mapa[u])).size !== ids.length) return nao('as casas não ficaram completas', 'casas');
+      if (document.querySelector('.tbu')) return nao('o tabuleiro do jogo está aberto', 'aberto');
+      if (est.ocupado) return nao('já há um pedido em andamento', 'espera');
+      est.ocupado = true;
+      try { return await salvar(tipo, ids, mapa); } finally { est.ocupado = false; }
+    };
+    const salvar = async (tipo, ids, mapa) => {
+      // as regras do próprio jogo (tipo, uma por espécie, um ginásio por pokémon), com quem defende o quê lido agora
+      if (!(await pegarInfo(true))) return nao('o jogo não respondeu como estão os seus ginásios', 'fora');
+      if (!est.info.podeRegistrar) return nao(`os ginásios abrem no nível ${numero(est.info.nivelMin) || 150} de treinador`, 'nivel');
+      const dono = donos(), outro = ids.find((u) => dono[u] && dono[u] !== tipo.toLowerCase());
+      if (outro) return nao(`${texto(eu.pokemons.get(outro).nome) || 'Um dos pokémon'} já defende outro ginásio`, 'outro');
+      if (new Set(ids.map((u) => numero(eu.pokemons.get(u).speciesId))).size !== ids.length) return nao('há dois pokémon da mesma espécie', 'especie');
+      const resposta = new Promise((ok) => { est.pend = { ok, tipo, t: setTimeout(() => fim({ ok: false, motivo: 'o jogo não confirmou em 10 segundos', codigo: 'tempo' }), 10000) }; });
+      if (!mandar({ t: 'ginasio.salvar', tipo, pokemonIds: ids, casas: Object.fromEntries(ids.map((u) => [String(u), mapa[u]])) })) fim({ ok: false, motivo: 'a conexão caiu', codigo: 'fora' });
+      const d = await resposta;
+      if (d.ok && !(d.ids.length === ids.length && ids.every((u) => d.ids.includes(u) && d.casas[u] === mapa[u]))) return nao('o jogo guardou um time diferente do pedido', 'conferir');
+      return JSON.stringify(d.ok ? { ok: true } : d);
+    };
+    window.__pimGinasio = Object.freeze({ info, painel, aplicar });
+    return { ler, welcome: () => { est.info = null; est.infoEm = 0; est.paineis.clear(); fim({ ok: false, motivo: 'a conta reconectou', codigo: 'fora' }); } };
+  })();
+
+  // PvP > a simulação: a ficha de combate de cada pokémon do seu time (os stats no nível de arena pelo statsNoGinasio do jogo, os golpes,
   // o Z-Move da TM, o IV de Speed e a passiva) e a das espécies do adversário (stats-base, golpes, alcance, lendário e passiva), pelas
   // contas públicas do jogo (shared/ginasios.mjs, pvp-tabuleiro.mjs, pvp-passivas.mjs e mistico.mjs). Só leitura.
   window.__pimPvpLuta = async (uids, especiesIds, ficticios, advUids) => {
@@ -599,46 +816,26 @@ function watchGame() {
       const P = window.__pokeidleHunt;
       if (!eu.campos) return JSON.stringify({ ok: false, motivo: 'A conta ainda está carregando.' });
       if (!P || typeof P.carregarJogo !== 'function') return JSON.stringify({ ok: false, motivo: 'A /hunt não carregou nesta conta (ela traz o catálogo de espécies).' });
-      const imp = (c) => import(`${location.origin}/shared/${c}.mjs`);
-      const [gin, tab, pas, mi, jogo] = await Promise.all([imp('ginasios'), imp('pvp-tabuleiro'), imp('pvp-passivas').catch(() => null), imp('mistico').catch(() => null), P.carregarJogo()]);
-      const esp = (id) => jogo.especies.get(Number(id));
-      const porNome = new Map();
-      for (const e of jogo.especies.values()) { const n = texto(e && e.name); if (n && !porNome.has(n)) porNome.set(n, e); }
-      const tiposDe = (e) => [e.type1, e.type2].map((t) => texto(t).toLowerCase()).filter(Boolean);
-      const golpesDe = (e) => lista(e.attacks, 40).map((a) => [texto(a.name), texto(a.type).toLowerCase(), a.category === 'SPECIAL' ? 1 : 0, numero(a.power), numero(a.cooldownMs), numero(a.learnLevel) || 1]);
-      const pasDe = (e) => { try { const p = pas && pas.passivaDaEspecie(e); return p ? texto(p.id) : null; } catch (_) { return null; } };
-      // quem é ou tem mega não recebe nem dispara Rain Dance/Recover (Wiki de 12/12): o motor vê como BST acima de 500
-      const bstDe = (e) => { try { return pas && typeof pas.ehOuTemMega === 'function' && pas.ehOuTemMega(e) ? 999 : numero(pas && pas.bstDaEspecie(e)); } catch (_) { return 0; } };
-      const alcDe = (e) => { try { return numero(tab.alcanceDaEspecie(e)); } catch (_) { return 1; } };
+      const { mi, jogo, esp, tiposDe, golpesDe, pasDe, bstDe, alcDe, fichaDe } = await contasDeLuta(P);
       const fora = new Map(ficticiosLimpos(ficticios).map((f) => [f.uid, f]));
       // a ficha de um pokémon da conta (uid positivo) ou de um de fora (uid negativo, montado à mão)
       const ficha = (u) => {
         const k = u < 0 ? (fora.has(u) ? pkFicticio(fora.get(u), esp(fora.get(u).id)) : null) : eu.pokemons.get(u) || eu.pokemons.get(String(u));
         if (!k) return { uid: u, erro: u < 0 ? 'Foi apagado dos pokémon de fora.' : 'Não está mais na conta.' };
-        const e = esp(k.speciesId) || porNome.get(texto(k.nome));
-        if (!e) return { uid: u, erro: 'Espécie fora do catálogo.' };
-        let st = null;
-        try { st = gin.statsNoGinasio(k, e); } catch (_) { /* sem IVs: o app estima */ }
-        const ivs = k.ivs && typeof k.ivs === 'object' ? k.ivs : {};
-        return {
-          uid: u, id: numero(e.pokeId), nome: texto(e.name), nivel: numero(k.level), shiny: !!k.shiny, tipos: tiposDe(e),
-          stats: st ? { hp: numero(st.hp), atk: numero(st.atk), def: numero(st.def), spAtk: numero(st.spAtk), spDef: numero(st.spDef), speed: numero(st.speed) } : null,
-          golpes: golpesDe(e), z: k.tmElemental ? { tipo: texto(k.tmElemental).toLowerCase(), fisico: k.tmFisico === true } : null,
-          alc: alcDe(e), baseSpeed: numero(e.baseSpeed), ivSpeed: numero(ivs.speed) || 1, passiva: pasDe(e), bst: bstDe(e),
-        };
+        return fichaDe(u, k);
       };
-      const meus = lista(uids, 5).map(numero).map(ficha);
+      const meus = lista(uids, 60).map(numero).map(ficha);
       // do adversário só os de fora: os outros são só espécie e nível, e o app estima
       const deles = lista(advUids, 5).map(numero).filter((u) => u < 0).map(ficha);
       const especies = [];
-      for (const id of lista(especiesIds, 10).map(numero)) {
+      for (const id of lista(especiesIds, 260).map(numero)) {
         const e = esp(id);
         if (!e) continue;
         let lend = false;
         try { lend = !!(mi && mi.ehLendarioOuMitico(e.pokeId)); } catch (_) { /* conta como comum */ }
         especies.push({ id, nome: texto(e.name), tipos: tiposDe(e), bases: [e.baseHp, e.baseAtk, e.baseDef, e.baseSpAtk, e.baseSpDef, e.baseSpeed].map(numero), golpes: golpesDe(e), alc: alcDe(e), lendario: lend, passiva: pasDe(e), bst: bstDe(e) });
       }
-      return JSON.stringify({ ok: true, meus, deles, especies });
+      return JSON.stringify({ ok: true, meus, deles, especies, nick: texto(eu.campos.nick || eu.campos.name || eu.campos.nome) });
     } catch (e) {
       return JSON.stringify({ ok: false, motivo: `Não deu para ler as fichas (${texto(String((e && e.message) || e)).slice(0, 120)}).` });
     }
@@ -992,7 +1189,7 @@ function watchGame() {
   // 2) Poção pelo risco: põe a barra "usar poção abaixo de" da automação do jogo (`auto.set`) em 100% − risco da hunt atual,
   //    com o risco arredondado para cima de 10 em 10; de 50% de risco para cima, deixa a vida quase sempre cheia (95%).
   const automacao = (() => {
-    const MARGEM = 0.1;              // só troca se a melhor hunt render 10% a mais que a atual
+    const MARGEM = 0.1;              // só troca se a melhor hunt render 10% a mais que a atual (a hunt do Prey entra sem margem: ver decidir)
     const ESPERA_TROCA = 15000;      // sem entrar na hunt nova depois disso, conta como falha
     const ENTRE_TROCAS = 60000;      // no mínimo 1 min entre duas trocas
     const ENTRE_POCOES = 60000;      // no mínimo 1 min entre dois ajustes da barra
@@ -1028,6 +1225,8 @@ function watchGame() {
       return pih;
     };
     const contexto = (jogo, pk) => {
+      // a conta do próprio painel /hunt (tipo do dia, bicicleta, ritmo medido, Prey): o ranking daqui é o que a pessoa vê lá
+      if (doPainel()) return pih.calculo.contexto(jogo, pk);
       const precoItem = new Map(jogo.precoItem);
       for (const i of lista(pihWelcome.itensNossos, 3000)) if (i && i.name && numero(i.npcPrice) > 0) precoItem.set(i.name, numero(i.npcPrice));
       const chave = pih.geo && typeof pih.geo.chaveDoPokemon === 'function' ? pih.geo.chaveDoPokemon(pk) : null;
@@ -1039,10 +1238,14 @@ function watchGame() {
         ritmoMedido: (slug) => (chave && pih.geo && pih.geo.ritmoMedido ? pih.geo.ritmoMedido(slug, chave) : null),
       };
     };
+    const doPainel = () => !!(pih.calculo && typeof pih.calculo.contexto === 'function' && typeof pih.calculo.opcoes === 'function' && pih.calculo.pronto());
+    const opcoesDaConta = () => ({ ...(doPainel() ? pih.calculo.opcoes() : {}), ordem: config.caca.ordem === 'ouro' ? 'ouro' : 'xp', comPocao: true, soLiberadas: true });
+    // o Prey e o tipo do dia mudam o ranking: quando viram, a conta é refeita na hora
+    const assinaturaDoDia = () => JSON.stringify([pihEu && pihEu.automation && pihEu.automation.prey, pihEu && pihEu.diaSazonal && pihEu.diaSazonal.tipo]);
     const valor = (l) => (config.caca.ordem === 'ouro' ? numero(l.ouroH) : numero(l.xpPokemonH));
     const riscoPct = (l) => (l.umHit || numero(l.mortesH) >= 0.5 ? 100 : Math.round(numero(l.hitPct) * 100));
     const segura = (l) => !l.inviavel && riscoPct(l) < (config.caca.evitarAlerta ? 50 : 100);
-    const linhaCurta = (l) => (l ? { slug: l.slug, nome: texto(l.nome), regiao: texto(l.regiao), nivel: numero(l.nivel), valor: valor(l), risco: riscoPct(l), inviavel: !!l.inviavel } : null);
+    const linhaCurta = (l) => (l ? { slug: l.slug, nome: texto(l.nome), regiao: texto(l.regiao), nivel: numero(l.nivel), valor: valor(l), risco: riscoPct(l), inviavel: !!l.inviavel, prey: !!l.prey } : null);
 
     // ---- rota de captura: uma vez por semana (virada do Top Catch, sábado 23:59), passa por cada hunt segura liberada, da de nível
     //      mais baixo para a mais alta, e fica nela até capturar 1 pokémon ou o tempo por mapa acabar. Enquanto roda, manda na troca. ----
@@ -1105,7 +1308,7 @@ function watchGame() {
     };
 
     // ---- a conta (de tempos em tempos e quando o pokémon em campo muda) ----
-    const conta = { em: 0, pkId: null, calculando: false, motivo: 'desligada', atual: null, melhor: null, regioes: [], erro: '' };
+    const conta = { em: 0, pkId: null, dia: '', calculando: false, motivo: 'desligada', atual: null, melhor: null, regioes: [], erro: '' };
     let alvo = null;                 // a hunt para onde a caça automática quer ir
     let pedido = null;               // a troca no ar
     let ultimaTroca = 0, falhasTroca = 0, pausaAte = 0, trocas = 0;
@@ -1118,9 +1321,10 @@ function watchGame() {
       const pk = lista(pihEu.pokemons, PK_MAX).find((x) => x && x.id === pihEu.activeId);
       if (!pk) { conta.erro = 'nenhum pokémon em campo'; conta.em = Date.now(); return; }
       conta.calculando = true;
+      const dia = assinaturaDoDia();
       try {
         const jogo = await p.carregarJogo();
-        const r = p.engine.analisar(pk, contexto(jogo, pk), { ordem: config.caca.ordem === 'ouro' ? 'ouro' : 'xp', comPocao: true, soLiberadas: true });
+        const r = p.engine.analisar(pk, contexto(jogo, pk), opcoesDaConta());
         const linhas = lista(r && r.linhas, 5000);
         const regiao = config.caca.regiao.toLowerCase();
         const seguras = linhas.filter(segura);
@@ -1132,10 +1336,14 @@ function watchGame() {
         conta.melhor = linhaCurta(melhor);
         conta.regioes = [...new Set(linhas.map((l) => texto(l.regiao)).filter(Boolean))].sort();
         conta.pkId = pk.id;
+        conta.dia = dia;
         conta.erro = '';
         conta.em = Date.now();
         if (rota.precisaMontar()) rota.montar(seguras);
-        decidir(atual, melhor, !!regiao && !!melhor && texto(melhor.regiao).toLowerCase() !== regiao);
+        // a melhor hunt com Prey do mesmo grupo de onde saiu a melhor (a região escolhida ou, se a dela não é segura, todas)
+        const naRegiao = !!regiao && !!melhor && texto(melhor.regiao).toLowerCase() === regiao;
+        const doPrey = seguras.find((l) => l.prey && (!naRegiao || texto(l.regiao).toLowerCase() === regiao)) || null;
+        decidir(atual, melhor, doPrey, !!regiao && !!melhor && texto(melhor.regiao).toLowerCase() !== regiao);
         // indo trocar: a barra espera a hunt nova (a conta refaz a conta lá); senão, segue o risco de onde está
         if (config.pocao.ligada && atual && !alvo) pocao.ajustar(atual);
         tentarTroca();
@@ -1145,17 +1353,22 @@ function watchGame() {
         conta.calculando = false;
       }
     }
-    function decidir(atual, melhor, foraDaRegiao) {
+    function decidir(atual, melhor, doPrey, foraDaRegiao) {
       alvo = null;
       if (seguirRota()) return;
       if (!config.caca.ligada) { conta.motivo = 'desligada'; return; }
       if (!melhor) { conta.motivo = 'nenhuma hunt segura para este pokémon: fica onde está'; anotarSeMudou('caca', conta.motivo); return; }
       if (atual && atual.slug === melhor.slug) { conta.motivo = `já está na melhor (${texto(melhor.nome)})`; return; }
+      let escolhida = melhor;
       if (atual && segura(atual) && valor(melhor) < valor(atual) * (1 + MARGEM)) {
+        // hunt com o Prey do dia: basta render mais que a atual. Para sair dela vale a margem, então a conta não fica indo e voltando
+        escolhida = doPrey && !atual.prey && valor(doPrey) > valor(atual) ? doPrey : null;
+      }
+      if (!escolhida) {
         conta.motivo = `${texto(melhor.nome)} rende menos de ${Math.round(MARGEM * 100)}% a mais: fica em ${texto(atual.nome)}`;
         return;
       }
-      alvo = { slug: melhor.slug, nome: texto(melhor.nome), valor: valor(melhor), foraDaRegiao };
+      alvo = { slug: escolhida.slug, nome: `${texto(escolhida.nome)}${escolhida.prey ? ' (Prey)' : ''}`, valor: valor(escolhida), foraDaRegiao };
       conta.motivo = `quer ir para ${alvo.nome}${foraDaRegiao ? ' (a melhor da região escolhida não é segura)' : ''}`;
     }
     function tentarTroca() {
@@ -1260,12 +1473,15 @@ function watchGame() {
       rota.conferirTempo();
       if (precisaDaConta()) {
         const mudouPk = pihEu && pihEu.activeId !== conta.pkId;
-        if (!pedido && (rota.precisaMontar() || mudouPk || Date.now() - conta.em >= config.caca.minutos * 60000)) calcular();
+        if (!pedido && (rota.precisaMontar() || mudouPk || (!conta.erro && assinaturaDoDia() !== conta.dia) || Date.now() - conta.em >= config.caca.minutos * 60000)) calcular();
       }
       if (!seguirRota() && alvo && alvo.rota) alvo = null;   // rota acabou: a caça por XP/Ouro volta no próximo cálculo
       tentarTroca();
     };
     const inteiroEntre = (x, min, max, padrao) => { const n = Math.trunc(Number(x)); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : padrao; };
+    // o intervalo entre dois combates pode durar menos que o tique de 2 s: com uma troca esperando, olha mais vezes
+    const tiqueCurto = () => { if (config && eu.campos && alvo && !pedido && conectada()) tentarTroca(); };
+    let relogioCurto = null;
     window.__pimAuto = Object.freeze({
       configurar: (c) => {
         if (!c || typeof c !== 'object') return false;
@@ -1287,6 +1503,8 @@ function watchGame() {
         conta.em = 0;   // configuração nova: refaz a conta no próximo tique
         clearInterval(relogio);
         relogio = precisaDaConta() ? setInterval(tique, 2000) : null;
+        clearInterval(relogioCurto);
+        relogioCurto = precisaDaConta() ? setInterval(tiqueCurto, 200) : null;
         if (precisaDaConta()) ligarPih();
         return true;
       },
@@ -1302,6 +1520,276 @@ function watchGame() {
       porta: (quando) => { if (quando > 0) trocaLivreEm = quando; },
       capturou: () => rota.capturou(),
       socketNovo: () => { pedido = null; },
+    };
+  })();
+
+  // ---- Casa automática (Automação > Casa) ----
+  // Os postos de XP Share das casas em uso (o mesmo pedido do botão Casa do jogo, `xpshare.escolher`), só nas casas que o jogador
+  // escolheu e desligada de fábrica. Quem terminou sai e entra o próximo da fila: o que falta menos XP, do Depot ou da Coleção (o jogo só
+  // aceita no posto quem é da equipe ou da Coleção, então o do Depot vai antes para a Coleção). A equipe nunca entra na fila.
+  // Uma ação por vez, conferida no estado que o jogo manda; o que não deu certo fica de fora por 30 min.
+  const casa = (() => {
+    const ENTRE = 3000, SEM_RESPOSTA = 10000, PAUSA = 600000, FORA = 1800000, FILA_VAZIA = 60000;
+    const XP_SHARE_HELD = 70050;     // quem segura Exp. Share não entra na casa
+    const CHAVE = 'pim-casa-v1';
+    let config = null, relogio = null, J = null, erroJ = '', ocupado = false;
+    let pedras = {}, pedrasShiny = [], shinyLooks = {}, dexExibicao = null;
+    let pend = null, proxima = 0, pausaAte = 0, falhas = 0, filaVaziaAte = 0, vendaParada = '', sincronizou = false;
+    const foraAte = new Map();       // pokémon -> até quando a fila o pula
+    const semEvoluir = new Set();    // evolução recusada pelo jogo: não insiste até religar
+    const notas = new Map();
+    const situacao = new Map();      // "casa:posto" -> o que está acontecendo nele
+    // quem o app tirou do Depot (só esses podem ser vendidos) e quem já saiu da casa e espera a venda; sobrevive a recarregar a página
+    let meus = new Set(), vender = [];
+    try {
+      const x = JSON.parse(localStorage.getItem(CHAVE) || '{}');
+      meus = new Set(lista(x.meus, 500).map(numero).filter(Boolean)); vender = lista(x.vender, 200).map(numero).filter(Boolean);
+    } catch (_) { /* começa vazio */ }
+    const gravar = () => { try { localStorage.setItem(CHAVE, JSON.stringify({ meus: [...meus].slice(-500), vender })); } catch (_) { /* fica só na memória */ } };
+    const conectada = () => !!(eu.campos && socketJogo && socketJogo.readyState === 1);
+    const anotar = (txt, alerta) => emitir({ tipo: 'casa', texto: `${new Date().toLocaleTimeString('pt-BR')} ${txt}`, alerta: alerta === true });
+    const casas = () => lista(eu.campos && eu.campos.casa && eu.campos.casa.lista, 300).filter((c) => c && !c.anunciada && c.emUso !== false);
+    const naColecao = () => new Set(lista(eu.campos && eu.campos.automation && eu.campos.automation.pokemonTravado, PK_MAX).map(numero));
+    const nomeDe = (k) => `${k.shiny ? '★ ' : ''}${texto(k.nome) || 'pokémon'} Nv ${numero(k.level)}`;
+    const xpDoNivel = (n) => 50 / 3 * (n ** 3 - 6 * n ** 2 + 17 * n - 12);
+    const get = (id) => J.especies.get(id);
+
+    const carregar = () => {
+      if (J || ocupado) return;
+      ocupado = true;
+      Promise.all([carregarNotaJogo(), import(`${location.origin}/shared/megas.mjs`), import(`${location.origin}/shared/formas.mjs`)])
+        // o número com que o cliente procura a forma shiny (dexDoPokeId do app.js)
+        .then(([j, mg, fo]) => { J = j; dexExibicao = (id) => (id <= 1025 || mg.isMegaPokeId(id) || fo.isFormaPokeId(id) ? id : id % 1000); erroJ = ''; })
+        .catch((e) => { erroJ = `não consegui ler as espécies do jogo (${texto(e && e.message) || 'erro'}); tento de novo`; proxima = Date.now() + 30000; })
+        .finally(() => { ocupado = false; });
+    };
+
+    /**
+     * O caminho até a última evolução, sem Mega: `alvo` é o nível em que ela fica pronta. Onde a espécie tem mais de um caminho, a escolha
+     * é do jogador: o app só sobe até o primeiro nível em que dá para evoluir (`ramo`). null = já é a última.
+     */
+    const caminho = (k) => {
+      const ultima = (id) => J.outl.isOutlandPokeId(id);
+      let esp = get(k.speciesId), alvo = 0, proximo = null, ramo = false;
+      for (let i = 0; esp && i < 8 && !ultima(esp.pokeId); i++) {
+        const d = J.ramif.destinosDeEvolucao(esp, get).filter((x) => x.temArte && x.nivel > 0);
+        if (!d.length) break;
+        if (d.length > 1) { alvo = Math.max(alvo, Math.min(...d.map((x) => x.nivel))); ramo = true; break; }
+        alvo = Math.max(alvo, d[0].nivel);
+        if (!proximo) proximo = { ...d[0], de: esp };
+        esp = d[0].especie;
+      }
+      return alvo ? { alvo, proximo, ramo } : null;
+    };
+    const alvoDe = (k) => (config.modo === 'fixo' ? config.nivel : (caminho(k) || { alvo: 0 }).alvo);
+    /** A nota na última evolução (ou a de agora, para quem não evolui mais). null = não deu para calcular. */
+    const notaFinal = (k) => {
+      const chave = `${k.id}:${k.speciesId}`;
+      if (!notas.has(chave)) {
+        let n = null;
+        try { const r = notasDe(J, k); n = r.final ? r.final.nota : r.nota; } catch (_) { /* fica sem nota */ }
+        if (n == null) return null;
+        notas.set(chave, n);
+      }
+      return notas.get(chave);
+    };
+    const minimo = () => numero(J.nota.MERCADO_POKEMON_MIN && J.nota.MERCADO_POKEMON_MIN.nota) || 3.5;
+    const notaServe = (k) => { if (!config.soNota) return true; const n = notaFinal(k); return n != null && n >= minimo(); };
+
+    // a próxima evolução que já dá para fazer: caminho único, nível, pedra na mochila e, se for shiny, a forma shiny existe
+    const evolucao = (k) => {
+      if (config.modo !== 'evolucao' || semEvoluir.has(k.id)) return null;
+      const c = caminho(k), p = c && c.proximo;
+      if (!p || numero(k.level) < p.nivel) return null;
+      if (k.shiny && shinyLooks[dexExibicao(p.pokeId)] == null) return { motivo: 'a evolução não tem forma shiny: evolua à mão se quiser' };
+      const tipo = J.ramif.tipoDaPedraDeEvolucao(p.de, p.especie);
+      const pedra = k.shiny ? pedrasShiny.find((x) => x && x.tipo === tipo) : (pedras[tipo] || pedras.NORMAL);
+      const id = numero(pedra && pedra.itemId);
+      const nomePedra = texto(pedra && pedra.nome) || (k.shiny ? 'Shiny Stone' : 'a pedra');
+      if (!id || numero(eu.campos.items && eu.campos.items[id]) < 1) return { motivo: `sem ${nomePedra}: só sobe` };
+      return { alvoId: p.pokeId, nome: texto(p.especie.name), pedra: nomePedra };
+    };
+
+    const noPosto = () => new Set(lista(eu.campos.casa && eu.campos.casa.lista, 300).flatMap((c) => lista(c && c.postos, 10)).filter((x) => x != null).map(numero));
+    /** Quem pode entrar, do que falta menos XP para o que falta mais. A nota (a conta cara) só é feita até achar o primeiro que serve. */
+    const proximoDaFila = () => {
+      const ocupados = noPosto(), agora = Date.now();
+      const cand = [];
+      for (const k of eu.pokemons.values()) {
+        if (!k || k.slot != null || k.id === eu.campos.activeId || ocupados.has(k.id) || vender.includes(k.id)) continue;
+        if (numero(k.heldItemId) === XP_SHARE_HELD || (foraAte.get(k.id) || 0) > agora) continue;
+        const alvo = alvoDe(k), nv = numero(k.level);
+        if (nv < 1 || nv >= alvo) continue;
+        cand.push([xpDoNivel(alvo) - Math.max(xpDoNivel(nv), numero(k.xp)), k]);
+      }
+      cand.sort((a, b) => a[0] - b[0] || a[1].id - b[1].id);
+      for (const [, k] of cand) if (notaServe(k)) return k;
+      return null;
+    };
+
+    // ---- uma ação por vez, conferida no estado ----
+    const fazer = (msg, a) => {
+      try { socketJogo.send(JSON.stringify(msg)); } catch (_) { return; }
+      pend = { ...a, em: Date.now(), motivo: '' };
+      proxima = Date.now() + ENTRE;
+    };
+    const conferir = () => {
+      const p = pend;
+      if (p.ok()) { pend = null; falhas = 0; if (p.feito) p.feito(); return; }
+      if (Date.now() - p.em < SEM_RESPOSTA) return;
+      pend = null;
+      anotar(`${p.nome}: não deu certo (${p.motivo || 'o jogo não respondeu'})`);
+      if (p.falhou) p.falhou();
+      if (++falhas >= 3) { falhas = 0; pausaAte = Date.now() + PAUSA; anotar('3 tentativas seguidas sem dar certo: pausa de 10 min', true); }
+    };
+    const pular = (id) => foraAte.set(id, Date.now() + FORA);
+
+    // ---- venda ao terminar ----
+    // Só quem o app tirou do Depot e levou até o fim, com nota final conhecida e abaixo do mínimo. Nunca: raro (a lista do próprio jogo),
+    // inicial, com item, golpe de TM, refino, na vitrine, no time de PvP, na equipe ou num posto. Conferido de novo na hora de vender.
+    const podeVender = (k) => {
+      if (!config.vender || vendaParada || !meus.has(k.id)) return false;
+      if (k.slot != null || k.id === eu.campos.activeId || noPosto().has(k.id)) return false;
+      if (k.starter || k.heldItemId != null && numero(k.heldItemId) !== 0 || k.tmElemental || k.tmAoe || numero(k.refinoTotal) > 0 || (k.refino && Object.values(k.refino).some((v) => numero(v) > 0))) return false;
+      if (lista(eu.campos.vitrine, 600).map(numero).includes(k.id) || lista(pvpJogo.time, 20).map(numero).includes(k.id)) return false;
+      const alvo = alvoDe(k);
+      if (alvo && numero(k.level) < alvo) return false;
+      if (config.modo === 'evolucao') { const c = caminho(k); if (c && c.ramo) return false; }   // a evolução ainda é escolha do jogador
+      try { const r = notasDe(J, k), n = r.final ? r.final.nota : r.nota; return !r.sempre && n != null && n < minimo() && !(r.nota >= minimo()); } catch (_) { return false; }
+    };
+    const tentarVender = () => {
+      while (vender.length) {
+        const k = eu.pokemons.get(vender[0]);
+        if (!k || !podeVender(k)) { vender.shift(); gravar(); continue; }
+        const id = k.id, nome = nomeDe(k);
+        const desistir = () => { vender = vender.filter((x) => x !== id); meus.delete(id); gravar(); };
+        if (naColecao().has(id)) {
+          fazer({ t: 'colecao.mover', pokemonId: id, para: 'depot' }, { tipo: 'depot', nome, ok: () => !naColecao().has(id), falhou: desistir });
+        } else {
+          const n = notaFinal(k);
+          fazer({ t: 'shop.sellPokemon', pokemonId: id }, { tipo: 'vender', nome, ok: () => !eu.pokemons.has(id), falhou: desistir,
+            feito: () => { anotar(`vendeu ${nome} no NPC (nota final ${n == null ? '?' : n.toLocaleString('pt-BR', { maximumFractionDigits: 2 })})`); desistir(); } });
+        }
+        return true;
+      }
+      return false;
+    };
+
+    const rotulo = (c) => { const r = { comum: 'Comum', incomum: 'Incomum', rara: 'Rara', mitica: 'Mítica', lendaria: 'Lendária' }[c.rar] || 'Casa'; return `${r} #${String(numero(c.id)).padStart(6, '0')}`; };
+    /** Cuida de um posto. true = mandou alguma coisa ao jogo. */
+    const cuidar = (c, slot) => {
+      const chave = `${c.id}:${slot}`, id = c.postos[slot], k = id == null ? null : eu.pokemons.get(id);
+      if (id != null && !k) { situacao.set(chave, 'esperando os dados do pokémon'); return false; }
+      if (k) {
+        const alvo = alvoDe(k), serve = notaServe(k), ev = serve ? evolucao(k) : null;
+        if (ev && ev.alvoId) {
+          const de = k.speciesId, nome = nomeDe(k);
+          fazer({ t: 'pokemon.evoluir', pokemonId: k.id, alvoId: ev.alvoId }, { tipo: 'evoluir', nome: `${nome}: evoluir para ${ev.nome}`,
+            ok: () => { const x = eu.pokemons.get(id); return !!x && x.speciesId !== de; },
+            feito: () => anotar(`${nome} evoluiu para ${ev.nome} (gastou 1 ${ev.pedra})`), falhou: () => semEvoluir.add(id) });
+          situacao.set(chave, `evoluindo para ${ev.nome}`);
+          return true;
+        }
+        if (serve && numero(k.level) < alvo) {
+          situacao.set(chave, k.id === eu.campos.activeId ? 'é o pokémon de batalha: não recebe XP da casa' : ev ? ev.motivo : `até o Nv ${alvo}`);
+          return false;
+        }
+        situacao.set(chave, !serve ? 'nota final abaixo do mínimo: sai quando houver outro' : 'terminou: sai quando houver outro');
+      } else situacao.set(chave, 'posto livre');
+      const novo = Date.now() < filaVaziaAte ? null : proximoDaFila();
+      if (!novo) { if (Date.now() >= filaVaziaAte) filaVaziaAte = Date.now() + FILA_VAZIA; return false; }
+      const nid = novo.id, nome = nomeDe(novo);
+      if (!naColecao().has(nid)) {
+        fazer({ t: 'colecao.mover', pokemonId: nid, para: 'colecao' }, { tipo: 'colecao', nome: `${nome}: levar do Depot para a Coleção`,
+          ok: () => naColecao().has(nid), feito: () => { meus.add(nid); gravar(); }, falhou: () => pular(nid) });
+        return true;
+      }
+      const alvoNovo = alvoDe(novo);
+      fazer({ t: 'xpshare.escolher', casaId: c.id, slot, pokemonId: nid }, { tipo: 'posto', nome: `${nome}: entrar na ${rotulo(c)}`,
+        ok: () => { const x = casas().find((y) => y.id === c.id); return !!x && lista(x.postos, 10)[slot] === nid; },
+        feito: () => {
+          anotar(`${rotulo(c)}: ${k ? `saiu ${nomeDe(k)}, ` : ''}entrou ${nome} (até o Nv ${alvoNovo})`);
+          if (k && podeVender(k)) { vender.push(k.id); gravar(); }
+        },
+        falhou: () => pular(nid) });
+      situacao.set(chave, `entrando ${nome}`);
+      return true;
+    };
+    const tique = () => {
+      if (!config || !config.ligada || !conectada()) return;
+      if (!J) { if (Date.now() >= proxima) carregar(); return; }
+      if (pend) { conferir(); if (pend) return; }
+      const agora = Date.now();
+      if (agora < proxima || agora < pausaAte) return;
+      if (!eu.campos.casa || !Array.isArray(eu.campos.casa.lista)) {
+        if (!sincronizou) { sincronizou = true; try { socketJogo.send(JSON.stringify({ t: 'casa.sincronizar' })); } catch (_) { /* tenta quando reconectar */ } }
+        return;
+      }
+      if (config.vender && tentarVender()) return;
+      for (const c of casas()) {
+        if (!config.casas.includes(c.id)) continue;
+        const n = lista(c.postos, 10).length;
+        for (let s = 0; s < n; s++) if (cuidar(c, s)) return;
+      }
+    };
+    const motivoGeral = () => {
+      if (!config || !config.ligada) return 'desligada';
+      if (!conectada()) return 'esperando a conexão';
+      if (!J) return erroJ || 'lendo as espécies do jogo';
+      if (pausaAte > Date.now()) return 'pausada por 10 min depois de 3 tentativas sem dar certo';
+      if (!casas().some((c) => config.casas.includes(c.id))) return 'nenhuma das casas escolhidas está em uso';
+      if (pend) return `${pend.nome}…`;
+      if (filaVaziaAte > Date.now()) return 'ninguém na fila agora: nenhum pokémon do Depot ou da Coleção se encaixa nas regras';
+      return 'cuidando das casas escolhidas';
+    };
+    window.__pimCasa = Object.freeze({
+      configurar: (c) => {
+        if (!c || typeof c !== 'object') return false;
+        const antes = !!(config && config.ligada);
+        const nv = Math.trunc(Number(c.nivel));
+        config = { ligada: c.ligada === true, casas: lista(c.casas, 50).map(numero).filter(Boolean), modo: c.modo === 'fixo' ? 'fixo' : 'evolucao',
+          nivel: Number.isFinite(nv) ? Math.min(1000000, Math.max(2, nv)) : 100, soNota: c.soNota !== false, vender: c.vender === true };
+        if (!config.casas.length) config.ligada = false;
+        if (antes !== config.ligada) anotar(`casa automática ${config.ligada ? 'ligada' : 'desligada'}`);
+        if (!config.vender) { vender = []; gravar(); }
+        falhas = 0; pausaAte = 0; filaVaziaAte = 0; vendaParada = '';
+        semEvoluir.clear(); foraAte.clear(); situacao.clear();
+        clearInterval(relogio);
+        relogio = config.ligada ? setInterval(tique, 1000) : null;
+        if (!config.ligada) pend = null;
+        return true;
+      },
+      resumo: () => {
+        if (!eu.campos) return JSON.stringify({ conectada: false, casas: null });
+        const temLista = !!(eu.campos.casa && Array.isArray(eu.campos.casa.lista));
+        return JSON.stringify({
+          conectada: conectada(), motivo: motivoGeral(), vendaParada, treinador: numero(eu.campos.level),
+          casas: temLista ? casas().map((c) => ({ id: numero(c.id), rar: texto(c.rar), postos: lista(c.postos, 10).map((id, s) => {
+            const k = id == null ? null : eu.pokemons.get(id);
+            return { pk: k ? { especie: numero(k.speciesId), nome: texto(k.nome), nivel: numero(k.level), shiny: !!k.shiny } : null,
+              alvo: k && J && config ? alvoDe(k) : 0, situacao: config && config.ligada && config.casas.includes(c.id) ? situacao.get(`${c.id}:${s}`) || '' : '' };
+          }) })) : null,
+        });
+      },
+    });
+    return {
+      socketNovo: () => { pend = null; sincronizou = false; },
+      welcome: (p) => {
+        pedras = p.pedrasEvolucao && typeof p.pedrasEvolucao === 'object' ? p.pedrasEvolucao : {};
+        pedrasShiny = lista(p.shinyStone && p.shinyStone.pedras, 40);
+        shinyLooks = p.shinyLooks && typeof p.shinyLooks === 'object' ? p.shinyLooks : {};
+      },
+      // o motivo da recusa só explica a falha: quem decide se deu certo é o estado
+      recusou: (msg) => {
+        if (!pend || Date.now() - pend.em > 5000) return;
+        try { const p = JSON.parse(msg); pend.motivo = texto(p.msg || p.chave); } catch (_) { /* mensagem incompleta */ }
+      },
+      // a conta pede o código 2FA para descartar: o app não vende mais nada; quem digita código é o jogador, no jogo
+      pediuCodigo: () => {
+        if (!pend || pend.tipo !== 'vender') return;
+        vendaParada = 'o jogo pediu o código 2FA: a venda parou, venda à mão'; vender = []; pend = null; gravar();
+        anotar(`venda: ${vendaParada}`, true);
+      },
     };
   })();
 
@@ -1363,6 +1851,279 @@ function watchGame() {
     }
     return out;
   };
+  // ---- Preço justo no Mercado do jogo ----
+  // Escreve, na tela do próprio Mercado, o veredito de cada pokémon à venda e, em Anunciar/Editar, a faixa de preço pelas vendas. As contas
+  // são do app (mercado-selos.js): daqui saem os anúncios à vista e a ficha escolhida, e voltam os textos. Clicar numa sugestão só preenche o
+  // campo de preço do jogo; publicar continua sendo com você.
+  const anunciosVistos = new Map();   // número do anúncio -> oferta (os seus também), para achar a ficha pelo card
+  const guardarAnuncio = (o) => {
+    if (!o || !o.poke || !o.especie) return;
+    anunciosVistos.delete(o.id);
+    anunciosVistos.set(o.id, o);
+    if (anunciosVistos.size > 600) anunciosVistos.delete(anunciosVistos.keys().next().value);
+  };
+  (function selosDoMercado() {
+    const VALE_MS = 5 * 60000, VALE_SEM_MS = 30000, REPETE_MS = 20000;
+    const vereditos = new Map();   // "id|preço|moeda" -> { tipo, rotulo, pct, dica, em }
+    const pedidos = new Map();     // idem -> quando pediu
+    let ligado = true;
+    let modal = null;
+    const chaveDe = (o) => `${o.id}|${o.preco}|${o.moeda}`;
+    const criar = (tag, classe, txt) => { const e = document.createElement(tag); if (classe) e.className = classe; if (txt !== undefined) e.textContent = txt; return e; };
+    const fmtN = (n) => Number(n).toLocaleString('pt-BR');
+    const NOME_MOEDA = { orb: 'Gemas', gold: 'Coins' };
+    const CSS = `
+      .pim-selo { display: flex; flex-wrap: wrap; gap: 0 5px; margin: 3px 0 1px; padding: 2px 5px; border-radius: 4px; font: 700 11px/1.35 Tahoma, Verdana, "Segoe UI", sans-serif;
+        color: #f3e6ea; background: #0000004d; box-shadow: inset 0 0 0 1px #ffffff2e; cursor: help; }
+      .pim-selo small { font-size: 11px; font-weight: 400; }
+      .pim-selo[data-tipo="excepcional"], .pim-selo[data-tipo="otimo"] { color: #06240f; background: #7be29a; box-shadow: none; }
+      .pim-selo[data-tipo="bom"] { color: #9df0b5; box-shadow: inset 0 0 0 1px #7be29a; }
+      .pim-selo[data-tipo="caro"] { color: #ffc4b8; box-shadow: inset 0 0 0 1px #ff8a73; }
+      .pim-selo[data-tipo="sem"] { font-weight: 400; color: #d3bcc4; background: none; box-shadow: none; padding: 0; }
+      .pim-preco { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 6px; background: #00000040; box-shadow: inset 0 0 0 1px #ffffff2e;
+        font: 400 12px/1.4 Tahoma, Verdana, "Segoe UI", sans-serif; color: #f3e6ea; text-align: left; }
+      .pim-preco-ops { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+      .pim-preco-ops button { display: flex; flex-direction: column; gap: 1px; padding: 6px 4px; border: 0; border-radius: 5px; cursor: pointer; font: inherit; color: inherit; background: #ffffff1a; box-shadow: inset 0 0 0 1px #ffffff2e; }
+      .pim-preco-ops button:hover { background: #ffffff2e; }
+      .pim-preco-ops button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+      .pim-preco-ops button:disabled { cursor: default; opacity: .6; }
+      .pim-preco-ops b { font-size: 14px; overflow-wrap: anywhere; }
+      .pim-preco p { margin: 0; }
+      .pim-preco-ops small { font-size: 11px; opacity: .85; overflow-wrap: anywhere; }
+      .pim-pesaram summary { cursor: pointer; }
+      .pim-pesaram summary:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+      .pim-pesaram ul { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+      .pim-pesaram li { display: grid; grid-template-columns: minmax(56px, auto) 1fr; gap: 8px; }
+      .pim-pesaram li b { text-align: right; }
+      .pim-preco .pim-alerta { color: #ffd59a; }
+      .pim-preco-ficha { margin: 10px 0; }
+      .pim-preco-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+      .pim-preco-moedas { display: flex; gap: 4px; }
+      .pim-preco-moedas button { padding: 3px 9px; border: 0; border-radius: 5px; cursor: pointer; font: inherit; color: inherit; background: #ffffff1a; box-shadow: inset 0 0 0 1px #ffffff2e; }
+      .pim-preco-moedas button:hover { background: #ffffff2e; }
+      .pim-preco-moedas button[aria-pressed="true"] { font-weight: 700; color: #2b1014; background: #f3e6ea; }
+      .pim-preco-moedas button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+      .pim-preco-ops > div { display: flex; flex-direction: column; gap: 1px; padding: 6px 4px; border-radius: 5px; text-align: center; background: #ffffff1a; box-shadow: inset 0 0 0 1px #ffffff2e; }`;
+
+    // ---- selo nos cards ----
+    const idDoCard = (card) => { const e = card.querySelector('.cm-fav[data-fav], .cm-fav-n[data-fav-n]'); return e ? numero(e.dataset.fav || e.dataset.favN) : 0; };
+    const pintarCards = () => {
+      const faltam = [], agora = Date.now();
+      for (const card of modal.querySelectorAll('#cm-lista .cm-card.poke:not(.cm-card-especie):not(.cm-fechado)')) {
+        const o = anunciosVistos.get(idDoCard(card));
+        const rodape = card.querySelector('.cm-rodape');
+        if (!o || !rodape) continue;
+        const chave = chaveDe(o), v = vereditos.get(chave);
+        let selo = rodape.querySelector('.pim-selo');
+        if (v && (!selo || selo.dataset.chave !== `${chave}|${v.em}`)) {
+          if (!selo) { selo = criar('div', 'pim-selo'); const preco = rodape.querySelector('.cm-preco'); if (preco) preco.after(selo); else rodape.prepend(selo); }
+          selo.dataset.chave = `${chave}|${v.em}`; selo.dataset.tipo = v.tipo; selo.title = `${v.dica} · Pokemulti`;
+          const pct = v.pct && v.tipo !== 'sem' ? (v.pct < -100 ? `${fmtN(Math.round((1 - v.pct / 100) * 10) / 10)}× o preço` : `${Math.abs(v.pct)}% ${v.pct > 0 ? 'abaixo' : 'acima'}`) : '';
+          selo.replaceChildren(criar('span', '', v.tipo === 'sem' ? 'Poucas referências' : v.rotulo), ...(pct ? [criar('small', '', pct)] : []));
+        }
+        if ((!v || agora - v.em > (v.tipo === 'sem' ? VALE_SEM_MS : VALE_MS)) && agora - (pedidos.get(chave) || 0) > REPETE_MS) { pedidos.set(chave, agora); faltam.push(o); }
+      }
+      if (faltam.length) emitir({ tipo: 'selos-pedir', ofertas: faltam.slice(0, 100).map(({ id, preco, moeda, poke, especie, shiny, potencia, nota, level, quality, ivTotal, zmove, aoe }) => ({ id, preco, moeda, poke, especie, shiny, potencia, nota, level, quality, ivTotal, zmove, aoe })) });
+    };
+
+    // ---- faixa de preço ao anunciar ou editar ----
+    let escolhido = 0;     // o pokémon clicado na grade "Qual pokémon?"
+    let editando = 0;      // o anúncio do card em que você clicou
+    let painel = null;     // { folha, el, ficha, moeda, chave, dados }
+    let seqPainel = 0;
+    const anotarClique = (ev) => {
+      if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
+      const alvo = ev.target && ev.target.closest ? ev.target : null;
+      if (!alvo || alvo.closest('.mk-ficha-btn')) return;
+      const card = alvo.closest('.mk-card[data-chave^="cm-sel"]');
+      if (card) { escolhido = numero(card.dataset.chave.slice(6)); return; }
+      if (alvo.closest('#cmpkq-anunciar')) { escolhido = 0; return; }   // "Quem entra no Mercado": o card não diz qual é; acha pelo nome e nível
+      const meu = alvo.closest('#cm-lista .cm-card.poke');
+      if (meu) editando = idDoCard(meu);
+    };
+    document.addEventListener('click', anotarClique, true);
+    document.addEventListener('keydown', anotarClique, true);
+    // o pokémon da janela aberta. Só vale se o nível escrito nela for o mesmo: na dúvida, não mostra preço nenhum
+    const fichaDaJanela = async (folha) => {
+      const nivel = numero(((folha.querySelector('.dlg-ator-sub') || {}).textContent || '').replace(/\D/g, ''));
+      const nome = ((folha.querySelector('.dlg-ator-nome') || {}).textContent || '').trim();
+      if (folha.querySelector('#cm-salvar')) {
+        const o = anunciosVistos.get(editando);
+        return o && o.level === nivel ? { especie: o.especie, nome: o.poke, shiny: o.shiny, potencia: o.potencia, nota: o.nota || null, level: o.level, quality: o.quality, ivTotal: o.ivTotal, zmove: !!o.zmove, aoe: !!o.aoe } : null;
+      }
+      let k = eu.pokemons.get(escolhido);
+      if (!k) {
+        const iguais = [...eu.pokemons.values()].filter((x) => numero(x.level) === nivel && nome && (texto(x.apelido) === nome || texto(x.nome) === nome));
+        if (iguais.length === 1) k = iguais[0];
+      }
+      if (!k || numero(k.level) !== nivel) return null;
+      const f = pokeLite(k);
+      if (f.nota == null) { try { const J = await carregarNotaJogo(); const n = Number(J.nota.notaMercadoDoPokemon(k, J.especies)); f.nota = n > 0 ? n : null; } catch (_) { /* sem a nota: compara pelo resto */ } }
+      return { especie: f.speciesId, nome: f.nome, shiny: f.shiny, potencia: f.potencia, nota: f.nota, level: f.level, quality: f.quality, ivTotal: f.ivTotal, zmove: f.zmove, aoe: f.aoe };
+    };
+    const rodapeDoPreco = (d, m) => [
+      criar('p', '', `Em ${m}. Confiança ${d.confianca}. ${fmtN(d.usadas)} ${d.usadas === 1 ? 'venda usada' : 'vendas usadas'}: ${fmtN(d.vendas)} da família${d.outras > 0 ? ` e ${fmtN(d.outras)} de outras espécies, que pesam menos` : ''}.${d.buscando ? ' Atualizando…' : ''}`),
+      ...(d.adicionais.length ? [criar('p', '', `Preço justo: ${fmtN(d.soPokemon)} do pokémon${d.adicionais.map((a) => ` + ${fmtN(a.total)} do ${a.nome}`).join('')}.`)] : []),
+      ...(d.grupos ? [criar('p', 'pim-alerta', `Esta espécie vende em dois preços: ${fmtN(d.grupos.barato.n)} vendas perto de ${fmtN(d.grupos.barato.preco)} e ${fmtN(d.grupos.caro.n)} perto de ${fmtN(d.grupos.caro.preco)}.`)] : []),
+    ];
+    // as vendas que mais pesaram na conta, fechadas até a pessoa abrir; continuam abertas quando chega um preço novo
+    const haQuanto = (em) => { const h = (Date.now() - em) / 3600000; return h < 1 ? 'há menos de 1 h' : h < 24 ? `há ${Math.round(h)} h` : `há ${Math.round(h / 24)} d`; };
+    const vendasQuePesaram = (d, dono) => {
+      if (!Array.isArray(d.pesaram) || !d.pesaram.length) return [];
+      const caixa = criar('details', 'pim-pesaram'), ul = criar('ul');
+      caixa.open = !!dono.aberto;
+      caixa.addEventListener('toggle', () => { if (caixa.isConnected) dono.aberto = caixa.open; });
+      for (const v of d.pesaram) {
+        const li = criar('li'), nota = Number.isFinite(v.nota) && v.nota ? `, nota ${v.nota.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}` : '';
+        li.append(criar('b', '', fmtN(v.preco)), criar('span', '', `${v.nome} P${v.potencia}, Nv ${fmtN(v.level)}${nota}, ${haQuanto(v.em)}${v.limpo ? ` (${fmtN(v.limpo)} sem os adicionais)` : ''}`));
+        ul.append(li);
+      }
+      caixa.append(criar('summary', '', 'Vendas que mais pesaram'), ul);
+      return [caixa];
+    };
+    const recebeDe = (d, k) => (d.recebe && d.recebe[k] > 0 ? [criar('small', '', `recebe ${fmtN(d.recebe[k])}`)] : []);
+    const pintarPainel = () => {
+      const { el, dados: d, moeda, folha } = painel;
+      if (!d) { el.replaceChildren(criar('p', '', 'Calculando o preço pelas vendas…')); return; }
+      const m = NOME_MOEDA[moeda];
+      const linhas = [criar('b', '', 'Preço pelas vendas dos últimos 14 dias')];
+      if (!d.ok) linhas.push(criar('p', '', d.buscando ? 'Buscando vendas desta espécie…' : `Poucas vendas parecidas em ${m} para sugerir um preço.`));
+      else {
+        const campo = folha.querySelector('#cm-preco');
+        const ops = criar('div', 'pim-preco-ops');
+        for (const [k, rotulo] of [['rapido', 'Vender rápido'], ['justo', 'Preço justo'], ['esperar', 'Esperar']]) {
+          const b = criar('button'); b.type = 'button'; b.disabled = !campo || campo.disabled; b.title = `Preenche o preço com ${fmtN(d[k])} ${m}`;
+          b.append(criar('span', '', rotulo), criar('b', '', fmtN(d[k])), ...recebeDe(d, k));
+          b.addEventListener('click', () => { campo.value = String(d[k]); campo.dispatchEvent(new Event('input', { bubbles: true })); });
+          ops.append(b);
+        }
+        linhas.push(ops, ...rodapeDoPreco(d, m), ...vendasQuePesaram(d, painel));
+      }
+      el.replaceChildren(...linhas);
+    };
+    const pedirPreco = () => {
+      painel.dados = null; painel.chave = ++seqPainel;
+      pintarPainel();
+      emitir({ tipo: 'selos-ficha', chave: painel.chave, moeda: painel.moeda, ficha: painel.ficha });
+    };
+    const moedaDaFolha = (folha) => { const b = folha.querySelector('.cm-moedas-anuncio .cm-moeda.on'); return b && b.dataset.moeda === 'orb' ? 'orb' : 'gold'; };
+    const olharFolha = () => {
+      const form = document.querySelector('.cm-folha .cm-form');
+      const folha = form && form.querySelector('#cm-preco') && form.querySelector('.cm-moedas-anuncio') && !form.querySelector('#cm-preco-refs') ? form.closest('.cm-folha') : null;
+      if (!folha) { painel = null; return; }
+      if (painel && painel.form === form) return;
+      const meu = painel = { form, folha, el: criar('div', 'pim-preco'), ficha: null, moeda: moedaDaFolha(folha), chave: 0, dados: null };
+      meu.el.setAttribute('role', 'status');
+      fichaDaJanela(folha).then((f) => {
+        if (painel !== meu || !f || !form.isConnected || !ligado) return;
+        meu.ficha = f;
+        form.querySelector('.cm-moedas-anuncio').after(meu.el);
+        // o jogo troca a moeda no próprio clique: lê depois dele
+        form.querySelector('.cm-moedas-anuncio').addEventListener('click', () => setTimeout(() => { const m = moedaDaFolha(folha); if (painel === meu && m !== meu.moeda) { meu.moeda = m; pedirPreco(); } }, 0));
+        pedirPreco();
+      }).catch(() => {});
+    };
+
+    // ---- por quanto vende, na ficha de qualquer pokémon (seu, do Mercado, de um perfil) ----
+    let naFicha = null;    // { id, el, ficha, moeda, chave, dados, em }
+    // sai do que a ficha mostra: vale igual para o pokémon de outra pessoa. Sem nível é a página da espécie, que não tem preço único
+    const lerFichaAberta = async (corpo) => {
+      const q = (s) => corpo.querySelector(s), num = (s) => numero(((q(s) || {}).textContent || '').replace(/\D/g, ''));
+      const level = num('.fi-nivel-chip');
+      if (!level) return null;
+      const placas = [...corpo.querySelectorAll('.fi-placa > b')].map((b) => b.textContent.trim());
+      const id = numero((placas.map((t) => /^#\s*(\d{1,15})$/.exec(t)).find(Boolean) || [])[1]);
+      const nome = (placas.map((t) => /^#[\d.,\s]*\d\s+(\D.*)$/.exec(t)).find(Boolean) || [])[1] || '';
+      const o = [...anunciosVistos.values()].reverse().find((x) => id && x.pokemonId === id && x.level === level);
+      const meu = eu.pokemons.get(id) || eu.pokemons.get(String(id));
+      let especie = meu ? numero(meu.speciesId) : o ? o.especie : 0, especieNome = meu ? texto(meu.nome) : o ? o.poke : '';
+      if (!especie && nome) {
+        const J = await carregarNotaJogo(), n = nome.toLowerCase();
+        const e = [...J.especies.values()].find((x) => x && texto(x.name).toLowerCase() === n);
+        if (e) { especie = numero(e.pokeId); especieNome = texto(e.name); }
+      }
+      if (!especie || !especieNome) return null;
+      // Z-Move e AoE: num pokémon seu, dos dados da conta; nos outros, só o selo próprio deles (alcance e passiva usam a mesma classe .tm-selo)
+      const nota = Number((q('.fi-nota-num') || { dataset: {} }).dataset.nota);
+      // qualidade e soma dos IVs: dos dados da conta ou do anúncio; na ficha de outra pessoa, do texto ("Qualidade 1,200", "IV somado 112/192")
+      const txt = corpo.textContent || '', lite = meu ? pokeLite(meu) : o || {};
+      const quality = lite.quality || Number(((/qualidade\s*(\d[.,]\d{1,3})/i.exec(txt) || [])[1] || '0').replace(',', '.'));
+      const ivTotal = lite.ivTotal || numero((/iv\s+somado\s*(\d{1,3})\s*\/\s*192/i.exec(txt) || [])[1]);
+      return {
+        id: `${id}|${especie}|${level}`, moeda: o ? o.moeda : '',
+        ficha: { especie, nome: especieNome, shiny: !!q('.fi-selos-linha .cm-selo-shiny'), potencia: num('.pk-selo-pot > b') || 1, nota: nota > 0 ? nota : null, level, quality, ivTotal,
+          ...(meu ? { zmove: lite.zmove, aoe: lite.aoe } : { zmove: !!q('.fi-selos-linha .tm-selo-zm, .fi-selos-linha .tm-selo-ico:not(.aoe)'), aoe: !!q('.fi-selos-linha .tm-selo.aoe:not(.fi-ini-selo)') }) },
+      };
+    };
+    const pintarNaFicha = () => {
+      const { el, dados: d, moeda, ficha } = naFicha, m = NOME_MOEDA[moeda];
+      const topo = criar('div', 'pim-preco-topo');
+      topo.append(criar('b', '', 'Por quanto vende: vendas dos últimos 14 dias'));
+      if (!ficha.shiny) {   // shiny só se vende em Gemas
+        const moedas = criar('div', 'pim-preco-moedas'); moedas.setAttribute('role', 'group'); moedas.setAttribute('aria-label', 'Moeda');
+        for (const k of ['orb', 'gold']) {
+          const b = criar('button', '', NOME_MOEDA[k]); b.type = 'button'; b.setAttribute('aria-pressed', String(k === moeda));
+          b.addEventListener('click', () => { if (naFicha && naFicha.el === el && k !== naFicha.moeda) { naFicha.moeda = k; pedirNaFicha(); const n = el.querySelector('[aria-pressed="true"]'); if (n) n.focus({ preventScroll: true }); } });
+          moedas.append(b);
+        }
+        topo.append(moedas);
+      }
+      const linhas = [topo];
+      if (!d) linhas.push(criar('p', '', 'Calculando o preço pelas vendas…'));
+      else if (!d.ok) linhas.push(criar('p', '', d.buscando ? 'Buscando vendas desta espécie…' : `Poucas vendas parecidas em ${m} para dizer um preço.`));
+      else {
+        const ops = criar('div', 'pim-preco-ops');
+        for (const [k, rotulo] of [['rapido', 'Vender rápido'], ['justo', 'Preço justo'], ['esperar', 'Esperar']]) { const c = criar('div'); c.append(criar('span', '', rotulo), criar('b', '', fmtN(d[k])), ...recebeDe(d, k)); ops.append(c); }
+        linhas.push(ops, ...rodapeDoPreco(d, m), ...vendasQuePesaram(d, naFicha));
+      }
+      // mexer na moeda ou chegar um preço novo não pode tirar o foco do botão
+      const foco = el.contains(document.activeElement), noResumo = foco && document.activeElement.tagName === 'SUMMARY';
+      el.replaceChildren(...linhas);
+      if (foco) { const n = (noResumo && el.querySelector('summary')) || el.querySelector('[aria-pressed="true"]'); if (n) n.focus({ preventScroll: true }); }
+    };
+    const pedirNaFicha = () => {
+      naFicha.dados = null; naFicha.chave = ++seqPainel;
+      pintarNaFicha();
+      emitir({ tipo: 'selos-ficha', chave: naFicha.chave, moeda: naFicha.moeda, ficha: naFicha.ficha });
+    };
+    let vezFicha = 0;
+    const olharFicha = async () => {
+      const vez = ++vezFicha, corpo = document.querySelector('#ficha-corpo'), heroi = corpo && corpo.querySelector('.fi-heroi');
+      if (!ligado || !heroi || !corpo.querySelector('.fi-nivel-chip')) { naFicha = null; return; }
+      if (corpo.querySelector('.pim-preco-ficha')) return;
+      try {
+        const f = await lerFichaAberta(corpo);
+        if (vez !== vezFicha || !ligado || !heroi.isConnected) return;
+        if (!f) { naFicha = null; return; }
+        // o jogo refaz a ficha aberta quando algo muda nela: o mesmo pokémon volta com o preço que já tinha
+        const mesma = naFicha && naFicha.id === f.id && JSON.stringify(naFicha.ficha) === JSON.stringify(f.ficha) && Date.now() - naFicha.em < VALE_MS;
+        if (!mesma) naFicha = { id: f.id, el: criar('div', 'pim-preco pim-preco-ficha'), ficha: f.ficha, moeda: f.ficha.shiny ? 'orb' : f.moeda || 'orb', chave: 0, dados: null, em: Date.now() };
+        naFicha.el.setAttribute('role', 'status');
+        heroi.after(naFicha.el);
+        if (!mesma) pedirNaFicha();
+      } catch (_) { /* o jogo mudou a ficha: fica sem o preço */ }
+    };
+
+    const passar = () => { if (ligado && modal && mercadoDoJogoAberto()) { try { pintarCards(); olharFolha(); } catch (_) { /* o jogo mudou a tela: fica sem o selo */ } } };
+    const limparTela = () => { document.querySelectorAll('.pim-selo, .pim-preco').forEach((e) => e.remove()); painel = null; naFicha = null; };
+    window.__pimSelos = {
+      receber: (l) => { for (const v of lista(l, 100)) { vereditos.set(chaveDe(v), { ...v, em: Date.now() }); pedidos.delete(chaveDe(v)); } while (vereditos.size > 1500) vereditos.delete(vereditos.keys().next().value); passar(); },
+      preco: (d) => { if (painel && d && d.chave === painel.chave) { painel.dados = d; pintarPainel(); } if (naFicha && d && d.chave === naFicha.chave) { naFicha.dados = d; pintarNaFicha(); } },
+      ligar: (sim) => { ligado = !!sim; pedidos.clear(); if (ligado) { passar(); olharFicha(); } else limparTela(); },
+    };
+    // a lista do jogo é refeita a cada poucos segundos: o observador repõe o selo antes de a tela ser pintada, sem piscar
+    const comecar = () => {
+      modal = document.querySelector('#modal');
+      if (!modal) return;
+      const estilo = criar('style'); estilo.textContent = CSS; document.head.append(estilo);
+      new MutationObserver(passar).observe(modal, { childList: true, subtree: true });
+      const corpoFicha = document.querySelector('#ficha-corpo');
+      if (corpoFicha) new MutationObserver(olharFicha).observe(corpoFicha, { childList: true });   // cada ficha aberta troca o conteúdo inteiro
+      setInterval(passar, 5000);   // vereditos vencidos com a lista parada
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', comecar); else comecar();
+  })();
+
   window.__pimMercadoPedir = (pedido, opcoes) => {
     if (opcoes && opcoes.naoAtrapalhar === true && mercadoDoJogoAberto()) return 'mercado-aberto';
     if (!socketJogo || socketJogo.readyState !== 1 || !pedido || typeof pedido !== 'object') return false;
@@ -1407,11 +2168,18 @@ function watchGame() {
     if (cab.includes('"t":"vivo"')) { if (!naFila && event.currentTarget === socketJogo && !entrou) { naFila = true; emitir({ tipo: 'sessao', estado: 'fila' }); } return; }
     if (cab.includes('"t":"market"')) { lerMercado(event.data); return; }
     if (cab.includes('"t":"batalha"')) { lerBatalha(event.data); return; }
-    if (cab.includes('"t":"pvp"')) { lerPvp(event.data); return; }   // só o time de PvP salvo no jogo (ids e casas), para a tela PvP
+    // Depósito/Saque de Gemas abertos no jogo: só o preço da Gema em dólar (endereço, saldo e extrato são ignorados)
+    if (cab.includes('"t":"orbs"')) {
+      try { const pr = JSON.parse(event.data).precos; if (pr && numero(pr.saque) > 0) emitir({ tipo: 'preco-gema', saque: numero(pr.saque) }); } catch (_) { /* ignora */ }
+      return;
+    }
+    if (cab.includes('"t":"pvp"')) { lerPvp(event.data); return; }   // o time salvo (ids e casas), se está na fila e, de cada luta, o resultado e os dois times
+    if (cab.includes('"t":"ginasio"')) { ginasio.ler(event.data); return; }   // os ginásios e o pódio que o jogo mostra, o time salvo e, de um desafio seu, as casas do líder
     if (cab.includes('"t":"erro"')) {
       const chave = (event.data.slice(0, 240).match(/"chave":"([A-Za-z.]{3,60})"/) || [])[1];
       if (chave && ALERTAS_JOGO[chave]) { alertaJogo = ALERTAS_JOGO[chave]; emitir({ tipo: 'sessao', estado: alertaJogo }); return; }
       recompra.recusou(event.data);
+      casa.recusou(event.data);
       // só repassa a recusa se foi uma resposta a um pedido da aba (o resto é assunto do jogo)
       if (Date.now() - ultimoComandoEm < 15000) {
         try { const p = JSON.parse(event.data); emitir({ tipo: 'erro', msg: texto(p.msg || p.chave) }); } catch (_) { /* ignora */ }
@@ -1429,6 +2197,8 @@ function watchGame() {
         alertaJogo = '';
         emitir({ tipo: 'sessao', estado: 'ativa' });
         recompra.welcome(pacote);
+        casa.welcome(pacote);
+        pvpCasas.welcome(); ginasio.welcome();
         // nomes dos itens do mercado (para o Catálogo mostrar itens novos do jogo pelo nome)
         const nomes = {};
         for (const rol of [pacote.itensNossos, pacote.mercado && pacote.mercado.catalogo]) {
@@ -1502,7 +2272,7 @@ function watchGame() {
         try {
           const url = new URL(String(args[0]), location.href);
           if (url.hostname === location.hostname && ['ws:', 'wss:'].includes(url.protocol)) {
-            socketJogo = socket; naFila = false; entrou = false; recompra.socketNovo(); automacao.socketNovo(); socket.addEventListener('message', ler);
+            socketJogo = socket; naFila = false; entrou = false; recompra.socketNovo(); automacao.socketNovo(); casa.socketNovo(); socket.addEventListener('message', ler);
             // fechamento 4001 = a conta foi aberta em outro lugar; 4003 = o servidor recusou esta rede ou provedor (nos dois o jogo
             // para de reconectar e mostra um aviso no quadro); qualquer outro = conexão caiu e o jogo tenta voltar
             // (depois de um aviso do jogo, o fechamento é dele: o estado continua o do aviso)

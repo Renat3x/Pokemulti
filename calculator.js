@@ -41,7 +41,8 @@ const s100 = p => sum(calcStats({...p,level:100}));
 
 /* ---------- nota (0–10 dentro da espécie) ---------- */
 // nota = 10 × (score − pior) ÷ (melhor − pior); pior = IV 1 + q0,8 + P1; melhor = IV 32 + q1,8 + P5 + shiny — da própria espécie (base atual com refino).
-const BANDS=[['Extremamente Fraco','#9aa3b2'],['Fraco','#ff5d5d'],['Mediano','#ff9a3d'],['Razoável','#3ddc84'],['Bom','#8be36b'],['Forte','#27f27a'],['Poderoso','#c58bff'],['Mítico','#9b59ff'],['Lendário','#ffb3d9'],['Divino','#ff6ec7']];
+// as dez faixas da nota com as cores do jogo (estilo.css do pokeidle.io, --calc-cor)
+const BANDS=[['Extremamente Fraco','#b0b5bc'],['Fraco','#c94444'],['Mediano','#f08830'],['Razoável','#3a9a5c'],['Bom','#8ee4a8'],['Forte','#42ff9a'],['Poderoso','#c8b4ff'],['Mítico','#d896ff'],['Lendário','#ffb8dc'],['Divino','#ff7ec8']];
 const bandIdx = n=>clamp(Math.ceil(n-1e-9)-1,0,9);
 const effBase = p=>{const b={};KEYS.forEach(k=>b[k]=p.base[k]+p.refine[k]);return b};
 // o modelo da nota (calibração), o histórico e a validação ficam em calculator-acervo.js
@@ -58,15 +59,15 @@ function pQualAtLeast(q){
 }
 const IVDIST=(()=>{let d=[1];for(let i=0;i<6;i++){const n=new Array(d.length+32).fill(0);d.forEach((v,s)=>{for(let k=1;k<=32;k++)n[s+k]+=v/32});d=n}return d})();
 const pIvAtLeast = s => IVDIST.reduce((a,v,i)=>i>=s?a+v:a,0)*100;
-// O shiny rerola o IV até a soma passar de 110; o lendário da Arena Mística nasce com soma ≥ 120 (wiki): "top %" dentro dessa população
-const pisoIv = p => p.legend ? 120 : p.shiny ? 111 : 0;
+// O shiny rerola o IV até a soma passar de 110; o lendário da Arena Mística tem o mesmo piso (Wiki de 22/12/2026): "top %" dentro dessa população
+const pisoIv = p => p.legend || p.shiny ? 111 : 0;
 const pIvCond = (s,p) => { const piso=pisoIv(p); return piso ? pIvAtLeast(Math.max(s,piso))/pIvAtLeast(piso)*100 : pIvAtLeast(s); };
 // Régua de nível das arenas (wiki): inteiro até 150 e comprimido acima — ginásio, PvP e campeonatos k≈0,45; Guerra de Guilds k≈0,2; Showdown corta em 150
 const nivelEfetivo = (L,k) => L<=150 ? L : Math.round(150*Math.pow(L/150,k));
 const K_ARENA = 0.45, K_GUERRA = 0.2;
-// O lendário da Arena Mística rerola a qualidade até 1,2+ e o que sairia abaixo de P2 vira P2 (wiki): o "top %" dele compara com esse piso
-const pQualCond = (q,p) => p.legend ? pQualAtLeast(Math.max(q,1.2))/pQualAtLeast(1.2)*100 : pQualAtLeast(q);
-const chancePot = p => p.legend ? [0,0,94.5,5,.5,.005] : [0,74.5,20,5,.5,.005];
+// O lendário da Arena Mística rerola a qualidade até 1,00+; a potência não tem piso (Wiki de 22/12/2026): o "top %" dele compara com esse piso
+const pQualCond = (q,p) => p.legend ? pQualAtLeast(Math.max(q,1))/pQualAtLeast(1)*100 : pQualAtLeast(q);
+const CHANCE_POT = [0,74.5,20,5,.5,.005];
 function qualTier(q){return q<1?'Fraca':q<1.1?'Comum':q<1.3?'Incomum':q<1.5?'Rara':q<1.6?'Épica':'Lendária'}
 
 /* ---------- espécies (PokeAPI) ---------- */
@@ -141,19 +142,23 @@ function readParams(){
   p.pot=+$('pot').value; p.shiny=$('shiny').checked; p.legend=$('legend').checked;
   return p;
 }
-function roleOf(p,sel){
+// papel (fisico, elemental ou defesa) e lado do ataque, pelos golpes da Pokedex do jogo (calculator-regua.js)
+function roleOf(p,sel,id=cur.id){
   if(sel===undefined) sel=$('role').value;
-  if(sel!=='auto') return {role:sel,auto:false,ambiguous:false};
-  const a=p.base.atk+p.refine.atk, s=p.base.spatk+p.refine.spatk;
-  return {role:a>=s?'fisico':'elemental',auto:true,ambiguous:Math.abs(a-s)<=10};
+  const L=PvpRegua.ladoDe(effBase(p),id);
+  if(sel==='fisico'||sel==='elemental') return {role:sel,lado:sel,auto:false,ambiguous:false,golpes:L.golpes};
+  const defesa=sel==='defesa'||PvpRegua.ehDefesa(p.base);
+  return {role:defesa?'defesa':L.lado,lado:L.lado,auto:sel==='auto',ambiguous:sel==='auto'&&!defesa&&L.ambiguo,golpes:L.golpes};
 }
+const NOME_PAPEL={elemental:'elemental',fisico:'físico',defesa:'defensivo'};
 
 /* ---------- avaliação ---------- */
 function analisar(p,opt){
   const stats=calcStats(p), total=sum(stats), s=s100(p), m=model();
   const ivSum=KEYS.reduce((a,k)=>a+p.iv[k],0);
-  const R=roleOf(p,opt.role), keyStats=R.role==='elemental'?['spatk','spd']:['atk','spd'];
-  const wasted=R.role==='elemental'?'atk':'spatk';
+  const id=opt.id===undefined?cur.id:opt.id;
+  const R=roleOf(p,opt.role,id), keyStats=[PvpRegua.statDoPapel(R.role,calcStats({...p,level:100})),'spd'];
+  const wasted=R.lado==='elemental'?'atk':'spatk';
   const final=opt.final, target=final?3.5:2.9;
 
   const estCur=estNota(p,m); let nota=clamp(estCur+(opt.offset||0),0,10), notaOfficial=false;
@@ -192,18 +197,16 @@ function analisar(p,opt){
   else ivD+=` Distribuição ótima: ${keyStats.map(k=>LABEL[k]+' '+p.iv[k]).join(' / ')}.`;
   checks.push({s:ivS,t:'IVs',i:'dna-2',d:ivD});
   // 4 potência
-  const pp=chancePot(p)[p.pot];
+  const pp=CHANCE_POT[p.pot];
   const potMult=POT[p.pot-1];
-  const dosNasc=p.legend?'dos lendários da arena':'dos nascimentos';
-  if(p.pot>=4) checks.push({s:'ok',t:'Potência',i:'bolt',d:`P${p.pot} (×${f(potMult,2)}, ${f(pp,3)}% ${dosNasc}) — muito valiosa.`});
-  else if(p.pot===3) checks.push({s:'ok',t:'Potência',i:'bolt',d:`P3 (×1,10, 5% ${dosNasc}) — ajuda.`});
-  else if(p.legend&&p.pot===2) checks.push({s:'info',t:'Potência',i:'bolt',d:`P2 (×1,05): o piso do lendário da arena (94,5% saem assim).`});
+  if(p.pot>=4) checks.push({s:'ok',t:'Potência',i:'bolt',d:`P${p.pot} (×${f(potMult,2)}, ${f(pp,3)}% dos nascimentos) — muito valiosa.`});
+  else if(p.pot===3) checks.push({s:'ok',t:'Potência',i:'bolt',d:`P3 (×1,10, 5% dos nascimentos) — ajuda.`});
   else checks.push({s:'info',t:'Potência',i:'bolt',d:`P${p.pot} (×${f(potMult,2)}) — bônus pequeno/nenhum; não decide sozinha.`});
   // 5 shiny
   checks.push(p.shiny?{s:'ok',t:'Shiny',i:'sparkles',d:'Shiny: ×3 em todos os stats — sempre valioso.'}:{s:'info',t:'Shiny',i:'sparkles',d:'Não é shiny (sem bônus).'});
   // papel
-  const roleName=R.role==='elemental'?'elemental':'físico';
-  const roleIs=`Papel ${R.auto?'detectado pelos stats-base':'escolhido'}: <b>${roleName}</b> (precisa de ${keyStats.map(k=>LABEL[k]).join(' + ')}).`+(R.ambiguous?' Atenção: ATK e Sp.ATK base são parecidos — confira o papel real pelos golpes.':'');
+  const roleName=NOME_PAPEL[R.role];
+  const roleIs=`Papel ${!R.auto?'escolhido':R.role==='defesa'?'detectado pelo maior stat-base':R.golpes?'detectado pelos golpes da Pokedex do jogo':'detectado pelos stats-base'}: <b>${roleName}</b> (precisa de ${keyStats.map(k=>LABEL[k]).join(' + ')}).`+(R.ambiguous?' Atenção: os dois lados de ataque rendem quase igual — confira o papel.':'');
   let roleS='ok', roleD;
   if(kmin<16){roleS='bad';roleD=roleIs+` Os IVs não caíram nos stats certos (${keyStats.map(k=>LABEL[k]+' '+p.iv[k]).join(' / ')}).`}
   else if(kmin<24){roleS='warn';roleD=roleIs+` IVs-chave ok, mas não ótimos (${keyStats.map(k=>LABEL[k]+' '+p.iv[k]).join(' / ')}).`}
@@ -221,28 +224,27 @@ function analisar(p,opt){
   const duvidas=[];
   if(p.q>1.6+1e-9&&p.q<1.7-1e-9) duvidas.push('qualidade entre 1,6 e 1,7 não existe no sorteio (a faixa é um buraco proposital)');
   if(p.shiny&&ivSum<=110) duvidas.push(`shiny sempre nasce com soma de IV acima de 110 (você digitou ${ivSum})`);
-  if(p.legend&&(ivSum<120||p.q<1.2||p.pot<2)) duvidas.push('lendário capturado na arena nasce com qualidade ≥ 1,2, soma de IV ≥ 120 e potência ≥ P2');
+  if(p.legend&&(ivSum<111||p.q<1)) duvidas.push('lendário capturado na arena nasce com qualidade ≥ 1,00 e soma de IV ≥ 111');
   if(duvidas.length) checks.push({s:'info',t:'Conferir dados',i:'alert-triangle',alerta:true,d:'Combinação improvável: '+duvidas.join('; ')+'. Confira se digitou tudo certo.'});
   // o starter não é sorteado (wiki de 30/10/2026): todo inicial nasce com qualidade 1,6 cravada e IV 27 nos seis stats (162 de 192)
   if(!p.shiny&&!p.legend&&Math.abs(p.q-1.6)<1e-9&&KEYS.every(k=>p.iv[k]===27)) checks.push({s:'info',t:'Starter?',i:'star',d:`Esses são os números do starter: todo inicial nasce com qualidade 1,6 e IV 27 em cada stat (162 de 192). Nenhum selvagem nasce com 1,6 cravado, então o "top %" de qualidade e de IV acima, que compara com a captura livre, não vale para ele.`});
 
   // veredito
   const bad=checks.filter(c=>c.s==='bad'), warn=checks.filter(c=>c.s==='warn');
-  // O veredito é sobre LUTAR: sai de quanto ele rende na hunt/boss (PvE) e no PvP (calculator-uso.js), comparado com os pokémon em forma
-  // final como a captura entrega. Shiny, P5 e lendário não viram "achado" sozinhos: a raridade é valor de coleção e de Mercado, dita à parte.
+  // O veredito é sobre LUTAR: sai de quanto ele rende na hunt/boss (PvE, comparado com os pokémon em forma final como a captura entrega) e
+  // no PvP (a régua do stat principal na última evolução). As contas estão em calculator-uso.js. Shiny, P5 e lendário não viram "achado" sozinhos: a raridade é valor de coleção e de Mercado, dita à parte.
   const raro=p.shiny||p.pot===5||p.legend;
-  const U=typeof window.usoDe==='function'?window.usoDe(p,R.role):null;
-  const melhor=U?Math.max(U.pve,U.pvp):null;
+  const U=typeof window.usoDe==='function'?window.usoDe(p,R,opt.role,id):null;   // nPve e nPvp: 2 bom, 1 reserva, 0 fraco
   let v;
   if(U){
-    v=melhor>=85?'green':melhor>=55?'yellow':'red';
-    if(v==='green'&&bad.length>=2) v='yellow';
+    v=['red','yellow','green'][Math.max(U.nPve,U.nPvp)];
+    if(v==='green'&&U.nPvp<2&&bad.length>=2) v='yellow';   // quem passa na régua do PvP não cai pelos critérios: o stat já soma IV, qualidade e potência
     if(!final&&v==='red'&&!raro) v='yellow';   // forma intermediária: a régua é de forma final; evoluir sobe tudo
   } else if(raro) v='green';
   else if(bad.length>=2) v='red';
   else if(bad.length===1) v=(bad[0].t.includes('Nota')||bad[0].t.includes('Qualidade'))?'red':'yellow';
   else v=warn.length<=1?'green':'yellow';
-  const usoTxt=!U?'':U.pve>=85&&U.pvp>=85?'Use na hunt/boss e no PvP.':U.pve>=85?'Use na hunt e no boss (PvE); no PvP ele aguenta pouco.':U.pvp>=85?'Use no PvP (ranqueado, ginásio, torneios); na hunt rende menos.':U.pve>=55||U.pvp>=55?`Serve de reserva ${U.pve>=U.pvp?'na hunt':'no PvP'}, enquanto não aparece coisa melhor.`:'Não serve para lutar: há opções bem melhores na hunt e no PvP.';
+  const usoTxt=!U?'':U.nPve===2&&U.nPvp===2?'Use no PvP e na hunt/boss.':U.nPve===2?'No PvP o stat principal fica abaixo do bom; use na hunt e no boss (PvE).':U.nPvp===2?'Use no PvP (ranqueado, ginásio, torneios); na hunt rende menos.':U.nPve||U.nPvp?`Serve de reserva ${U.nPve&&U.nPvp?'no PvP e na hunt':U.nPve?'na hunt':'no PvP'}, enquanto não aparece coisa melhor.`:'Não serve para lutar: há opções bem melhores no PvP e na hunt.';
   const VT={green:['Que achado!','Pronto pra batalha. '+usoTxt],yellow:['Dá pro gasto','Segura o tranco, mas tem um porém. '+usoTxt],red:['Melhor trocar','Não compensa treinar. '+usoTxt]};
   if(raro){
     const porque=[p.shiny&&'shiny (×3, vale 10× no NPC, só se vende em Gemas)',p.pot===5&&'P5 (×2, 1 em 20 mil)',p.legend&&'lendário (×4)'].filter(Boolean).join(', ');
@@ -270,13 +272,13 @@ function analisar(p,opt){
   if(!p.shiny&&v==='green'&&tips.length===0) tips.push('Sem pendências nos critérios. Se for investir, refine os stats-chave (+1 custa 500 pedras; cresce em cubo).');
   if(!tips.length) tips.push('Nada crítico faltando — avalie se o time precisa dele.');
 
-  return {p,stats,total,s,nota,notaOfficial,v,VT,checks,tips,R,keyStats,ivSum,m,estCur,final};
+  return {p,stats,total,s,nota,notaOfficial,v,VT,checks,tips,R,U,keyStats,ivSum,m,estCur,final};
 }
 
 // opções da avaliação atual (lê estágio, papel e nota oficial da tela)
 function currentOptions(p){
   const official=(window.__officialNota!=null && window.__officialFor===JSON.stringify([p.level,p.q,p.pot,p.iv]))?window.__officialNota:null;
-  return {final:$('stage').value==='final', role:$('role').value, official};
+  return {final:$('stage').value==='final', role:$('role').value, official, id:cur.id};
 }
 let ULTIMO=null;
 function evaluate(registrar){
@@ -298,12 +300,16 @@ function bisectQ(p,target,notaAt){
 
 /* ---------- render ---------- */
 function render(o){
-  const {p,stats,total,s,nota,notaOfficial,v,VT,checks,tips,R,keyStats,ivSum,m}=o;
+  const {p,stats,total,s,nota,notaOfficial,v,VT,checks,tips,R,U,keyStats,ivSum,m}=o;
+  // o aviso do PvP abre o resultado: bom ou não, a faixa da régua e o stat que contou
+  const G=U&&U.regua, PVP_T=['Fraco para PvP','Só reserva no PvP','Bom para PvP'];
+  const avisoPvp=G?`<div class="vd-pvp" style="--uso:${G.cor}">${ic(VT_IC[['red','yellow','green'][G.n]])}<b>${PVP_T[G.n]}</b><span>${G.n?G.faixa+' · ':''}${LABEL[G.stat]} ${fi(G.valor)}${G.nome&&!G.atual?` como ${esc(G.nome)}`:''}</span></div>`:'';
   $('result').style.display='block'; $('empty').style.display='none';
   $('verdict').className='verdict '+v;
-  $('verdict').innerHTML=`${(cur.sprite||cur.id)?`<img src="${SPRITE(cur.sprite||cur.id,p.shiny)}" alt="">`:''}
-    <div class="vd-lutar"><div class="vt">${ic(VT_IC[v])}Para lutar: ${VT[v][0].charAt(0).toLowerCase()+VT[v][0].slice(1)}</div><div class="vs"><b>${cur.name?pretty(cur.name):'Pokémon'}</b>${cur.types.length?' · '+cur.types.map(t=>t[0].toUpperCase()+t.slice(1)).join('/'):''} · Nv ${p.level} · P${p.pot}${p.shiny?` · ${ic('sparkles')} Shiny`:''}<br>${VT[v][1]}</div></div>
-    <div class="notaBox">${p.legend?`<b style="color:#ff6ec7">INESTIMÁVEL</b><small>Nascimento: Lendário/Mítico, ×4 passa do topo da régua</small>`:(()=>{const bi=bandIdx(nota),[bn,bc]=BANDS[bi];return `<b style="color:${bc}">${notaOfficial?'':'≈ '}${f(nota,notaOfficial?3:2)}</b><small>Nascimento: nota / 10 ${notaOfficial?'(oficial)':'(estimada)'}<br><span style="color:${bc}">${bn}</span>${bi<9?` · faltam ${f(bi+1-nota,2)} p/ ${BANDS[bi+1][0]}`:''}</small>`})()}</div>`;
+  $('verdict').innerHTML=`${avisoPvp}${(cur.sprite||cur.id)?`<img src="${SPRITE(cur.sprite||cur.id,p.shiny)}" alt="">`:''}
+    <div class="vd-lutar"><div class="vt">${ic(VT_IC[v])}PvP e PvE juntos: ${VT[v][0].charAt(0).toLowerCase()+VT[v][0].slice(1)}</div><div class="vs"><b>${cur.name?pretty(cur.name):'Pokémon'}</b>${cur.types.length?' · '+cur.types.map(t=>t[0].toUpperCase()+t.slice(1)).join('/'):''} · Nv ${p.level} · P${p.pot}${p.shiny?` · ${ic('sparkles')} Shiny`:''}<br>${VT[v][1]}</div></div>
+    <div class="notaBox">${p.legend?`<b style="color:#ff7ec8">INESTIMÁVEL</b><small>Nascimento: Lendário/Mítico, ×4 passa do topo da régua</small>`:(()=>{const bi=bandIdx(nota),[bn,bc]=BANDS[bi];return `<b style="color:${bc}">${notaOfficial?'':'≈ '}${f(nota,notaOfficial?3:2)}</b><small>Nascimento: nota / 10 ${notaOfficial?'(oficial)':'(estimada)'}<br><span style="color:${bc}">${bn}</span>${bi<9?` · faltam ${f(bi+1.001-nota,notaOfficial?3:2)} para <span style="color:${BANDS[bi+1][1]}">${BANDS[bi+1][0]}</span>`:nota>=10?' · topo da escada, nascimento perfeito':''}</small>
+      <div class="escada" aria-hidden="true">${BANDS.map(([n,c],i)=>`<i title="${n}"${i<=bi?` style="background:${c}"`:''}></i>`).join('')}<b style="left:${clamp(nota*10,0,100)}%"></b></div>`})()}</div>`;
   const ST={ok:'OK',warn:'ALERTA',bad:'RUIM',info:'INFO'};
   // os que pedem atenção primeiro: ruim, alerta, dados a conferir; depois os OK; por último as informações
   const prio=c=>c.s==='bad'?0:c.s==='warn'?1:c.alerta?2:c.s==='ok'?3:4;
@@ -319,7 +325,7 @@ function render(o){
     const key=keyStats.includes(k);
     return `<div class="tile ${key?'key':''}"><div class="l">${LABEL[k]}${key?' · chave':''}</div><div class="v">${fi(stats[k])}</div><div class="iv ${cls}">IV ${iv}</div><div class="tr"><div class="fill" style="width:${stats[k]/max*100}%"></div></div></div>`;
   }).join('');
-  $('stats').insertAdjacentHTML('beforeend',`<div class="note" style="grid-column:1/-1;margin:2px 0 0">"chave" = stats-chave do papel (${R.role==='elemental'?'elemental':'físico'}). IV: dourado ≥28 · verde ≥22 · vermelho &lt;16.</div>`);
+  $('stats').insertAdjacentHTML('beforeend',`<div class="note" style="grid-column:1/-1;margin:2px 0 0">"chave" = stats-chave do papel (${NOME_PAPEL[R.role]}). IV: dourado ≥28 · verde ≥22 · vermelho &lt;16.</div>`);
   // grupos "Em combate": força, recarga dos golpes e régua das arenas
   const forca=[
     ['Soma dos stats (Nv '+p.level+')',fi(total)],['Soma no Nv 100',fi(s)],['HP de combate',fi(Math.max(24,Math.round(stats.hp*12)))],
@@ -423,11 +429,11 @@ function usarEspecieJogo(e){
   const nome=e.nome.trim().slice(0,60);
   const dex=Number.isInteger(e.dex)&&POKE_BY_ID.has(e.dex)?e.dex:dexPorNome(nome);
   const types=(Array.isArray(e.tipos)?e.tipos:[]).map(t=>String(t).toLowerCase()).filter(t=>TYPECOL[t]).slice(0,2);
-  // o número que a calculadora usa: Outland pelo número do jogo (2001+), Mega pelo da PokeAPI (10001+), o resto pela Pokédex nacional;
+  // o número que a calculadora usa: Mega pelo da PokeAPI (10001+), Outland e formas pelo do jogo (2001+ e 4000+), o resto pela Pokédex nacional;
   // o sprite é o da própria forma quando a PokeAPI tem (Hisui, Alola, Galar, Megas...)
   const pid=Number(e.pokeId)||0, forma=(window.PIM_SPRITE_FORMAS||{})[pid];
-  const mega=/^(mega|primal) /i.test(nome)&&forma>10000, outland=pid>=2001&&pid<2059;
-  cur={id:outland?pid:mega?forma:(dex||null),name:slug(nome),types,base,sprite:forma||(pid>=13000&&pid<14000?pid%1000:0)||dex||null};
+  const mega=/^(mega|primal) /i.test(nome)&&forma>10000;
+  cur={id:mega?forma:POKE_BY_ID.has(pid)?pid:(dex||null),name:slug(nome),types,base,sprite:forma||(pid>=13000&&pid<14000?pid%1000:0)||dex||null};
   $('species').value=nome;
   KEYS.forEach(k=>$('b_'+k).value=base[k]);
   $('stage').value=e.evolui?'mid':'final';
@@ -439,7 +445,7 @@ async function findSpecies(d){
   if(d.especieJogo&&usarEspecieJogo(d.especieJogo)) return true;
   const n=d.nLinha||0;
   for(const nm of d.names.slice(0,n)) if(await porNome(nm)) return true;
-  if(d.dex&&d.dex<=1025&&await pickSpecies(d.dex)) return true;
+  if(d.dex&&POKE_BY_ID.has(d.dex)&&await pickSpecies(d.dex)) return true;
   for(const nm of d.names.slice(n)) if(await porNome(nm)) return true;
   return false;
 }

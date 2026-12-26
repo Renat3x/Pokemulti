@@ -70,6 +70,7 @@
 .ic-package { --ic: url('assets/ui/package.svg'); }
 .ic-coin { --ic: url('assets/ui/coin.svg'); }
 .ic-map { --ic: url('assets/ui/map.svg'); }
+.ic-lock { --ic: url('assets/ui/lock.svg'); }
 
 /* trilho: ícones pixel 16x16 do layout novo (desenho próprio) */
 .ic-px-jogo { --ic: url('assets/ui/px-jogo.svg'); }

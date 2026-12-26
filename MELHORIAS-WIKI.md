@@ -108,7 +108,8 @@ Context7 não tem documentação do PokeIdle (é um jogo, não uma biblioteca); 
 **Calculadora: PvE × PvP** (`calculator-uso.js`)
 - PvE (hunt e boss): derrubar rápido pesa mais (ataque^0,9 × resistência^0,1 × ritmo dos golpes); o nível conta inteiro; tipos em que o STAB bate super efetivo (×2,5 na hunt), lado do ataque, líder de ginásio e Dias Sazonais.
 - PvP (ranqueado, ginásio, campeonatos, Showdown): dano por segundo × HP efetivo, como a Wiki diz que o pódio do ginásio mede; nível comprimido acima de 150; defesa por tipo sem amplificação; recarga pelo Speed e IV de SPD; onde pode entrar (Amador e Showdown barram shiny, P5 e lendário; Showdown também Outland, Z-Move e TM AoE).
-- A régua: percentil contra os pokémon em forma final como a captura os entrega (16 nascimentos sorteados por espécie pelas chances da Wiki, semente fixa). Ótimo ≥ 97% · Bom ≥ 85% · Serve ≥ 55%.
+- A régua: percentil contra os pokémon em forma final como a captura os entrega (16 nascimentos sorteados por espécie pelas chances da Wiki, semente fixa). Ótimo ≥ 97% · Bom ≥ 85% · Serve ≥ 55%. Desde a 1.2.24 vale só para o PvE; no PvP é um detalhe.
+- ✅ **Régua do PvP** (22/12, pedido do usuário; `calculator-regua.js`): um stat de nascimento, sem o nível, na última evolução (com Mega): ATK, Sp.ATK ou, na defesa, o maior entre HP, DEF e Sp.DEF. Não shiny 450 / 500 / 550, shiny 750 / 800 / 850, lendário sempre no máximo. O papel sai dos golpes da Pokedex do jogo (`data/golpes-lado.js`).
 - ⛔ Continua de fora: golpes reais de cada espécie, Z-Move, TM AoE e o ⚔ exato (falta a normalização do score).
 
 ## 7. Rodada de 30/10/2026 (Wiki nova)
@@ -289,3 +290,264 @@ O teste de acerto do motor sem passivas continua igual (69,6% / 73,3% / 75,8% na
 **Complemento (13/12/2026):** a lista de "quem tem mega" dos avisos do quadro (`pvp.js`) passou a ser a do jogo (`/shared/megas.mjs`: 89 espécies, incluindo as megas novas como Raichu, Clefable, Victreebel, Dragonite…), mais as segundas megas (#9006, #9026, #9150, #9359, #9445, #9448). Lista fixa: refazer quando sair mega nova.
 
 **Complemento 2 (13/12/2026):** o app passou a ler sozinho quem é ou tem mega. O catálogo de espécies lido na conta (`__pimPvpCatalogo`, `webview-preload.js`) traz `ehOuTemMega` do jogo (`/shared/pvp-passivas.mjs`), e o quadro (`pvp.js`, `montarCat`) usa essa lista. A lista fixa ficou só como reserva até a primeira leitura. O catálogo é relido a cada 12 h, e o salvo sem esse campo é relido na hora.
+
+## 16. Rodada de 22/12/2026 (Wiki nova)
+
+| O que a Wiki mudou | No app |
+| --- | --- |
+| **Duas megas**: agora são 6 espécies (entrou o **Absol**, com Mega Absol e Mega Absol Z); 95 megas no total | ✅ `calculator-extras.js` (`DUAS_MEGAS` com o 359): o Potencial na Mega mostra as duas do Absol. O `pvp.js` já tinha o #9359 |
+| **Lendários e míticos só saem da Arena Mística** (Mystic Ticket), formas incluídas (Pokedex de 22/12/2026) | ✅ `calculator-extras.js`: a ficha da espécie lendária mostrava a chance de captura no corpo caído e a pedra da hunt; agora mostra a Arena Mística (0,1% Poke Ball, 0,5% Beast Ball). A Mega fica de fora. A hunt (`hunt/src/engine.js`) já usava só as hunts do jogo |
+| **Piso do lendário da Arena Mística**: qualidade 1,00+, soma de IV 111+ e potência sem piso (antes 1,2+, 120+ e P2+) | ✅ `calculator.js` e `calculator.html`: o "top %", a chance da potência e o aviso de dado improvável usam o piso novo |
+| **Hunts** (Pokedex): níveis novos (Johto, Alola, Galar…), 308 espécies que faltavam, Victini e Genesect fora | ✅ `data/market-hunts.js` refeito: 1.049 hunts. Tipos e fraquezas saem da espécie, e XP e Coins, do nível (`xpPorAbate` e `ouroPorAbate`), sem a foto antiga |
+| **27 chefes** (três por região) como reserva de quem ainda não entrou na conta | ✅ `data/market-hunts.js` e `mercado-abas.js`: com nível, prêmio do dia e chances da Wiki |
+| **Formas regionais, especiais e de Outland** são espécies próprias | ✅ `data/species.js` e `data/evolution.js`: 165 formas novas na calculadora, no PvP e no Altar; Shedinja com 35 de HP e Mega Starmie com 140 de ATK |
+| **Estágio de captura** de Farfetch'd, Mr. Mime, Qwilfish, Corsola, Wishiwashi, Minior, Finizen e Palafin | ✅ `data/evolution.js`: a chance de captura das 1.285 espécies foi conferida com a Pokedex, sem diferença |
+| Habilidades do Inicial (Ao2 com 150.000 abates, TM com 300.000) | 💡 só se o jogo mandar a contagem de abates do inicial; não conferido |
+| Banco da Mochila (Coins por nick, 15% queimados), XP Share da Equipe +5%, Torre Eterna (XP ×5, títulos) | 💡 só consulta |
+| Mini Games: a Wiki nova não cita mais | ⛔ a Agenda ainda diz "placar do Mini Games" na virada do dia; conferir no jogo antes de tirar |
+| 🔎 Conferidos e iguais | prêmio dos chefes no rodízio de hoje (Articuno Mega, Moltres tickets, Zapdos TM), 40 Outlands, 111 lendários e míticos, captura, ouro por abate, pedras, tabela de tipos, agenda (Showdown, Mundial, Amador, Raid, Torre), shiny 1/24.000, Intimidate 10%. Ovo Shiny, bolas e boosts vêm do próprio jogo |
+
+## 1.2.29 (23/12/2026): o nível do Simular luta
+
+- ✅ **Nível em duas escalas** (`pvp-luta.js`, `pvp-simular.js`, `pvp.js`): o seu lado lutava com o nível de verdade e o adversário do tracker com o do PvP, já comprimido (6.450 vira 815), e o seu dano saía inflado. Agora os dois usam o do PvP, como o `ginasios.mjs` do jogo; as peças do tracker levam a marca `nvPvp`.
+- ✅ **Força típica do Ranqueado** refeita na escala certa, com lutas de 22 e 23/12 (`ferramentas/teste-luta/calibrar.mjs`): comum 1,737 e shiny 3,58.
+- ✅ **TM do inicial** com metade do poder do Z-Move (900). Textos das passivas sem as datas de novembro. Nível até 20.000 nos campos do PvP.
+- ✅ **Testes**: `ferramentas/testes/pvp-nivel.test.mjs` (times iguais dão perto de 50%). Acerto em lutas reais com passivas, sabendo os stats de um lado: 68,9% (399 lutas) e 71,1% (318 separadas).
+
+## 1.2.30 (23/12/2026): precisão do Simular luta
+
+- ✅ **Regras conferidas com 399 lutas de dezembro** (`ferramentas/teste-luta/validar.mjs`, opção de comparar regras): passo de 500, 750 ou 1.000 ms, ordem fixa, outros desempates de alvo e escolha de golpe por peso não melhoram o acerto; ficam as de antes. O golpe de mais dano é o escolhido em 93% das vezes, e Rocky Helmet (20%), Leech Seed (1,5%), Burn (4%) e Poison (1,5%) batem com o tracker.
+- ✅ **Stats que não se conhecem são sorteados a cada luta** (`pvp-luta.js`, `variarAdversario`): a chance fica menos exagerada (Brier de 0,225 para 0,204 nas 399 lutas e de 0,210 para 0,201 nas 318 separadas). O acerto foi de 69,4% para 70,6%, dentro da margem.
+- ✅ **Vida e Z-Move reais** de quem vem de Buscar jogador (`main.js`, `pvp.js`): lidos da luta de onde o time saiu.
+- ✅ **Segundo plano** (`pvp-worker.js`): até 4 núcleos, com 500, 1.000 ou 5.000 lutas, margem ao lado da chance e cancelamento ao fechar.
+- ✅ **Testes**: `ferramentas/testes/pvp-simulacao.test.mjs`.
+
+## 1.2.31 (23/12/2026): estratégias de posição, trocas simuladas e top 2.000
+
+- ✅ **Busca de posição** (`pvp-estrategia.js`): cinco estratégias, testadas contra as formações prováveis do adversário. O antes e o depois são medidos em lutas novas, que não serviram para escolher. Em 6 confrontos reais do tracker, contra as formações testadas, a chance subiu entre 6 e 34 pontos; contra posições sorteadas do adversário o ganho foi menor (num deles, 1 ponto). A Mais segura testa também posições sorteadas e só sugere quando a melhora das piores formações passa da margem. É ganho dentro do motor, não medido em lutas de verdade.
+- ✅ **Trocas e caça simuladas** (`pvp-melhorar.js`): só aparece a troca cujo ganho passa da margem.
+- ✅ **Ranking até o 2.000º** (`main.js`, `pvp.js`): 20 páginas, com espera entre os pedidos e 3 horas na memória.
+- ✅ **Código de time do simulador da comunidade**: lê espécie, nível, shiny e casa.
+- ✅ **Saíram** as formações Muralha, Recuada e Flancos (viraram formações prováveis do adversário na busca).
+- ✅ **Testes**: `ferramentas/testes/pvp-estrategia.test.mjs`.
+
+## 1.2.32 (23/12/2026): tela nova do PvP e luta animada
+
+- ✅ **Tela em volta do tabuleiro** (`index.html`, `pvp.css`, `pvp.js`): seu time | tabuleiro | adversário; a caixa e a análise abrem por cima das laterais. Busca de adversário no alto, por nick, posição ou elo.
+- ✅ **Chance sempre à vista** (`pvp-simular.js`): recalculada quando algo que muda a luta muda; mexer nas casas não lê a conta de novo. Saiu a janela Simular luta.
+- ✅ **Sugestões prontas** (`pvp-melhorar.js`): com o tabuleiro parado, busca curta de posição e troca com metade dos núcleos; qualquer mudança cancela.
+- ✅ **Arena animada** (`pvp-arena.js`): Canvas 2D, no lugar do tabuleiro. Um quadro leva cerca de 1 ms para desenhar no teste.
+- ✅ **Últimas lutas** (`pvp-historico.js`, `main.js`): linha do tempo com os golpes do tracker, que não guarda as casas.
+- ✅ **Testes**: `ferramentas/testes/pvp-arena.test.mjs`.
+
+## 1.2.33 (23/12/2026): veredito das ofertas, meta por % abaixo do mercado e medidor de acerto
+
+Ideias das extensões Radar de Mercado e Smart Market (só as ideias; o código é deste app).
+
+- ✅ **Veredito** nas ofertas de pokémon encontradas (`mercado-precos.js`, `mercado.js`), com a porcentagem e o número de vendas.
+- ✅ **Meta por % abaixo do mercado**: preço máximo opcional; consulta também os anúncios mais recentes, porque a boa oferta pode não estar entre as mais baratas.
+- ✅ **Dois grupos de preço**: em 60 espécies muito vendidas em Gemas (ficha P2, nota 3,6, Nv 110), a maioria tem um grupo perto de 3 Gemas e outro de 100 a 400 com nível, nota e potência parecidos. Com dois grupos a confiança não passa de média.
+- ✅ **Medidor de acerto**: refaz as últimas 20 vendas da espécie só com as vendas de antes. Em 382 vendas reais dos últimos 3 dias, 49% ficaram a até 25% do preço e o erro típico foi de 26%. Usar 14 dias no lugar de 7 não melhorou (50%), então a janela continua em 7.
+- ✅ **AoE e Z-Move das vendas**: a Tabela de preços informa os dois; o app passa a guardar nas vendas novas e mostrar na lista. 💡 Falta usar no preço, quando houver vendas suficientes guardadas.
+- ✅ **Testes**: `ferramentas/testes/mercado-veredito.test.mjs`.
+- 🔎 Falta testar com conta real: os campos `tmAoe` e `tmElemental` da Tabela e as consultas da meta com desconto.
+
+## 1.2.34 (23/12/2026): preço justo dentro do Mercado do jogo
+
+- ✅ **Selo nos cards** (`webview-preload.js`, `mercado-selos.js`): o veredito embaixo do preço, também em Favoritos, Meus anúncios e na loja de um vendedor. O jogo refaz a lista a cada poucos segundos; o selo volta antes de a tela ser pintada.
+- ✅ **Faixa de preço ao anunciar e editar**: três sugestões que só preenchem o campo. Se o nível na janela não bater com o do pokémon, não mostra nada.
+- ✅ **Correção**: vendas com o poder PvE já calculado (depois de "Estimar todos") quase não pesavam na conta de um pokémon sem esse poder, e a oferta podia sair como POUCAS REFERÊNCIAS.
+- ✅ **Testes**: um caso novo em `mercado-veredito.test.mjs`; selo e painel conferidos numa réplica da tela com o CSS do jogo (v1.572.14).
+- ✅ Conferido em conta real em 23/12/2026.
+
+## 1.2.35 (23/12/2026): botão da luta animada
+
+- ✅ **Botão da luta** (`pvp-simular.js`): depois do fim, arrastar a barra para trás deixava "Ver de novo"; agora ele acompanha o ponto da luta (Tocar, Continuar, Ver de novo).
+
+## 1.2.36 (23/12/2026): sugestões pelas últimas lutas
+
+- ✅ **Aba "Últimas lutas"** em Melhorar meu time (`pvp-ultimas.js`, `pvp-melhorar.js`): lê até 20 lutas do tracker e mostra quantas venceu, quem do time cai primeiro nas derrotas e quem mais machucou. Abre também por "Pelas últimas lutas" (embaixo da chance) e por "Sugerir melhorias com estas lutas" (janela Últimas lutas).
+- ✅ **Sugestões contra esses adversários**: melhor posição, até 3 trocas com a caixa e até 3 espécies do meta que faltam, com o motivo (quem ela acerta com ×2) e a hunt. Só entra o que melhora além da margem de erro.
+- ✅ **Avisos**: quando o time do tabuleiro não é o das lutas, e quando a chance do motor fica a mais de 20 pontos do resultado real.
+- ℹ️ O tracker não guarda as casas de ninguém: as do adversário são formações prováveis. Mínimo de 3 lutas.
+- 🔎 Falta conferir com conta real.
+
+## 1.2.37 (23/12/2026): quem vale subir de nível
+
+- ✅ **Quem vale subir de nível** (aba Últimas lutas): dá o mesmo XP a cada um do time, pela curva de XP do jogo, e mede quanto a chance sobe contra os adversários das últimas lutas.
+- ✅ **Conta real**: a 1.2.36 deu 51% para um time que venceu 10 de 20.
+
+## 1.2.38 (23/12/2026): tempo para o nível, valor do Depot e Gemas em reais
+
+- ✅ **Tempo para o nível** (`mercado-nivel.js`, Guia > Farm): pokémon ou treinador, até o nível escolhido, no XP/h dos últimos 30 min na hunt de agora (ou na média da sessão nos primeiros 3 min). Mostra também sem bônus, o próximo nível, o nível em 24 h e o limite de 5 níveis acima do treinador.
+- ✅ **Valor do Depot** (`mercado-precos.js`): "Estimar todos" separa Equipe, Depot e Coleção (os travados do jogo), com a faixa entre vender rápido e esperar.
+- ✅ **Gemas em reais** (`mercado-reais.js`, `main.js`): US$ 0,01 por Gema (ou o preço de saque que o jogo mostrar) × dólar do Banco Central, ou um valor digitado por 1.000 Gemas.
+- ✅ **Correção**: "você recebe" de pokémon em Gemas usava 15% fixos; o jogo cobra 13% até 500, 10% até 5.000 e 7,5% acima (`mercado.js`, `taxaPokemonGema`).
+- ✅ **Testes**: `ferramentas/testes/mercado-nivel-reais.test.mjs`; telas conferidas numa réplica.
+- 🔎 Falta conferir com conta real.
+
+## 1.2.39 (24/12/2026): casa automática
+
+- ✅ **Casa automática** (`mercado-casa.js` e `casa` em `webview-preload.js`, Automação > Casa, pedido do usuário): troca nos postos das casas escolhidas (`xpshare.escolher`), com `colecao.mover` para quem vem do Depot, `pokemon.evoluir` com a pedra na mochila e, opcional, `shop.sellPokemon`. Nomes conferidos no cliente v1.572.14.
+- ✅ **Travas**: uma ação por vez, conferida no estado; 3 falhas pausam 10 min; quem falhou fica 30 min fora da fila; o 2FA do descarte para a venda.
+- ✅ **Teste**: `ferramentas/testes/casa-automatica.test.mjs`, com as espécies e notas do jogo e um servidor de mentira.
+- 🔎 Falta conferir com conta real.
+
+## 24/12/2026: shiny em destaque nas metas
+
+- ✅ **Metas e avisos** (pedido do usuário; `mercado.js`, `mercado.css`, `--shiny` em `tokens.css`): oferta de pokémon shiny em Encontrados e meta "Só shiny" em Suas metas ganham barra e fundo dourados e a etiqueta "Shiny". As ofertas guardadas antes também, pelo ✨ do texto.
+
+## 1.2.40 (24/12/2026): posição automática no PvP
+
+- ✅ **Posição automática** (`pvp-auto.js`, `pvp-provaveis.js`, PvP > Automático, pedido do usuário; desligada de fábrica, por conta): depois de cada luta, `ES.buscarPosicao` por 8 s contra os adversários prováveis e `pvp.time.salvar` com a mesma equipe e as casas novas, na espera de 20 s entre as partidas. Troca só com ganho de 1 ponto ou mais e acima da margem.
+- ✅ **Quem é provável**: o jogo só diz o adversário quando a luta chega. No tracker (30 jogadores, 24/12): no top 50, 48% dos adversários já estavam entre os 10 anteriores; do 100º ao 1.000º, nenhum, e a distância mediana no ranking é de 18 a 55 posições. Por isso entram as últimas 10 lutas e 6 vizinhos no ranking, com o peso medido na história da conta.
+- ✅ **Casas de verdade**: a fita da luta (`partida.replay.atores[].cs`) traz as casas dos dois lados; as dos adversários já vistos ficam em `pim-pvp-vistos-v1` (80 no máximo).
+- ✅ **Travas**: nada é mandado na fila (a equipe é fechada antes dela) nem com o tabuleiro do jogo aberto: as casas prontas entram depois da próxima luta. Se a equipe mudou durante a conta, não manda. 3 recusas pausam 10 min.
+- ✅ **Aplicar no jogo**: botão no tabuleiro que guarda no PvP do jogo o time e as casas, com confirmação.
+- ✅ **Teste**: `ferramentas/testes/pvp-auto.test.mjs`, com um servidor de mentira; tela conferida numa réplica. O passo do 2FA de `casa-automatica.test.mjs` falha às vezes, também na 1.2.39 (tempo).
+- 🔎 Falta conferir com conta real: a resposta do servidor, o campo das casas na fita e se 20 s bastam com várias contas.
+
+## 1.2.41 (24/12/2026): Pokédex
+
+- ✅ **Pokédex** (`mercado-pokedex.js`, Guia > Pokédex; ideia da Pokédex do PokeIdle Lab, com código, visual e dados próprios): lista com busca e filtros e a ficha de cada uma das 1.285 espécies. O arquivo de dados só é lido quando a aba abre.
+- ✅ **Dados do próprio jogo** (`data/pokedex.js`, gerado por `ferramentas/teste-luta/pokedex.mjs`, sem login): rodar de novo quando o jogo mudar golpes, stats ou espécies. Nível e região das hunts seguem a lista que a conta recebe.
+- ✅ **Teste**: `ferramentas/testes/pokedex.test.mjs` (stats iguais à base do app, arte de todas, formas, evoluções, fraquezas, captura e busca); tela conferida numa réplica.
+- 🔎 O preço no NPC sai das funções do jogo (`shared/sell-value.mjs`); falta conferir com uma venda real.
+
+## 1.2.42 (24/12/2026): Tier list, Em alta e Promessas no meta do PvP
+
+- ✅ **Meta da semana em quatro visões** (`pvp-meta.js`, `pvp.js`; ideia do Meta do PokeIdle Lab, com conta, código e visual próprios): Tier list de S+ a D, Em alta, Promessas e a tabela de antes. Filtros de tipo, nome ou passiva, sem Megas e só os da caixa.
+- ✅ **Pesos da nota medidos no tracker**: em 3 pares de semanas (Todas, Ouro e Mestre+, 200 espécies), a ordem das vitórias se repete quase inteira (correlação de 0,93 a 0,98), e o uso não acompanha a vitória da semana seguinte (−0,07 a 0,12). Por isso a vitória vale 50% e o uso, 20%.
+- ✅ **Leitura do tracker** (`main.js`): 400 espécies por consulta (eram 200) e até 20 consultas guardadas. O resto da tela PvP segue com as 200 primeiras.
+- ✅ **Troca rápida de faixa**: vale só o último pedido; antes, uma resposta atrasada podia cobrir a nova.
+- ✅ **Teste**: `ferramentas/testes/pvp-meta.test.mjs`; tela conferida numa réplica com números reais do tracker.
+
+## 1.2.43 (24/12/2026): posições lado a lado no PvP
+
+- ✅ **Até 5 posições lado a lado** (`pvp-estrategia.js` com `quantas`, `pvp-melhorar.js`; ideia do Posicionador do PokeIdle Lab, com o motor e a busca do app): em Melhorar meu time > Posição, nas cinco estratégias. Cada uma difere das outras em pelo menos 2 pokémon e é medida com o mesmo número de lutas novas; as que ficam dentro da margem da 1ª aparecem como empatadas. A posição automática e a sugestão rápida seguem iguais.
+- ✅ **Travamento corrigido**: com 1 pokémon só no time, a busca de posição não acabava nunca (só há 30 posições e ela pedia 48).
+- ✅ **Teste**: caso novo em `ferramentas/testes/pvp-estrategia.test.mjs`; tela conferida numa réplica.
+
+## 1.2.44 (24/12/2026): adversários prontos no PvP
+
+- ✅ **Time pronto** (`pvp-meta.js` `prontos`, `pvp.js`; ideia do Simulador do PokeIdle Lab, com os dados do tracker do jogo e o motor do app): no lugar do botão 5 do meta. Quatro times montados com o meta da faixa escolhida (mais usados, Megas do topo, topo sem Megas, com passiva), sem repetir a espécie, ou o time real de um treinador sorteado do top 100, 500 ou 2.000. Com Desfazer.
+- ✅ **Contra vários** (`pvp-estrategia.js` `enfrentar`, `pvp-melhorar.js`): em Melhorar meu time, testa o time do tabuleiro contra os times do meta ou contra 25 do ranking, cerca de 1.000 lutas cada um, em várias formações. Lista do mais difícil para o mais fácil e tabela por pokémon, na média ou contra um só.
+- ✅ **Testes**: um caso em `pvp-meta.test.mjs` e um em `pvp-estrategia.test.mjs`; tela conferida numa réplica.
+- ✅ **Preço na ficha do pokémon** (`webview-preload.js` `olharFicha`, `mercado-selos.js`): o mesmo quadro de preço de Anunciar, agora em toda ficha de pokémon aberta no jogo (seu, do Mercado ou de um perfil), logo abaixo da Potência, com Gemas ou Coins (shiny, só Gemas). Lê o que a ficha mostra (espécie, nível, potência, nota, shiny, Z-Move e AoE). Não aparece na página da espécie. Usa a mesma chave de Metas e avisos.
+
+## 1.2.45 (24/12/2026): simulador com qualquer jogador no PvP
+
+- ✅ **Casas vistas na luta** (`pvp-auto.js` `vistoDe`, `pvp.js` `comCasasVistas`): ao pôr no adversário o time de quem já lutou com você, entram as casas que a luta mostrou, se o time for o mesmo. Selo "Casas vistas na luta de dd/mm", "Casas prováveis" ou "Casas escolhidas por você", e a opção Vistas na luta para voltar a elas. A busca de posição e de trocas usa só essas casas; "segura" segue com todas as formações.
+- ✅ **Melhores casas do adversário** (`pvp-melhorar.js` `procurarDele`): Melhorar meu time > Posição > Adversário. A mesma busca com os lados trocados (`incerto` e `exato` em `variarAdversario`); mostra quanto a sua chance cai e põe o adversário nessas casas, com Desfazer.
+- ✅ **Time de outro jogador no seu lado** (`pvp.js` `porVisita`): Buscar jogador > Jogar com este time. Stats estimados pela vida vista, como no adversário. O seu time segue guardado; Guardar, Aplicar no jogo, Trocar e Caçar ficam de fora até Voltar ao meu time.
+- ✅ **Teste**: `ferramentas/testes/pvp-visita.test.mjs`; tela conferida numa réplica, com times reais do tracker.
+- 🔎 Falta conferir com conta real. As casas só são conhecidas de quem lutou com você com o app aberto, e o jogador pode ter mudado depois.
+- ✅ O Ginásio, que tinha ficado para depois, entrou na 1.2.46.
+
+## 1.2.46 (24/12/2026): Ginásio no Montar time
+
+- ✅ **Ranqueado | Ginásio** (`pvp.js`, `pvp-ginasio.js`): o mesmo tabuleiro com o time de um tipo contra o líder ou outro do pódio. Abre com o time salvo no jogo ou, sem ele, com os 5 mais fortes. O time e o adversário do Ranqueado voltam ao sair.
+- ✅ **Regras do jogo**: do tipo, um por espécie (o shiny conta como a mesma), cada pokémon num ginásio só. O nível 150 pedido é o do **treinador**, não o do pokémon.
+- ✅ **Lugar no pódio**: passar o poder do líder não toma o título (só o desafio toma); o 2º e o 3º saem do poder.
+- ✅ **Ficha do pódio** (`webview-preload.js`): exata quando o jogo manda os IVs; sem eles, os stats saem do poder mostrado e variam na simulação.
+- ✅ **Salvar no ginásio**: confirma, relê quem defende o quê, manda um pedido e confere a resposta. O app nunca desafia o líder (um desafio a cada 24 h).
+- 🔎 As casas do líder não aparecem no pódio: valem as prováveis, ou as vistas num desafio seu com o app aberto.
+- 🔎 Testado com um servidor de mentira; falta conferir numa conta de verdade, inclusive se o jogo manda os IVs do pódio. O acerto do motor no Ginásio não foi medido.
+
+## 1.2.47 (24/12/2026): só as contas das lives na tela Lives
+
+- ✅ **Faixa das contas** (`lives.js` `renderPills`, pedido do usuário): só os cartões das contas das lives, no máximo 4. Saíram os cartões "sem live" das contas do PokeIdle que nenhuma live usa.
+
+## 1.2.48 (24/12/2026): a caça automática segue o /hunt e o Prey
+
+- ✅ **Correção: ficava parada com uma hunt melhor no topo do /hunt** (`webview-preload.js` `automacao`, relato do usuário): Magmortar com Prey rendia 8% a mais que Infernape e a margem de 10% segurava a troca. A hunt com o Prey do dia agora entra assim que rende mais que a atual; para sair dela, ou para hunts sem Prey, a margem continua.
+- ✅ **A mesma conta do painel**: usa `PIH.calculo` (contexto e opções do /hunt). Antes faltavam o tipo do dia, a bicicleta do welcome e os ritmos medidos, e os números saíam diferentes dos do painel.
+- ✅ **Prey ou tipo do dia mudou**: refaz a conta na hora, sem esperar o intervalo.
+- ✅ **Fim do combate**: com uma troca esperando, olha 5 vezes por segundo (era a cada 2 s, e a folga entre combates podia passar batida).
+- ✅ **Teste**: `ferramentas/testes/caca-automatica.test.mjs`.
+
+## 1.2.49 (24/12/2026): preço da ficha mais perto do mercado
+
+- O quadro "Por quanto vende" e os vereditos do Mercado usam o mercado todo (família, tipos e poder PvE), como a aba Preços já fazia. Antes olhavam só a mesma espécie.
+- O valor do Z-Move e do AoE sai de cada venda antes da comparação. Quando não dá para saber se já estavam na hora da venda, vale o que combina mais com as outras.
+- A correção do desvio, antes fixa em 9%, é medida nas vendas mais novas, por faixa de nota.
+- O veredito de um anúncio com Z-Move ou AoE soma o valor deles ao preço de referência.
+
+## 1.2.50 (24/12/2026): preço da ficha corrigido com vendas de verdade
+
+- ✅ **Correção: Z-Move que não existia** (`webview-preload.js`, relato do usuário): o selo de alcance (o "4" da ficha) era lido como Z-Move e somava uns 2.900. Num pokémon seu vale o dado da conta; nos outros, só o selo próprio do Z-Move.
+- ✅ **Correção: vendas sem poder PvE**: toda espécie que não evolui mais ficava com poder 0 e não era comparada com o mercado. As vendas guardadas são recalculadas uma vez, sozinhas.
+- ✅ **Megas na família**: contam como a forma normal, sem o valor das 10 pedras e com peso menor. O preço de uma Mega soma as pedras no fim.
+- ✅ **Nível**: entre a venda e o seu pokémon entra só 60% da diferença de preço por nível.
+
+## 1.2.51 (25/12/2026): busca por stats-base e tipagem na Pokédex
+
+- ✅ **Stats-base** (`mercado-pokedex.js`, pedido do usuário): clicar nos stats prioriza, com mínimo opcional em cada um. A ordem é a média geométrica dos escolhidos, para um stat muito baixo derrubar a posição.
+- ✅ **Tipagem**: dois tipos ao mesmo tempo e "Resiste a".
+- ✅ **Da ficha para o mercado**: Copiar nome e Criar meta no Mercado (a Mega vai com o nome da forma normal).
+
+## 1.2.52 (25/12/2026): mapa, hunts liberadas e anúncios na Pokédex
+
+- ✅ **Já consigo caçar com** (`mercado-pokedex.js`, pedido do usuário): pelo nível de treinador da conta e o mínimo da hunt e da região. Conta também a hunt de quem evolui para a espécie. Os mapas fechados aparecem com o nível em que abrem.
+- ✅ **Mapa** no lugar de Região: só espécies com hunt lá, própria ou da pré-evolução (lendários e Megas saem).
+- ✅ **Ver à venda agora**: os anúncios da espécie no Mercado da Comunidade, em Gemas e Coins, com o veredito de preço. Só consulta, uma busca por moeda a cada clique.
+- 🔎 Falta conferir com conta real.
+
+## 1.2.53 (25/12/2026): resistências na ficha e busca por tipagem
+
+- ✅ **Resistências e fraquezas** (`mercado-pokedex.js`, pedido do usuário): sobe para o começo da ficha, com "Imune a", "Resiste a" e "Fraco a" escritos em cada linha.
+- ✅ **Procurar por tipagem**: um botão por tipo no lugar das listas, com "Todos juntos" (até dois) ou "Qualquer um". "Resiste a" aceita vários tipos ao mesmo tempo.
+
+## 1.2.54 (25/12/2026): valor líquido e vendas que pesaram na ficha
+
+- ✅ **Quanto você recebe** (`webview-preload.js`, `mercado-precos.js`): a ficha e o painel de anunciar mostram, embaixo de cada preço, o que sobra depois da taxa.
+- ✅ **Vendas que mais pesaram**: lista que abre na ficha, com até 6 vendas (preço, espécie, potência, nível, nota e quando foi).
+- ❌ **Tendência da semana no cálculo**: testada em vendas reais e deixada de fora, porque não melhorou o acerto (nota 4 ou mais: 23,6% sem, 23,0% com).
+- ⏸️ **IV de ataque no cálculo**: a Tabela de preços só manda a soma dos IVs, então não dá para medir com as vendas guardadas.
+
+## 1.2.55 (25/12/2026): preço por 14 dias de vendas
+
+- ✅ **14 dias no lugar de 7** (`mercado-precos.js`, pedido do usuário): em vendas reais, o preço pago caiu dentro da faixa mais vezes (shiny de 44,0% para 47,6%; P5 acima do Nv 1.000 de 46,5% para 51,3%). O preço do meio quase não muda. A busca volta a ler as páginas antigas até completar os 14 dias. As vendas continuam apagadas depois de 2 semanas.
+- ✅ **Total de vendas usadas** na ficha e no painel de anunciar, com quantas são da família.
+
+## 1.2.56 (25/12/2026): lembrete de falar no chat das lives
+
+- ✅ **Falar no chat** (`lives-lembrete.js`, pedido do usuário): fileira de emojis em cada bloco e aviso por tempo sem falar. Desligado de fábrica.
+- ❌ **Mandar emoji sozinho por tempo**: deixado de fora de propósito, porque simula participação no chat. Cada mensagem é um clique.
+
+## 1.2.57 (25/12/2026): emotes separados por site
+
+- ✅ **Uma lista para a Twitch e outra para a Kick** (`lives-lembrete.js`, pedido do usuário). A lista única da 1.2.56 vira a mesma nos dois.
+- ✅ **Correção**: quando a Kick recusava um emote, ele podia ficar no campo do chat.
+
+## 1.2.58 (25/12/2026): imagem do emote e lista por conta
+
+- ✅ **Imagem do emote** no lugar do nome, nos botões do bloco (`lives-lembrete.js`, pedido do usuário). Sem imagem, fica o nome.
+- ✅ **Emotes por conta das lives**, na Twitch e na Kick. As listas da 1.2.57 são copiadas para todas as contas.
+- ❌ **Envio automático a cada 30 min**: pedido de novo e deixado de fora, pelo mesmo motivo da 1.2.56.
+
+## 1.2.59 (25/12/2026): envio com resposta de verdade, seguidores e emotes do chat
+
+- ✅ **Correção do envio** (`lives-preload.js`): o app dizia "enviado" quando o campo esvaziava, mesmo com o site recusando. Agora vale a resposta do site, com o motivo. Na Kick, regras do canal por aceitar travam o envio: o app avisa e abre o chat.
+- ✅ **Só para seguidores**: aviso no bloco quando a conta não segue o canal (Twitch e Kick).
+- ✅ **Emotes do chat** (botão +) e emotes maiores nos botões.
+- 🔎 Falta conferir o envio com conta real.
+
+## 1.2.60 (25/12/2026): "já tem algo escrito no chat" na Kick
+
+- ✅ **Correção** (`lives-preload.js`): o emote que sobrava no campo (a Kick devolve a mensagem quando recusa) contava como texto da pessoa e travava os envios seguintes. Agora o app apaga o que é dele e segue. Texto digitado pela pessoa continua intocado: o app avisa e abre o chat.
+
+## 1.2.61 (25/12/2026): envio na Twitch
+
+- ✅ **Correção** (`lives-preload.js`): o emote aparecia no campo da Twitch, mas o editor dela não ficava sabendo e o botão não mandava nada. Agora o texto entra (e sai) pelo evento que o editor escuta.
+
+## 1.2.62 (25/12/2026): sem emotes na Twitch e botão Seguir
+
+- ✅ **Twitch sem envio pelo app**: ela trata como robô. A fileira de emotes, o lembrete e as listas ficam só na Kick.
+- ✅ **Botão Seguir** no bloco quando a conta não segue o canal: na Kick segue na hora; na Twitch abre o canal numa janela com a conta, e a pessoa clica em Seguir.
+- 🔎 Falta conferir com conta real.
+
+## 1.2.63 (26/12/2026): pontos da Twitch e da Kick separados no resgate
+
+- ✅ **Pontos em todos os canais** (`lives-resgate.js`): um quadro para a Twitch e outro para a Kick, cada um com o total e o seu botão de ler só aquele site.
+- ✅ **Campo Site no resgate**: a lista de canais mostra só os daquele site. O Resgatar de cada linha e de cada bloco já escolhe o site certo.

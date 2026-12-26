@@ -162,6 +162,41 @@ button.lv-conta:hover { background: var(--sup-2); }
 .lv-pe .falta { min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-left: auto; padding-right: 4px; }
 .lv-pe .btn { margin-left: auto; padding: 6px 10px; font-size: var(--fs-1); }
 @container lvbloco (max-width: 300px) { .lv-pe .falta, .lv-hdr .lv-badge { display: none; } }
+.lv-hdr button.seguir { flex: none; width: auto; height: 24px; padding: 0 10px; border-radius: var(--r-1); background: var(--sol); color: #14100a; font: inherit; font-size: var(--fs-1); font-weight: 700; opacity: 1; }
+.lv-hdr button.seguir[hidden] { display: none; }
+.lv-hdr button.seguir:disabled { opacity: .5; }
+.lv-falar { height: 48px; flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 2px; padding: 0 6px 0 10px; border-top: 1px solid var(--filete); font-size: var(--fs-1); color: var(--tinta-2); white-space: nowrap; }
+.lv-falar[hidden] { display: none; }
+.lv-falar .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lv-falar.hora .txt { flex: 1 0 auto; color: var(--poente); font-weight: 600; }
+.lv-falar button { flex: 0 1 auto; min-width: 36px; max-width: 80px; height: 40px; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; border: 0; border-radius: var(--r-1); background: transparent; color: var(--tinta); font: inherit; font-size: 26px; line-height: 1; cursor: pointer; }
+.lv-falar .aviso { color: var(--poente); }
+.lv-falar .mais { flex: none; min-width: 28px; font-size: var(--fs-4); color: var(--tinta-2); }
+.lv-falar .nome { font-size: var(--fs-1); }
+.lv-falar .img { flex: none; }
+.lv-falar .img img { display: block; height: 34px; max-width: 48px; margin: 0 auto; object-fit: contain; }
+.lv-escolher { width: 560px; max-width: 94vw; height: 76vh; padding: 0; border: 1px solid var(--filete-forte); border-radius: var(--r-3); background: var(--sup-1); color: var(--tinta); flex-direction: column; }
+.lv-escolher[open] { display: flex; }
+.lv-escolher::backdrop { background: rgba(4, 4, 5, .6); }
+.lv-escolher header { display: flex; align-items: center; gap: 10px; padding: 14px 16px 8px; }
+.lv-escolher h2 { margin: 0; flex: 1; min-width: 0; font-size: var(--fs-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-escolher > p { margin: 0; padding: 0 16px 10px; font-size: var(--fs-2); color: var(--tinta-2); line-height: 1.4; }
+.lv-escolher > .lv-input { margin: 0 16px 10px; }
+.lv-escolher .corpo { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 16px; }
+.lv-escolher h3 { margin: 12px 0 6px; font-size: var(--fs-2); color: var(--tinta-2); }
+.lv-escolher .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+.lv-escolher .grade button { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 4px; height: 76px; padding: 6px 4px; border: 1px solid transparent; border-radius: var(--r-2); background: var(--sup-campo); color: var(--tinta-2); font: inherit; font-size: var(--fs-1); cursor: pointer; }
+.lv-escolher .grade button:hover { background: var(--sup-3); }
+.lv-escolher .grade button[aria-pressed="true"] { border-color: var(--sol); color: var(--tinta); }
+.lv-escolher .grade img { height: 40px; max-width: 64px; object-fit: contain; }
+.lv-escolher .grade span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-emotes { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; font-size: var(--fs-2); }
+.lv-emotes > .pf { justify-self: start; }
+.lv-emotes > div { display: contents; }
+.lv-emotes-nota { margin: 0; line-height: 1.4; }
+.lv-falar .pular { flex: none; font-size: var(--fs-1); color: var(--tinta-2); }
+.lv-falar button:hover:not(:disabled) { background: var(--sup-3); }
+.lv-falar button:disabled { opacity: .4; cursor: default; }
 .lv-player { flex: 1; min-height: 0; position: relative; background: #000; }
 .lv-player webview, .lv-chat webview { position: absolute; display: flex; }
 .lv-player webview { inset: 0; }
@@ -257,6 +292,9 @@ button.lv-conta:hover { background: var(--sup-2); }
 .lv-lote-acao p { flex: 1 1 220px; margin: 0; font-size: var(--fs-2); }
 .lv-lote-acao p.demais { color: var(--perigo); }
 .lv-lote-acao .btn { min-height: 42px; padding: 0 18px; }
+
+.lv-pontos { align-items: start; }
+.lv-pontos .lv-res-tab td:last-child { text-align: right; }
 
 /* ---------- abas da tela Lives (Ao vivo, Streamers, Resgates) ---------- */
 /* Streamers e Resgates cobrem os blocos sem escondê-los: as lives seguem tocando (e juntando pontos) embaixo */

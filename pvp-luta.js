@@ -4,7 +4,7 @@
 // lutas do tracker (pokeidle.io/tracker):
 // - vida no tabuleiro = HP de combate do ginásio × 1,5 (18 × o HP no nível de arena); o tracker mostra esse número;
 // - dano = ((2 × nível / 5 + 2) × poder × ATK / DEF / 50 + 2) × 1,5 de STAB × efetividade amplificada × sorteio de 0,85 a 1,00,
-//   com o nível de verdade do pokémon e os stats no nível de arena (o que bate com as lutas do tracker, sem tendência por nível);
+//   com o nível e os stats no nível de arena, dos dois lados (ginasios.mjs do jogo; é também o nível que o tracker mostra);
 // - cada um escolhe, dos golpes fora de recarga, o de mais dano contra o alvo; a Investida (poder 30, 2 s) quando não sobra nenhum;
 //   o Z-Move tem poder 1.800 e 60 s de recarga; as recargas têm o desconto do Speed do jogo;
 // - entre um golpe e outro passam 750 ms ou 1 s (varia por pokémon, o tracker não diz por quê), e o primeiro sai entre 0,75 e 1,5 s;
@@ -40,9 +40,12 @@
   // ---------- regras de dano (shared/ginasios.mjs e a tabela de tipos da Wiki, amplificada como no jogo) ----------
   const VIDA_TABULEIRO = 1.5;
   const nivelDeArena = (level) => { const n = Math.max(1, Math.floor(Number(level) || 1)); return n <= 150 ? n : Math.max(150, Math.round(150 * (n / 150) ** 0.45)); };
+  // o caminho de volta, aproximado: o nível de verdade de quem o tracker mostra no nível de arena
+  const nivelReal = (arena) => { const n = Math.max(1, Math.floor(Number(arena) || 1)); return n <= 150 ? n : Math.round(150 * (n / 150) ** (1 / 0.45)); };
   const vidaNoTabuleiro = (hp) => Math.max(24, Math.round(hp * 12)) * VIDA_TABULEIRO;
   const INVESTIDA = { nome: 'Investida', power: 30, cd: 2000, cat: 0, basico: true };
   const Z_PODER = 1800, Z_CD = 60000;
+  const TM_INICIAL = 0.5;   // o TM do inicial (300.000 abates) bate com metade do Z-Move (shared/habilidades-inicial.mjs)
   const AMPLIFICADA = { 0: 0, 0.25: 1 / 6, 0.5: 1 / 3, 1: 1, 2: 2.5, 4: 5.5 };
   let tabela = null;   // (tipoGolpe, [tiposDefensor]) -> multiplicador cru
   const efetividade = (tipo, defs) => { const e = tabela ? tabela(tipo, defs) : 1; return e in AMPLIFICADA ? AMPLIFICADA[e] : e; };
@@ -88,16 +91,18 @@
 
   // ---------- a luta ----------
   const TICK = 250;
-  const PADRAO = { passoMs: 250, tMax: 300000, inicio: [750, 1000, 1250, 1500], passivas: false };
+  // escolha: 'dano' (o golpe de mais dano) ou 'peso' (sorteia entre os prontos, pesando a efetividade); ordem: 'sorteio' ou 'fixa' (os dois
+  // times intercalados); desempate do alvo: 'sorteio', 'frente' ou 'vida'. As que valem saem do teste com lutas reais (ferramentas/teste-luta)
+  const PADRAO = { passoMs: 250, tMax: 300000, inicio: [750, 1000, 1250, 1500], passivas: false, escolha: 'dano', ordem: 'sorteio', desempate: 'sorteio' };
 
-  // unidade de entrada: { nome, tipos:['fire',...], nivel, stats:{hp,atk,def,spAtk,spDef,speed} (no nível de arena), vida (opcional: a do
-  // tabuleiro), golpes:[{nome,tipo,cat:0|1,power,cd,learn}], z:{tipo,fisico}|null, alc, casa, intervalo (750|1000), investidaMs,
+  // unidade de entrada: { nome, tipos:['fire',...], nivel (o de arena), nivelReal (só para saber os golpes já aprendidos), stats:{hp,atk,def,spAtk,spDef,speed} (no nível de arena), vida (opcional: a do
+  // tabuleiro), golpes:[{nome,tipo,cat:0|1,power,cd,learn}], z:{tipo,fisico,inicial}|null, alc, casa, intervalo (750|1000), investidaMs,
   // baseSpeed, ivSpeed, passiva ('burn', 'rain_dance'… ou null), bst }
   function preparar(u, lado, i, comPassiva) {
     const nivel = Math.max(1, Math.floor(Number(u.nivel) || 1));
     const vida = Math.round(Number(u.vida) || vidaNoTabuleiro(u.stats.hp));
-    const golpes = (u.golpes || []).filter((g) => g && g.power > 0 && (g.learn || 1) <= nivel).map((g) => ({ ...g, cd: cdComSpeed(g.cd, u.baseSpeed, u.ivSpeed) }));
-    if (u.z && u.z.tipo) golpes.push({ nome: `Z-Move ${String(u.z.tipo).toUpperCase()}`, tipo: String(u.z.tipo).toLowerCase(), cat: u.z.fisico ? 0 : 1, power: Z_PODER, cd: cdComSpeed(Z_CD, u.baseSpeed, u.ivSpeed), z: true });
+    const golpes = (u.golpes || []).filter((g) => g && g.power > 0 && (g.learn || 1) <= (Number(u.nivelReal) || nivel)).map((g) => ({ ...g, cd: cdComSpeed(g.cd, u.baseSpeed, u.ivSpeed) }));
+    if (u.z && u.z.tipo) golpes.push({ nome: `${u.z.inicial ? 'TM' : 'Z-Move'} ${String(u.z.tipo).toUpperCase()}`, tipo: String(u.z.tipo).toLowerCase(), cat: u.z.fisico ? 0 : 1, power: u.z.inicial ? Z_PODER * TM_INICIAL : Z_PODER, cd: cdComSpeed(Z_CD, u.baseSpeed, u.ivSpeed), z: true });
     const pos = noMapa(u.casa, lado);
     const pas = comPassiva && u.passiva && PASSIVAS[u.passiva] ? { id: u.passiva, ...PASSIVAS[u.passiva] } : null;
     return {
@@ -144,6 +149,14 @@
     }
   }
 
+  // só os reforços do começo de cada um (o teste de acerto tira dos golpes reais o que é da passiva)
+  function reforcosDe(entrada) {
+    const U = [];
+    entrada.forEach((time, lado) => time.forEach((u, i) => U.push(preparar(u, lado, i, true))));
+    reforcos(U);
+    return entrada.map((_, lado) => U.filter((x) => x.lado === lado).map((x) => ({ dano: x.bonusDano, def: x.bonusDef, intimidado: x.intimidado })));
+  }
+
   function simular(entrada, opcoes = {}) {
     const op = { ...PADRAO, ...opcoes };
     const sorte = rng(op.seed == null ? 1 : op.seed);
@@ -158,6 +171,7 @@
     const mover = (x, cx, cy, t) => { x.cx = cx; x.cy = cy; passos.push([t, x.lado, x.i, cx, cy]); };
     let t = 0;
     let vencedor = -1;
+    const intercalada = U.slice().sort((a, b) => a.i - b.i || a.lado - b.lado);
 
     // ---- vida: todo dano e toda cura passam por aqui (o Recover olha quem cruzou 50%) ----
     function cair(x, quem, tq) { x.caiuEm = tq; ev.push({ t: tq, k: 'cai', l: x.lado, i: x.i }); if (quem && quem.lado !== x.lado) quem.abates++; for (const y of U) if (y.alvo === x) y.alvo = null; }
@@ -288,8 +302,8 @@
           x.dots = x.dots.filter((d) => d.prox <= d.ate);
         }
       }
-      const ordem = U.filter((x) => x.hp > 0);
-      for (let k = ordem.length - 1; k > 0; k--) { const j = Math.floor(sorte() * (k + 1)); [ordem[k], ordem[j]] = [ordem[j], ordem[k]]; }
+      const ordem = (op.ordem === 'fixa' ? intercalada : U).filter((x) => x.hp > 0);
+      if (op.ordem !== 'fixa') for (let k = ordem.length - 1; k > 0; k--) { const j = Math.floor(sorte() * (k + 1)); [ordem[k], ordem[j]] = [ordem[j], ordem[k]]; }
       for (const a of ordem) {
         if (a.hp <= 0 || t < a.prox) continue;
         const inimigos = vivos(1 - a.lado);
@@ -312,7 +326,7 @@
         if (!a.alvo || a.alvo.hp <= 0 || (op.trocaAlvo && dist(a, a.alvo) > a.alc)) {
           const dMin = Math.min(...inimigos.map((x) => dist(a, x)));
           const perto = inimigos.filter((x) => dist(a, x) === dMin);
-          a.alvo = op.desempate === 'vida' ? perto.reduce((m, x) => (x.hp < m.hp ? x : m)) : perto[Math.floor(sorte() * perto.length)];
+          a.alvo = op.desempate === 'vida' ? perto.reduce((m, x) => (x.hp < m.hp ? x : m)) : op.desempate === 'frente' ? maisPerto(a, inimigos) : perto[Math.floor(sorte() * perto.length)];
         }
         const d = a.alvo;
         if (dist(a, d) > a.alc) {
@@ -334,6 +348,11 @@
         // o golpe de mais dano entre os fora de recarga; a Investida se nenhum estiver pronto
         let esc = -1, notaEsc = -1;
         a.golpes.forEach((g, gi) => { if (a.pronto[gi] > t) return; const n = nota(a, d, g, g.tipo, t); if (n > notaEsc) { notaEsc = n; esc = gi; } });
+        if (op.escolha === 'peso' && esc >= 0) {
+          const cand = a.golpes.map((g, gi) => [gi, a.pronto[gi] > t ? 0 : efetividade(g.tipo, d.tipos) ** 1.5]).filter((x) => x[1] > 0);
+          let x = sorte() * cand.reduce((s, y) => s + y[1], 0);
+          for (const [gi, p] of cand) { esc = gi; x -= p; if (x <= 0) break; }
+        }
         // recarga: Rain Dance (−10%) e Paralyze (+30%) somam, com o piso de 50% (Paralyze + Rain Dance = 20% mais lenta)
         const lento = op.passivas ? Math.max(PISO_MULT, 1 + a.bonusRecarga + (t < a.paraAte ? PASSIVAS.paralyze.recarga : 0)) : 1;
         let g, tipo;
@@ -398,33 +417,92 @@
     };
   }
 
-  // muitas lutas com sorteios diferentes: chance de vitória, dano médio e quem cai primeiro; guarda uma luta de cada desfecho para o replay
+  // stats que não se sabem ao certo: ataque e defesa sorteados em volta da estimativa (normal no logaritmo; r() dá de 0 a 1)
+  function incerto(stats, desvio, r) {
+    if (!(desvio > 0)) return stats;
+    const f = () => Math.exp(desvio * Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r()));
+    return { ...stats, atk: stats.atk * f(), def: stats.def * f(), spAtk: stats.spAtk * f(), spDef: stats.spDef * f() };
+  }
+
+  // o que não se sabe do adversário, sorteado a cada luta como aparece nas lutas reais: o IV de Speed, que dá o ritmo (750 ms em 73%;
+  // destes, Investida a cada 1,75 s em 60%), o Z-Move de quem não se viu usar (4 em 10, do 1º tipo dele) e os stats. O tracker mostra no máximo a
+  // vida: ataque e defesa são estimados, e sorteá-los em volta da estimativa deixa a chance menos exagerada do que tomá-los por certos
+  // (Brier de 0,218 para 0,203 nas 717 lutas de dezembro, com o acerto em ~71%). Sem a vida, a força inteira também varia, como de um pokémon para outro no Ranqueado.
+  const Z_ADV = 0.4, DESVIO_STATS = 0.4, DESVIO_FORCA = { comum: 0.14, shiny: 0.23 };
+  function variarAdversario(ent, k) {
+    let s = ((k + 1) * 2654435761) >>> 0;
+    const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+    // incerto: do tracker e no seu lado (o time de outro jogador). exato: a ficha da conta posta no lado de cima (a busca das casas do adversário)
+    return ent.map((time, lado) => time.map((u) => {
+      if (u.fora || (lado === 0 ? !u.incerto : u.exato)) return u;
+      const rapido = r() < 0.73;
+      const z = u.z || (r() < (u.zChance ?? Z_ADV) ? { tipo: u.tipos[0], fisico: u.stats.atk > u.stats.spAtk } : null);
+      let stats = u.stats;
+      if (!u.nivelado) {
+        if (!u.vida) {
+          const f = Math.exp((u.shiny ? DESVIO_FORCA.shiny : DESVIO_FORCA.comum) * Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r()));
+          stats = Object.fromEntries(Object.entries(stats).map(([c, v]) => [c, v * f]));
+        }
+        stats = incerto(stats, DESVIO_STATS, r);
+      }
+      return { ...u, z, stats, intervalo: rapido ? 750 : 1000, investidaMs: rapido && r() < 0.6 ? 1750 : 2000 };
+    }));
+  }
+
+  // muitas lutas com sorteios diferentes: chance de vitória, dano médio e quem cai primeiro; guarda uma luta de cada desfecho para o replay.
+  // opcoes.de: o número da primeira luta. Dividir em pedaços e juntar (juntar) dá o mesmo resultado que rodar tudo de uma vez.
   function estimar(entrada, opcoes = {}) {
-    const n = Math.max(1, Math.min(2000, opcoes.vezes || 200));
+    const n = Math.max(1, Math.min(10000, opcoes.vezes || 200));
+    const de = opcoes.de || 0;
     const seed0 = opcoes.seed == null ? 12345 : opcoes.seed;
-    const res = { vezes: n, vitorias: [0, 0], empates: 0, msMedio: 0, unidades: entrada.map((t) => t.map(() => ({ dano: 0, recebido: 0, danoPas: 0, cura: 0, caiu: 0, abates: 0 }))), primeiro: entrada.map((t) => t.map(() => 0)), exemplos: {} };
-    for (let k = 0; k < n; k++) {
-      const entradaK = opcoes.variar ? opcoes.variar(entrada, k) : entrada;
-      const r = simular(entradaK, { ...opcoes, seed: seed0 + k * 7919 });
+    const variar = opcoes.variar === true ? variarAdversario : opcoes.variar;
+    const res = { de, vezes: n, vitorias: [0, 0], empates: 0, msMedio: 0, unidades: entrada.map((t) => t.map(() => ({ dano: 0, recebido: 0, danoPas: 0, cura: 0, caiu: 0, abates: 0 }))), primeiro: entrada.map((t) => t.map(() => 0)), primeiroLado: entrada.map((t) => t.map(() => 0)), exemplos: {} };
+    for (let k = de; k < de + n; k++) {
+      const r = simular(variar ? variar(entrada, k) : entrada, { ...opcoes, seed: seed0 + k * 7919 });
       if (r.vencedor < 0) res.empates++; else res.vitorias[r.vencedor]++;
       res.msMedio += r.ms / n;
       let prim = null;
+      const primLado = [null, null];   // o primeiro a cair de cada lado
       for (const u of r.unidades) {
         const x = res.unidades[u.lado][u.i];
         x.dano += u.dano / n; x.recebido += u.recebido / n; x.danoPas += u.danoPas / n; x.cura += u.cura / n; x.abates += u.abates / n;
-        if (u.caiuEm != null) { x.caiu += 1 / n; if (!prim || u.caiuEm < prim.caiuEm) prim = u; }
+        if (u.caiuEm != null) { x.caiu += 1 / n; if (!prim || u.caiuEm < prim.caiuEm) prim = u; if (!primLado[u.lado] || u.caiuEm < primLado[u.lado].caiuEm) primLado[u.lado] = u; }
       }
       if (prim) res.primeiro[prim.lado][prim.i] += 1 / n;
-      if (!res.exemplos[r.vencedor]) res.exemplos[r.vencedor] = r;
+      for (const u of primLado) if (u) res.primeiroLado[u.lado][u.i] += 1 / n;
+      if (!opcoes.leve && !res.exemplos[r.vencedor]) res.exemplos[r.vencedor] = r;
     }
-    res.chance = [res.vitorias[0] / n, res.vitorias[1] / n];
+    return fechar(res);
+  }
+  function fechar(res) {
+    res.chance = [res.vitorias[0] / res.vezes, res.vitorias[1] / res.vezes];
     // a luta de exemplo: uma com o desfecho mais comum
     const mais = res.vitorias[0] >= res.vitorias[1] ? 0 : 1;
     res.exemplo = res.exemplos[mais] || res.exemplos[1 - mais] || res.exemplos[-1] || null;
     return res;
   }
+  // os pedaços de uma mesma conta (estimar com "de" diferente) num resultado só
+  function juntar(partes) {
+    const ps = partes.slice().sort((a, b) => a.de - b.de);
+    const n = ps.reduce((s, p) => s + p.vezes, 0);
+    const soma = (f) => ps.reduce((s, p) => s + f(p) * p.vezes, 0) / n;
+    const total = (f) => ps.reduce((s, p) => s + f(p), 0);
+    return fechar({
+      de: ps[0].de, vezes: n, vitorias: [0, 1].map((l) => total((p) => p.vitorias[l])), empates: total((p) => p.empates), msMedio: soma((p) => p.msMedio),
+      unidades: ps[0].unidades.map((t, l) => t.map((u, i) => Object.fromEntries(Object.keys(u).map((c) => [c, soma((p) => p.unidades[l][i][c])])))),
+      primeiro: ps[0].primeiro.map((t, l) => t.map((_, i) => soma((p) => p.primeiro[l][i]))),
+      primeiroLado: ps[0].primeiroLado.map((t, l) => t.map((_, i) => soma((p) => p.primeiroLado[l][i]))),
+      exemplos: ps.reduce((o, p) => ({ ...p.exemplos, ...o }), {}),
+    });
+  }
+  // a margem da simulação (95%, Wilson), em fração: quanto o número ainda pode mudar só pelo sorteio
+  const margem = (p, n) => { const z = 1.96, q = z * z / n; return (z * Math.sqrt((p * (1 - p)) / n + q / (4 * n))) / (1 + q); };
 
-  const API = { CASAS, PISO, noMapa, casasDoJogo, nivelDeArena, vidaNoTabuleiro, efetividade, cdComSpeed, simular, estimar, PASSIVAS, usarTabela: (f) => { tabela = f; }, PADRAO };
+  // a tabela de tipos em dados puros (vai para o pvp-worker.js) e de volta para função
+  const tabelaPura = (f, tipos) => Object.fromEntries(tipos.map((a) => [a, Object.fromEntries(tipos.map((d) => [d, f(a, [d])]))]));
+  const tabelaDe = (m) => (tipo, defs) => defs.reduce((x, d) => x * ((m[tipo] && m[tipo][d]) ?? 1), 1);
+
+  const API = { CASAS, PISO, noMapa, casasDoJogo, nivelDeArena, nivelReal, vidaNoTabuleiro, efetividade, cdComSpeed, reforcosDe, incerto, variarAdversario, DESVIO_STATS, simular, estimar, juntar, margem, tabelaPura, tabelaDe, PASSIVAS, usarTabela: (f) => { tabela = f; }, PADRAO };
   if (typeof module === 'object' && module.exports) module.exports = API;
   else root.PvpLuta = API;
 })(typeof window !== 'undefined' ? window : globalThis);

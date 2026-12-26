@@ -54,7 +54,7 @@ function acvNormalizar(raw) {
     baseEf, iv, q: Math.round(q * 1000) / 1000, pot: Math.round(pot), shiny, legend,
     notaOficial: legend ? null : oficial, notaEstimada: legend ? null : est,
     veredito: ['green', 'yellow', 'red'].includes(raw.veredito ?? raw.v) ? (raw.veredito ?? raw.v) : '',
-    final: raw.final !== false, role: ['auto', 'fisico', 'elemental'].includes(raw.role) ? raw.role : 'auto',
+    final: raw.final !== false, role: ['auto', 'fisico', 'elemental', 'defesa'].includes(raw.role) ? raw.role : 'auto',
     p: { base, refine, iv, level: Math.round(acvNum(p.level, 1, 100000) ?? 100), q: Math.round(q * 1000) / 1000, pot: Math.round(pot), shiny, legend },
   };
   r.chave = acvChave(r);

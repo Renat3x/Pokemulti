@@ -2,7 +2,7 @@
 // Edge sem janela e com perfil temporário, com os módulos do próprio jogo, como a /hunt faz. Sai em dados/catalogo.json. Sem login.
 import { naPagina } from './cdp.mjs'; import fs from 'node:fs';
 const codigo = `
-const MOD={especiais:'shared/golpes-especiais.mjs',planilhas:'shared/golpes-planilhas.mjs',outland:'shared/outland.mjs',baseOutland:'shared/herdar-base-outland.mjs',golpesOrre:'shared/herdar-golpes-orre.mjs',megas:'shared/megas.mjs',evolucoes:'shared/evolucoes-cruzadas.mjs',ajustes:'shared/ajustes-especie-espelho.mjs'};
+const MOD={especiais:'shared/golpes-especiais.mjs',planilhas:'shared/golpes-planilhas.mjs',outland:'shared/outland.mjs',baseOutland:'shared/herdar-base-outland.mjs',megas:'shared/megas.mjs',evolucoes:'shared/evolucoes-cruzadas.mjs',ajustes:'shared/ajustes-especie-espelho.mjs'};
 const u=(c)=>location.origin+'/'+c;
 const mod={};for(const [k,v] of Object.entries(MOD)) mod[k]=await import(u(v));
 const j=(c)=>fetch(u(c),{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);
@@ -14,9 +14,9 @@ mod.ajustes?.aplicarAjustesTipos?.((id)=>lista.filter(c=>c.pokeId===id));
 mod.planilhas.aplicarGolpesDasPlanilhas((id)=>lista.filter(c=>c.pokeId===id));
 mod.baseOutland.herdarBaseOutland(lista);mod.evolucoes.aplicarCadeiasTruncadas(lista);mod.evolucoes.normalizarEvolveLevel600(lista);
 const esp=new Map();for(const c of lista){if(mod.outland.isEspelhoFantasmaPokeId(c.pokeId))continue;mod.especiais.injetarGolpesEspeciais(c);esp.set(c.pokeId,c);}
-mod.golpesOrre.herdarGolpesOrre(lista);for(const m of mod.megas.criarEspeciesMega(lista)) esp.set(m.pokeId,m);
-const mi=await import(u('shared/mistico.mjs'));const tab=await import(u('shared/pvp-tabuleiro.mjs'));const np=await import(u('shared/nota-pokemon.mjs'));
-const out=[];for(const e of esp.values()){out.push([e.pokeId,e.name,[e.type1,e.type2].filter(Boolean).map(t=>t.toLowerCase()),[e.baseHp,e.baseAtk,e.baseDef,e.baseSpAtk,e.baseSpDef,e.baseSpeed],(e.attacks||[]).map(a=>[a.name,String(a.type).toLowerCase(),a.category==='SPECIAL'?1:0,a.power,a.cooldownMs,a.learnLevel??1]),mi.ehLendarioOuMitico(e.pokeId)?1:0,tab.alcanceDaEspecie(e)]);}
+for(const m of mod.megas.criarEspeciesMega(lista)) esp.set(m.pokeId,m);
+const mi=await import(u('shared/mistico.mjs'));const tab=await import(u('shared/pvp-tabuleiro.mjs'));const np=await import(u('shared/nota-pokemon.mjs'));const ps=await import(u('shared/pvp-passivas.mjs'));
+const out=[];for(const e of esp.values()){out.push([e.pokeId,e.name,[e.type1,e.type2].filter(Boolean).map(t=>t.toLowerCase()),[e.baseHp,e.baseAtk,e.baseDef,e.baseSpAtk,e.baseSpDef,e.baseSpeed],(e.attacks||[]).map(a=>[a.name,String(a.type).toLowerCase(),a.category==='SPECIAL'?1:0,a.power,a.cooldownMs,a.learnLevel??1]),mi.ehLendarioOuMitico(e.pokeId)?1:0,tab.alcanceDaEspecie(e),ps.passivaDaEspecie(e)?.id||null,ps.ehOuTemMega(e)?999:ps.bstDaEspecie(e)]);}
 const mult={};for(const pot of [1,2,3,4,5]) for(const sh of [0,1]) for(const l of [0,1]) mult[pot+'|'+sh+'|'+l]=np.multDeNascenca(pot,!!sh,!!l);
 const k={};for(const x of Object.keys(np)) if(typeof np[x]==='number') k[x]=np[x];
 return JSON.stringify({especies:out,EXPO_QUALIDADE:np.EXPO_QUALIDADE,mult,k});`;

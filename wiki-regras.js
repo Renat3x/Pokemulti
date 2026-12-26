@@ -1,11 +1,11 @@
-// Regras da Wiki do PokeIdle usadas por mais de uma tela (Mercado e calculadora), com os números do servidor em 25/10/2026:
+// Regras da Wiki do PokeIdle usadas por mais de uma tela (Mercado e calculadora), com os números do servidor em 22/12/2026:
 // estágio na cadeia de evolução, captura por estágio, pedra que cai, ouro de cada abate, tabela de tipos e a lista de lendários e míticos.
 // Só contas locais, sem rede. Precisa de data/species.js e data/evolution.js carregados antes.
 (() => {
   'use strict';
   const DE = new Map((window.POKE_EVO || []).map((r) => [r[0], r[1]]));
   const PROX = new Map();
-  for (const [id, de] of DE) if (de && DE.has(de)) { if (!PROX.has(de)) PROX.set(de, []); PROX.get(de).push(id); }
+  for (const [id, de] of window.POKE_EVO || []) if (de && DE.has(de)) { if (!PROX.has(de)) PROX.set(de, []); PROX.get(de).push(id); }
   const MEGAS = new Set((window.POKE_EVO || []).flatMap((r) => r[2] || []));
   const NOME = new Map((window.POKE_DATA || []).map((r) => [r[0], r[1]]));
 
@@ -17,9 +17,11 @@
   };
   const pedrasDosTipos = (tipos) => [...new Set((tipos || []).map((t) => PEDRA[String(t).toLowerCase()]).filter(Boolean))];
 
-  // posição na cadeia (1, 2, 3) e tamanho dela. Variantes de Outland (#2001+), Megas e quem não está na base contam como "não evolui".
+  // o número no jogo: 2001 a 2058 são as variantes de Outland; de 4000 em diante, as formas regionais e especiais, que são espécies comuns
+  const ehOutland = (id) => id >= 2001 && id < 3000;
+  // posição na cadeia (1, 2, 3) e tamanho dela. Variantes de Outland (#2001 a 2058), Megas e quem não está na base contam como "não evolui".
   function cadeia(id) {
-    if (!DE.has(id) || (id >= 2001 && id < 10000) || MEGAS.has(id)) return { pos: 1, total: 1 };
+    if (!DE.has(id) || ehOutland(id) || MEGAS.has(id)) return { pos: 1, total: 1 };
     let pos = 1;
     for (let i = id; DE.get(i) && DE.has(DE.get(i)) && pos < 5; i = DE.get(i)) pos++;
     const fundo = (i, d) => { const n = PROX.get(i) || []; return n.length ? Math.max(...n.map((x) => fundo(x, d + 1))) : d; };
@@ -45,18 +47,18 @@
     return pos === 1 ? 0.002 : 0.0035;
   }
 
-  // Ouro de cada abate (desde 15/10/2026): curva + bônus de loot, os dois pelo nível do selvagem. A curva para no Nv 25.000;
-  // o bônus é 15% da curva até lá e cresce acima disso até igualar a curva no topo (Nv 160.300). A Wiki publica a tabela, não a fórmula:
-  // 36 × nível^0,600666 reproduz os cinco pontos dela (36 · 572 · 2.282 · 6.000 · 15.776); entre 25.000 e 160.300 o bônus é interpolado.
+  // Ouro de cada abate (desde 15/10/2026): curva + bônus de loot, os dois pelo nível do selvagem. As contas são as do jogo (shared/sell-value.mjs e
+  // shared/recompensa-hunt.mjs) e batem com a tabela da Wiki: a curva para no Nv 25.000, e o total segue subindo com nível^0,3.
   // O Loot Boost (×1,4) e os bônus de guild e de evento multiplicam só o bônus de loot.
-  const TOPO_NIVEL = 160300, BONUS_TOPO = 15905 / 15776;
+  const EXP_OURO = Math.log(6000 / 36) / Math.log(5000), NIVEL_TETO_OURO = 25000;
   function ouroPorAbate(nivel, multLoot = 1) {
     const L = Math.max(1, nivel);
-    const curva = Math.round(36 * Math.min(L, 25000) ** 0.600666);
-    const fracao = L <= 25000 ? 0.15 : 0.15 + (BONUS_TOPO - 0.15) * Math.min(1, (L - 25000) / (TOPO_NIVEL - 25000));
-    const bonus = Math.round(curva * fracao);
-    return { curva, bonus, total: Math.round(curva + bonus * multLoot), estimado: L > 25000 && L < TOPO_NIVEL };
+    const curva = Math.round(36 * Math.min(L, NIVEL_TETO_OURO) ** EXP_OURO);
+    const bonus = Math.round(curva * Math.max(1, L / NIVEL_TETO_OURO) ** 0.3 * 1.15) - curva;
+    return { curva, bonus, total: curva + Math.round(bonus * multLoot) };
   }
+  // XP de cada abate, sem boosts, só pelo nível do selvagem (shared/sell-value.mjs do jogo; confere com a tabela da Torre Eterna, que paga 5×)
+  const xpPorAbate = (nivel) => (nivel <= 150 ? Math.floor(6 * nivel * nivel / 10) + 8 : Math.round(13500 * (nivel / 150) ** 1.25));
 
   // Tabela de tipos (linha = golpe, coluna = defensor; o que falta é neutro). Na hunt e no boss a vantagem é amplificada; no PvP, não.
   const TABELA = {
@@ -84,14 +86,14 @@
   const AMPLIFICADA = { 0: 0, 0.25: 1 / 6, 0.5: 1 / 3, 1: 1, 2: 2.5, 4: 5.5 };
   const amplificar = (e) => (e in AMPLIFICADA ? AMPLIFICADA[e] : e);
 
-  // Lendários e míticos (×4): os 111 da Arena Mística, 88 + 23 (Wiki de 21/11/2026; nomes da PokeAPI; as formas, como "giratina-origin", entram pelo prefixo)
+  // Lendários e míticos (×4): os 111 da Arena Mística, 88 + 23 (Wiki de 21/11/2026; nomes da PokeAPI; as formas, como "giratina-origin" e "galarian-articuno", entram pelo começo ou pelo fim do nome)
   const LENDARIOS = ('articuno zapdos moltres mewtwo raikou entei suicune lugia ho-oh regirock regice registeel latias latios kyogre groudon rayquaza uxie mesprit azelf '
     + 'dialga palkia heatran regigigas giratina cresselia cobalion terrakion virizion tornadus thundurus reshiram zekrom landorus kyurem xerneas yveltal zygarde '
     + 'type-null silvally tapu-koko tapu-lele tapu-bulu tapu-fini cosmog cosmoem solgaleo lunala nihilego buzzwole pheromosa xurkitree celesteela kartana guzzlord '
     + 'necrozma poipole naganadel stakataka blacephalon zacian zamazenta eternatus kubfu urshifu regieleki regidrago glastrier spectrier calyrex enamorus wo-chien chien-pao '
     + 'ting-lu chi-yu koraidon miraidon walking-wake iron-leaves okidogi munkidori fezandipiti ogerpon gouging-fire raging-bolt iron-boulder iron-crown terapagos').split(' ');
   const MITICOS = 'mew celebi jirachi deoxys phione manaphy darkrai shaymin arceus victini keldeo meloetta genesect diancie hoopa volcanion magearna marshadow zeraora meltan melmetal zarude pecharunt'.split(' ');
-  const casa = (lista, nome) => !!nome && lista.some((x) => nome === x || nome.startsWith(`${x}-`));
+  const casa = (lista, nome) => !!nome && lista.some((x) => nome === x || nome.startsWith(`${x}-`) || nome.endsWith(`-${x}`));
   const ehLendario = (nomeOuId) => { const n = typeof nomeOuId === 'number' ? NOME.get(nomeOuId) : nomeOuId; return casa(LENDARIOS, n) || casa(MITICOS, n); };
   const ehMitico = (nomeOuId) => casa(MITICOS, typeof nomeOuId === 'number' ? NOME.get(nomeOuId) : nomeOuId);
 
@@ -120,7 +122,7 @@
   const proximaRotacao = (t = Date.now()) => (Math.floor((Number(t) + 3 * 3600000) / DIA_MS) + 1) * DIA_MS - 3 * 3600000;
 
   window.PokeWiki = {
-    PEDRA, pedrasDosTipos, cadeia, degrauCaptura, FATOR, NOME_DEGRAU, chanceCaptura, chancePedra, ouroPorAbate,
+    PEDRA, pedrasDosTipos, cadeia, degrauCaptura, FATOR, NOME_DEGRAU, chanceCaptura, chancePedra, ouroPorAbate, xpPorAbate, ehOutland,
     TABELA, TIPOS, efetividade, amplificar, ehLendario, ehMitico, nivelArena,
     OUTLANDS, TOKEN_OUTLAND, outlandDoNivel, PREMIOS_CHEFE, premioDoChefe, proximaRotacao,
   };

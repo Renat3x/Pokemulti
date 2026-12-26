@@ -2,7 +2,7 @@
 // Preload das <webview> da aba Lives (Twitch e Kick). Baseado no PokeFarm (MIT, © PokeFarm contributors):
 // https://github.com/RaullPereira/PokeFarm — ver PokeFarm-LICENSE.txt.
 // Roda isolado da página; os scripts abaixo são injetados no "mundo" da página antes dela carregar.
-// Só mexe na apresentação do player/chat, resgata o bônus de pontos do canal e avisa o app de cliques. O saldo de pontos do canal é
+// Só mexe na apresentação do player/chat, resgata o bônus de pontos do canal, manda o emoji em que você clicou e avisa o app de cliques. O saldo de pontos do canal é
 // lido pela tela Lives (lives.js), na própria página; nada é enviado para fora.
 // Preload de todas as <webview> (lives, chats e jogo).
 // Roda isolado da página; os scripts abaixo são injetados no "mundo" da página antes dela carregar.
@@ -390,6 +390,185 @@ function resgatePagina() {
   };
 }
 
+/** Escreve no chat desta página e manda, com a conta logada nela. Só roda no clique num emoji do bloco (lives-lembrete.js): nada chama
+ *  isto por tempo. Não mexe no que você já estava escrevendo. Devolve { ok } ou { erro }. */
+function falarNoChat() {
+  if (window.__pimFalar) return;
+  const dorme = (ms) => new Promise((r) => setTimeout(r, ms));
+  const campo = () => document.querySelector('[data-testid="chat-input"][contenteditable="true"]');
+  const botao = () => document.querySelector('#send-message-button');
+  // os emotes viram imagem com o nome no alt
+  const escrito = (c) => (c.textContent + [...c.querySelectorAll('img')].map((i) => i.alt || '').join('')).replace(/[\uFEFF\u200B]/g, '').trim();
+  // O campo do chat esvazia assim que você envia, mesmo quando o site recusa. O que vale é a resposta do servidor: enquanto um clique
+  // seu está sendo enviado, a resposta do pedido de mensagem da própria página é lida (só ela; nada é mudado nem guardado).
+  const MOTIVOS = [
+    [/FOLLOWERS?_ONLY/, 'o chat é só para seguidores'], [/SUBSCRIBERS?_ONLY_EMOTE|COLLECTIBLE/, 'esse emote é só para inscritos'], [/SUBS(CRIBERS?)?_ONLY|SUBSCRIBER_ONLY/, 'o chat é só para inscritos'],
+    [/EMOTES?_ONLY/, 'o chat está só com emotes'], [/SLOW_MODE/, 'modo lento: espere um pouco'], [/RATE_LIMIT/, 'mensagens rápidas demais: espere um pouco'],
+    [/MSG_DUPLICATE|R9K/, 'mensagem igual à anterior: espere 30 s ou use outro emote'], [/ACCOUNT_AGE/, 'a conta é nova demais para este chat'],
+    [/FOREIGN_CHANNEL_EMOTE|INVALID_EMOTE/, 'esse emote não vale neste canal'], [/VERIFIED/, 'o canal pede e-mail ou telefone verificado'],
+    [/BANNED|SUSPENDED/, 'a conta está banida deste chat'], [/TIMED_OUT|CONSEQUENCE|WARNED/, 'a conta está com restrição neste chat'], [/AUTOMOD|REJECTED|CHANNEL_SETTINGS/, 'a moderação do canal segurou a mensagem'],
+    [/Unauthenticated|integrity/i, 'o site pediu para confirmar o login: recarregue o bloco'],
+  ];
+  const motivo = (txt, status) => (MOTIVOS.find(([re]) => re.test(txt)) || [0, `o site recusou${status ? ` (erro ${status})` : ''}`])[1];
+  let aoResponder = null;
+  const fetchDaPagina = window.fetch;
+  window.fetch = function (alvo) {
+    const p = fetchDaPagina.apply(this, arguments);
+    const avisa = aoResponder;
+    if (!avisa) return p;
+    let kick = false;
+    try {
+      const url = typeof alvo === 'string' ? alvo : alvo.url || String(alvo);
+      kick = /\/messages\/send\/|\/chat\/messages/.test(url);
+    } catch (_) { /* outro pedido */ }
+    if (kick) {
+      p.then(async (r) => {
+        const txt = await r.clone().text();
+        let j = null;
+        try { j = JSON.parse(txt); } catch (_) { /* sem JSON */ }
+        if (!r.ok) return avisa({ erro: motivo(txt, r.status) });
+        return avisa(j?.status?.error ? { erro: motivo(JSON.stringify(j.status)) } : { ok: true });
+      }).catch(() => avisa({ erro: 'sem resposta do site' }));
+    }
+    return p;
+  };
+  // Quando recusa, a Kick devolve a mensagem ao campo, às vezes depois da limpeza. Sem isto, o emote que voltou contaria como algo
+  // que você escreveu e travaria todos os envios seguintes.
+  const enviados = new Set();
+  const soMeu = (txt) => {
+    let resto = txt.replace(/\[emote:\d+:([^\]]*)\]/g, '$1');
+    for (const x of [...enviados].sort((a, b) => b.length - a.length)) resto = resto.split(x).join('');
+    return !resto.trim();
+  };
+  // Os editores precisam de um tempo entre selecionar e apagar; a Kick só apaga pela tecla
+  async function limpar() {
+    for (let k = 0, resto = campo(); resto && escrito(resto) && k < 5; k++, resto = campo()) {
+      resto.focus();
+      getSelection().selectAllChildren(resto);
+      await dorme(250);
+      resto.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', code: 'Backspace', keyCode: 8, bubbles: true, cancelable: true }));
+      await dorme(200);
+      if (escrito(resto)) { document.execCommand('delete'); await dorme(200); }
+    }
+    return !escrito(campo() || document.createElement('i'));
+  }
+  let ocupado = false;
+  window.__pimFalar = async (texto) => {
+    if (typeof texto !== 'string' || !texto.trim() || texto.length > 40) return { erro: 'mensagem inválida' };
+    if (ocupado) return { erro: 'ainda enviando a anterior' };
+    ocupado = true;
+    try {
+      let c = campo();
+      if (!c) return { erro: 'não achei o campo do chat (veja se a conta entrou)' };
+      enviados.add(texto.trim());
+      if (escrito(c)) {
+        if (!soMeu(escrito(c))) return { erro: 'já tem um texto seu escrito no chat. Mande ou apague e clique de novo', abrir: true };
+        if (!await limpar()) return { erro: 'sobrou um emote no campo do chat e não deu para apagar. Apague e clique de novo', abrir: true };
+        c = campo();
+      }
+      c.focus();
+      await dorme(150);
+      getSelection().selectAllChildren(c);
+      getSelection().collapseToEnd();
+      document.execCommand('insertText', false, texto);
+      await dorme(400);
+      if (!escrito(c)) return { erro: 'o chat não aceitou o texto' };
+      const b = botao();
+      // na Kick o botão fica travado até a conta aceitar as regras do canal: isso é com você
+      const travado = !b || b.disabled;
+      let resposta = null, saiu = false;
+      if (!travado) {
+        aoResponder = (r) => { resposta = r; };
+        b.click();
+        for (let k = 0; k < 24 && !resposta; k++) { await dorme(250); const agora = campo(); if (agora && !escrito(agora)) saiu = true; }
+        aoResponder = null;
+      }
+      // recusado: espera o site devolver o texto, para apagar só o que o app escreveu
+      if (resposta && resposta.erro) await dorme(500);
+      if (escrito(campo() || c) && soMeu(escrito(campo() || c))) await limpar();
+      if (travado) return { erro: 'aceite as regras do canal no chat e clique de novo', abrir: true };
+      if (resposta) return resposta;
+      return saiu ? { ok: true, semResposta: true } : { erro: 'o chat não mandou: veja o que ele pede', abrir: true };
+    } finally { ocupado = false; aoResponder = null; }
+  };
+}
+
+/** Imagens dos emotes pedidos pelo nome: procura nos globais e nos do canal (só leitura) e devolve { nome: 'data:image/...' }. */
+function imagensDosEmotes() {
+  if (window.__pimImagens) return;
+  const TIPOS = [['png', [0x89, 0x50, 0x4e, 0x47]], ['gif', [0x47, 0x49, 0x46, 0x38]], ['webp', [0x52, 0x49, 0x46, 0x46]], ['jpeg', [0xff, 0xd8, 0xff]]];
+  // cada item: [nome, endereço da imagem, grupo, só para inscritos]
+  async function kick(canal) {
+    const r = await fetch(`/emotes/${encodeURIComponent(canal)}`, { headers: { Accept: 'application/json' } });
+    const grupos = r.ok ? await r.json() : [];
+    return grupos.flatMap((g) => (g.emotes || []).map((x) => [x.name, `https://files.kick.com/emotes/${encodeURIComponent(x.id)}/fullsize`, g.slug || g.name || '', !!x.subscribers_only]));
+  }
+  async function baixar(url) {
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    const b = new Uint8Array(await r.arrayBuffer());
+    // a Kick nem sempre diz o tipo: vale o começo do arquivo
+    const tipo = TIPOS.find(([, ini]) => ini.every((n, k) => b[k] === n));
+    if (!tipo || b.length > 1e6) return null;
+    let s = '';
+    for (let k = 0; k < b.length; k += 8192) s += String.fromCharCode(...b.subarray(k, k + 8192));
+    return `data:image/${tipo[0]};base64,${btoa(s)}`;
+  }
+  let guardada = null;   // a lista do canal vale por 10 min
+  async function listaDo(canal) {
+    if (guardada && guardada.canal === canal && Date.now() - guardada.em < 600000) return guardada.lista;
+    const lista = await kick(canal);
+    if (lista.length) guardada = { canal, em: Date.now(), lista };
+    return lista;
+  }
+  /** Todos os emotes que o canal oferece, sem as imagens: [{ nome, grupo, sub }]. */
+  window.__pimListaEmotes = async (canal) => {
+    try { return (await listaDo(canal)).map(([nome, , grupo, sub]) => ({ nome, grupo, sub })); } catch (_) { return null; }
+  };
+  /** Quem pode falar neste chat e se esta conta segue o canal (só leitura). segue: true, false ou null (não deu para saber). */
+  window.__pimRegrasChat = async (canal) => {
+    const cookie = (n) => { const m = document.cookie.match(new RegExp(`(?:^|; )${n}=([^;]+)`)); return m ? decodeURIComponent(m[1]) : ''; };
+    const minutosDesde = (d) => { const t = Date.parse(d); return Number.isFinite(t) ? (Date.now() - t) / 60000 : null; };
+    try {
+      const base = `/api/v2/channels/${encodeURIComponent(canal)}`, tok = cookie('session_token');
+      const r = await fetch(`${base}/chatroom`, { headers: { Accept: 'application/json' } });
+      if (!r.ok) return null;
+      const c = await r.json();
+      const eu = tok ? await fetch(`${base}/me`, { credentials: 'include', headers: { Accept: 'application/json', Authorization: `Bearer ${tok}` } }).then((x) => (x.ok ? x.json() : null)).catch(() => null) : null;
+      const segue = !eu ? null : !!eu.following_since || eu.is_following === true;   // a mesma conta que a página da Kick faz
+      return { seguidores: !!c.followers_mode?.enabled, min: Number(c.followers_mode?.min_duration) || 0, inscritos: !!c.subscribers_mode?.enabled, segue, ha: minutosDesde(eu?.following_since) };
+    } catch (_) { return null; }
+  };
+  /** Seguir o canal com a conta desta página: só pelo clique no botão Seguir do bloco, um canal por vez. */
+  window.__pimSeguir = async (canal) => {
+    try {
+      const m = document.cookie.match(/(?:^|; )session_token=([^;]+)/);
+      if (!m) return false;
+      const r = await fetch(`/api/v2/channels/${encodeURIComponent(canal)}/follow`, { method: 'POST', credentials: 'include', headers: { Accept: 'application/json', Authorization: `Bearer ${decodeURIComponent(m[1])}` } });
+      return r.ok;
+    } catch (_) { return false; }
+  };
+  window.__pimImagens = async (canal, nomes) => {
+    const out = {};
+    try {
+      const lista = await listaDo(canal);
+      await Promise.all(nomes.slice(0, 10).map(async (n) => {
+        const e = lista.find(([nome]) => nome === n);
+        try { const src = e && await baixar(e[1]); if (src) out[n] = src; } catch (_) { /* fica o nome */ }
+      }));
+    } catch (_) { /* fica o nome */ }
+    return out;
+  };
+}
+
+/** Avisa o app que você mandou uma mensagem digitando no chat (só o fato, nunca o texto): o lembrete recomeça a contar. */
+function avisarFala() {
+  const CAMPO = '[data-testid="chat-input"]';
+  const temTexto = () => { const c = document.querySelector(CAMPO); return !!c && (c.textContent.replace(/[\uFEFF\u200B]/g, '').trim() !== '' || !!c.querySelector('img')); };
+  document.addEventListener('keydown', (e) => { if (e.isTrusted && e.key === 'Enter' && !e.shiftKey && e.target.closest?.(CAMPO) && temTexto()) ipcRenderer.sendToHost('chat-falou'); }, true);
+  document.addEventListener('click', (e) => { if (e.isTrusted && e.target.closest?.('#send-message-button') && temTexto()) ipcRenderer.sendToHost('chat-falou'); }, true);
+}
+
 /** Usa o chat já conectado na página do canal; só altera a apresentação. */
 function twitchLayout() {
   let state = { enabled: false, expanded: false, showChat: true, hideVideo: false };
@@ -603,7 +782,13 @@ if (isChat) {
     inject(twitchChat);
     reportarContaTwitch();
   }
-  if (/kick\.com$/.test(host)) inject(installKickEconomy);
+  if (/kick\.com$/.test(host)) {
+    inject(installKickEconomy);
+    // falar no chat pelo app é só na Kick: a Twitch trata como robô
+    inject(falarNoChat);
+    inject(imagensDosEmotes);
+    avisarFala();
+  }
   // Clique na faixa (ex.: botão de pontos): avisa o app para abrir o chat inteiro e o modal aparecer
   document.addEventListener('pointerdown', () => ipcRenderer.sendToHost('chat-click'), true);
 } else if (host === 'player.kick.com' || host === 'www.twitch.tv') {

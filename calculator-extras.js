@@ -5,7 +5,8 @@
 
   /* ================= evolução e Mega ================= */
   const EVO = new Map((window.POKE_EVO || []).map((r) => [r[0], { from: r[1], megas: r[2], next: [] }]));
-  EVO.forEach((v, id) => { if (v.from && EVO.has(v.from)) EVO.get(v.from).next.push(id); });
+  (window.POKE_EVO || []).forEach(([id, de]) => { if (de && EVO.has(de)) EVO.get(de).next.push(id); });
+  const ehOutland = (id) => id >= 2001 && id < 3000, ehMega = (id) => id > 10000 && id < 11000;   // as formas do jogo vão de 4019 a 12479
   const nomeForma = (id) => { const r = POKE_BY_ID.get(id); return r ? pretty(r[1]) : '#' + id; };
 
   function finaisDe(id) {
@@ -16,9 +17,9 @@
     })(id, 0);
     return out;
   }
-  // Só 5 espécies têm duas megas no jogo, cada uma com a sua pedra (Wiki: Charizard, Raichu, Mewtwo, Garchomp e Lucario; a Pokedex
-  // numera a mega como 3000 + dex). As outras formas extras dos dados (Absol Z, Meowstic fêmea, Magearna original, Tatsugiri) não existem lá.
-  const DUAS_MEGAS = new Set([6, 26, 150, 445, 448]);
+  // Só 6 espécies têm duas megas no jogo, cada uma com a sua pedra (Wiki de 22/12/2026: Charizard, Raichu, Mewtwo, Absol, Garchomp e Lucario;
+  // a Pokedex numera a mega como 3000 + dex). As outras formas extras dos dados (Meowstic fêmea, Magearna original, Tatsugiri) não existem lá.
+  const DUAS_MEGAS = new Set([6, 26, 150, 359, 445, 448]);
   const megasDe = (id) => { const m = EVO.get(id)?.megas || []; return DUAS_MEGAS.has(id) ? m : m.slice(0, 1); };
   // formas que o pokémon pode alcançar: finais (se ainda evolui) e Megas (da própria espécie, se final, ou das finais)
   function formasAlcancaveis(id) {
@@ -29,12 +30,13 @@
     const finais = finaisDe(id);
     if (!ehFinal) finais.forEach((f) => out.push({ id: f.id, steps: f.steps, tipo: 'Final' }));
     const bases = ehFinal ? [{ id, steps: 0 }] : finais;
-    if (id >= 2001 && id < 10000) return out;   // variantes de Outland não megaevoluem
+    if (ehOutland(id)) return out;   // variantes de Outland não megaevoluem
     bases.forEach((b) => megasDe(b.id).forEach((mid) => {
       if (POKE_BY_ID.has(mid)) out.push({ id: mid, steps: b.steps + 1, tipo: 'Mega' });
     }));
     return out;
   }
+  window.formasAlcancaveis = formasAlcancaveis;   // a régua de PvP (calculator-uso.js) mede na última evolução
   // a mesma "força de nascimento" (IVs, qualidade, potência, shiny, refino) na outra forma.
   // A nota depois de evoluir nunca cai: piso = nota atual + 0,1 por evolução.
   function paramsDaForma(o, fid) {
@@ -48,7 +50,7 @@
     const piso = Math.min(10, o.nota + 0.1 * steps);
     let est = estNota(p2, o.m) + off;
     const off2 = est < piso ? off + (piso - est) : off;
-    return { p2, o2: analisar(p2, { final: true, role: 'auto', official: null, offset: off2 }) };
+    return { p2, o2: analisar(p2, { final: true, role: 'auto', official: null, offset: off2, id: fid }) };
   }
 
   /* ---------- escada de captura e evolução (wiki: Captura e Evolução e pedras) ----------
@@ -62,8 +64,11 @@
   const ESCADA = { 1: [100], 2: [40, 100], 3: [20, 40, 100] };
   const tetoDe = (id) => { const L = Math.min(3, profDe(raizDe(id))); const a = ESCADA[L]; return a[Math.min(a.length - 1, posDe(id) - 1 + Math.max(0, a.length - L))] ?? 100; };
   function escadaHtml(id) {
-    if (id >= 2001 && id < 10000) return '<div class="note">Variante de Outland: não evolui (nasce pronta na hunt) e entra no nível da hunt, com teto de 100.</div>';
-    if (id > 10000) return '';
+    if (ehOutland(id)) return '<div class="note">Variante de Outland: não evolui (nasce pronta na hunt) e entra no nível da hunt, com teto de 100.</div>';
+    // lendário/mítico (e as formas dele, menos a Mega) não aparece em hunt: só sai da Arena Mística (Wiki e Pokedex de 22/12/2026)
+    if (window.PokeWiki?.ehLendario(id) && !/mega|primal/i.test(nomeForma(id)))
+      return '<div class="note">Lendário ou mítico: não aparece em hunt. Só se captura na Arena Mística, com o Mystic Ticket: uma bola, 0,1% na Poke Ball e 0,5% na Beast Ball (o dobro com Capture Boost).</div>';
+    if (ehMega(id)) return '';
     if (!EVO.has(id)) return '';
     const raiz = raizDe(id), L = Math.min(3, profDe(raiz));
     // estágios anteriores até a raiz + o atual + os próximos
@@ -98,9 +103,9 @@
     if (o.p.legend) { el.innerHTML = '<div class="note">Lendário/Mítico não tem nota.</div>'; return; }
     const id = cur.id;
     if (!id) { el.innerHTML = '<div class="note">Escolha a espécie para ver as evoluções.</div>'; return; }
-    if (id > 10000) { el.innerHTML = '<div class="note">Já é uma Mega Evolução — não evolui mais.</div>'; return; }
+    if (ehMega(id)) { el.innerHTML = '<div class="note">Já é uma Mega Evolução — não evolui mais.</div>'; return; }
     // shiny evolui e megaevolui só com a pedra shiny (Wiki: Evolução shiny e Mega Evolução)
-    const shinyNota = o.p.shiny && !(id >= 2001 && id < 10000)
+    const shinyNota = o.p.shiny && !ehOutland(id)
       ? '<div class="note">Shiny: evolui com a <b>Shiny Stone</b> do tipo primário (10 fragmentos, que só caem na Outland), não com a pedra comum, e megaevolui só com a <b>Shiny Mega Stone</b>. Se a forma seguinte ainda não tem arte shiny no jogo, a evolução é recusada.</div>'
       : '';
     const topo = escadaHtml(id) + shinyNota;
@@ -149,8 +154,8 @@
         <div><label>Pedras de refino disponíveis</label><input id="refOrc" type="text" inputmode="numeric" value="${fi(refEstado.orc)}"></div>
         <div><label>Estratégia</label><select id="refModo">
           <option value="soma">Somar o máximo de stats</option>
-          <option value="chave">Só o ataque-chave</option>
-          <option value="chaveHp">Ataque-chave + HP</option></select></div>
+          <option value="chave">Só o stat-chave</option>
+          <option value="chaveHp">Stat-chave + HP</option></select></div>
       </div>
       <div id="refTab"></div><div id="refAloc"></div>
       <div class="note">Refino soma +1 na base do stat por degrau; o custo total para chegar a +N é 500 × N³ pedras (o degrau seguinte custa mais que o anterior). SPD não refina.</div>`;
@@ -160,7 +165,7 @@
   function calcRefino() {
     if (!ULTIMO || !$('refTab')) return;
     const o = ULTIMO.o, p = o.p;
-    const ataque = o.R.role === 'elemental' ? 'spatk' : 'atk';
+    const chave = o.keyStats[0];
     const linhas = REFINAVEIS.map((k) => {
       const n = p.refine[k], g = ganhoDe(p, k), c = custoDegrau(n);
       return { k, n, g, c, r: (g / c) * 1000 };
@@ -173,7 +178,7 @@
     // orçamento: guloso pelo melhor ponto-por-pedra entre os stats da estratégia
     const orc = Math.max(0, Math.floor(parseFloat(String($('refOrc').value).replace(/\./g, '').replace(',', '.')) || 0));
     refEstado.orc = orc; refEstado.modo = $('refModo').value;
-    const cand = refEstado.modo === 'soma' ? REFINAVEIS : refEstado.modo === 'chave' ? [ataque] : [ataque, 'hp'];
+    const cand = refEstado.modo === 'soma' ? REFINAVEIS : refEstado.modo === 'chave' ? [chave] : [...new Set([chave, 'hp'])];
     const n = {}; REFINAVEIS.forEach((k) => { n[k] = p.refine[k]; });
     const mais = {}; cand.forEach((k) => { mais[k] = 0; });
     let resta = orc, gasto = 0, ganho = 0;
@@ -221,7 +226,7 @@
     const q = +$('wq').value;
     $('wq-v').textContent = f(q, 3);
     const p2 = { ...o.p, q, pot: +$('wp').value, shiny: $('ws').checked, iv };
-    const o2 = analisar(p2, { final: o.final, role: opt.role, official: null, offset: o.nota - o.estCur });
+    const o2 = analisar(p2, { final: o.final, role: opt.role, id: opt.id, official: null, offset: o.nota - o.estCur });
     const d = o2.nota - o.nota;
     const [bn, bc] = BANDS[bandIdx(o2.nota)];
     const ST = { ok: 'OK', warn: 'ALERTA', bad: 'RUIM', info: 'INFO' };
@@ -372,7 +377,7 @@
       }).join('')}</tbody></table></div>`;
   }
   function entradaParaSnapshot(e) {
-    const o = analisar(e.p, { final: e.final, role: e.role || 'auto', official: e.notaOficial });
+    const o = analisar(e.p, { final: e.final, role: e.role || 'auto', official: e.notaOficial, id: e.especie.id });
     return { meta: { id: e.especie.id, sprite: e.especie.sprite, name: e.especie.name, types: e.especie.types || [], conta: e.conta || '' }, o };
   }
   document.addEventListener('click', (ev) => {

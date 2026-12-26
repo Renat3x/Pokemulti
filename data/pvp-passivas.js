@@ -1,6 +1,5 @@
 // Passivas do PvP (Wiki do PokeIdle, 12/12/2026, e shared/pvp-passivas.mjs do jogo): 18 passivas, uma por tipo, numa lista fixa de
-// espécies de BST até 500. Valem no Treinamento e no Amistoso desde o lançamento e no Ranqueado, nos torneios e no Ginásio a partir de
-// 29/11/2026, 00:00 de Brasília (o Mundial de 30/11 fica sem passiva).
+// espécies de BST até 500. Valem no Treinamento e no Amistoso desde o lançamento e no Ranqueado, nos torneios e no Ginásio desde 29/11/2026.
 // A lista daqui é a reserva, com os nomes como a Wiki escreve. Quando uma conta lê o catálogo do jogo (window.__pimPvpCatalogo), vale a
 // passiva que o jogo dá a cada espécie (usarJogo): o jogo muda a lista quando muda o moveset, e o app acompanha sem atualizar.
 window.PVP_PASSIVAS = (() => {
@@ -55,11 +54,10 @@ window.PVP_PASSIVAS = (() => {
     JOGO.clear();
     for (const [nome, id] of pares || []) { const k = chave(nome); if (k) JOGO.set(k, DO_JOGO[id] || ''); }
   };
-  const VALE_DESDE = Date.UTC(2026, 10, 29, 3, 0);   // 29/11/2026 00:00 de Brasília
   const de = (nome) => {
     const c = chave(nome);
     const k = JOGO.size && JOGO.has(c) ? JOGO.get(c) : POR_NOME.get(c);
     return k ? { id: k, ...P[k] } : null;
   };
-  return { P, POR_NOME, VALE_DESDE, chave, de, usarJogo, DO_JOGO, doJogo: () => JOGO.size > 0 };
+  return { P, POR_NOME, chave, de, usarJogo, DO_JOGO, doJogo: () => JOGO.size > 0 };
 })();

@@ -317,7 +317,7 @@
 
   // ======================= Farm =======================
   const CHAVE_FARM = 'pim-mercado-farm-v1';
-  const HUNT_POR_SLUG = new Map((window.MERCADO_HUNTS || []).map((h) => [h.slug, h]));
+  const HUNT_POR_SLUG = new Map((window.MERCADO_HUNTS || []).filter((h) => h.slug).map((h) => [h.slug, h]));
   const numero = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
   const inc = (obj, k, v) => { obj[k] = (Number(obj[k]) || 0) + v; };
   const gastosVazios = () => ({ bolas: {}, pocoes: {}, revives: {}, tokens: {} });
@@ -342,6 +342,9 @@
   const huntAtual = ['', '', '', ''];
   const ultimoEv = [0, 0, 0, 0];
   let farmConta = 0;
+  // ritmo recente (só na memória): os abates dos últimos 30 min de caça na hunt de agora, para o "Tempo para o nível"
+  const RECENTE_MS = 30 * 60000;
+  const recente = [0, 1, 2, 3].map(() => ({ slug: '', lotes: [] }));
   let farmOrdem = 'xp';
   let farmTimer = null;
   const salvarFarm = () => {
@@ -370,6 +373,10 @@
     const dt = ultimoEv[conta] ? Math.min(agora - ultimoEv[conta], 20000) : 0;
     ultimoEv[conta] = agora;
     inc(s, 'tempo', dt); inc(h, 'tempo', dt);
+    const rec = recente[conta];
+    if (rec.slug !== slug) { rec.slug = slug; rec.lotes = []; }
+    const loteXp = { tempo: dt, xpP: 0, xpPBase: 0, xpT: 0, xpTBase: 0 };
+    rec.lotes.push(loteXp);
     const somaDrops = (lista) => {
       for (const dr of lista) {
         if (dr.id) inc(s.dropIds, dr.id, dr.qtd);
@@ -383,6 +390,7 @@
         // XP "sem bônus": o servidor dá o XP já multiplicado (boost, VIP, guild, lives...); dividir pelo multiplicador da hora tira o efeito
         const bP = e.xpP / (e.mPk || 1), bT = e.xpT / (e.mTr || 1);
         inc(s, 'xpPBase', bP); inc(h, 'xpPBase', bP); inc(s, 'xpTBase', bT); inc(h, 'xpTBase', bT);
+        inc(loteXp, 'xpP', e.xpP); inc(loteXp, 'xpPBase', bP); inc(loteXp, 'xpT', e.xpT); inc(loteXp, 'xpTBase', bT);
         if (e.shiny) { inc(s, 'shinyVistos', 1); inc(h, 'shinies', 1); }
         somaDrops(e.drops);
       } else if (e.k === 'bola') {
@@ -407,6 +415,8 @@
         inc(s.gastos.tokens, e.itemId, e.qtd);
       }
     }
+    let tempoRec = rec.lotes.reduce((t, x) => t + x.tempo, 0);
+    while (rec.lotes.length > 1 && tempoRec - rec.lotes[0].tempo >= RECENTE_MS) tempoRec -= rec.lotes.shift().tempo;
     salvarFarm();
   });
   const porHora = (valor, tempo) => (tempo >= 60000 ? Math.round(valor / (tempo / 3600000)) : 0);
@@ -415,6 +425,17 @@
     const s = F.sessao[conta];
     return { tempo: s.tempo, xpT: porHora(s.xpT, s.tempo), xpP: porHora(s.xpP, s.tempo), ouro: porHora(s.ouro, s.tempo), abates: porHora(s.abates, s.tempo), bolas: s.bolas };
   };
+  // XP/h para o "Tempo para o nível": a hunt de agora (a partir de 3 min medidos nela); antes disso, a média da sessão
+  M.farmRitmo = (conta) => {
+    const lotes = recente[conta].lotes, soma = { tempo: 0, xpP: 0, xpPBase: 0, xpT: 0, xpTBase: 0 };
+    for (const l of lotes) for (const k of Object.keys(soma)) soma[k] += l[k];
+    const usaHunt = soma.tempo >= 180000 && soma.xpP > 0;
+    const de = usaHunt ? soma : F.sessao[conta];
+    return { ...Object.fromEntries(['xpP', 'xpPBase', 'xpT', 'xpTBase'].map((k) => [k, porHora(de[k], de.tempo)])),
+      fonte: usaHunt ? `medido nos últimos ${duracao(soma.tempo)} em ${nomeHunt(recente[conta].slug)}` : 'a média da sessão (a hunt de agora ainda tem menos de 3 min medidos)' };
+  };
+  const ouvintesFarm = [];
+  M.aoDesenharFarm = (fn) => ouvintesFarm.push(fn);
   // custo do que a sessão gastou, a preço de loja (item sem preço de loja entra na lista com custo 0, fora do total)
   function custosDe(s) {
     const g = (mapa, preco, nome) => Object.entries(mapa || {}).map(([k, q]) => ({ id: Number(k), qtd: Math.floor(Number(q) || 0), unid: preco(Number(k)), nome: nome(Number(k)) }))
@@ -447,6 +468,7 @@
   }
   function desenharFarm() {
     const s = F.sessao[farmConta];
+    for (const fn of ouvintesFarm) fn(farmConta);
     const resumo = $('#mc-farm-resumo');
     limpar(resumo);
     const contas = el('div', 'seg mc-farm-contas');
@@ -528,8 +550,15 @@
   setInterval(() => { if (visivel('farm')) desenharFarm(); }, 2000);
 
   // ======================= Hunts e chefes =======================
-  const HUNTS = window.MERCADO_HUNTS || [];
-  // Chefes: a lista que o jogo manda à conta (guardada para a próxima vez); sem ela, a da Wiki de 30/10, que o jogo trocou em 06/11
+  const W = window.PokeWiki;
+  const TIPOS_DE = new Map((window.POKE_DATA || []).map((r) => [r[0], r[3]]));
+  // tipos e fraquezas saem da espécie e da tabela de tipos, não da lista
+  const HUNTS = (window.MERCADO_HUNTS || []).map((h) => {
+    const tipos = TIPOS_DE.get(h.pid) || [];
+    const fracoA = (e) => W.TIPOS.filter((t) => W.efetividade(t, tipos) === e).map((t) => t.toUpperCase());
+    return { ...h, out: h.reg === 'Outland', types: tipos.map((t) => t.toUpperCase()), w4x: fracoA(4), w2x: fracoA(2) };
+  });
+  // Chefes: a lista que o jogo manda à conta (guardada para a próxima vez); sem ela, a da Wiki de 22/12/2026
   const CHAVE_CHEFES = 'pim-chefes-jogo-v1';
   let chefesDoJogo = null;   // { em, chefes }
   try { const s = JSON.parse(localStorage.getItem(CHAVE_CHEFES)); if (s && Array.isArray(s.chefes) && s.chefes.length) chefesDoJogo = s; } catch (_) { /* usa a lista antiga */ }
@@ -538,27 +567,29 @@
   const REGIAO_MIN = { Kanto: 1, Outland: 150, Johto: 200, Hoenn: 500, Sinnoh: 1000, Unova: 5000, Kalos: 10000, Alola: 25000, Galar: 40000, Paldea: 75000 };
   const nivelParaCaçar = (h) => Math.max(h.lvl, REGIAO_MIN[h.reg] || 1);
   const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
-  // Desde 15/10/2026 o loot não existe: o ouro do abate sai do nível (curva + bônus de loot) e o que cai é a pedra de cada tipo, pelo estágio.
-  // A base da extensão ainda traz o ouro e os drops antigos; eles são trocados pela regra da Wiki (wiki-regras.js).
-  const W = window.PokeWiki;
-  const ouroDe = (h) => (W ? W.ouroPorAbate(h.lvl).total : h.gp);
+  // XP e ouro do abate saem do nível; o que cai é a pedra de cada tipo, pelo estágio (wiki-regras.js)
+  const xpDe = (h) => W.xpPorAbate(h.lvl);
+  const ouroDe = (h) => W.ouroPorAbate(h.lvl).total;
   const pedrasDe = (h) => {
-    if (!W || !h.types.length) return [];
+    if (!h.types.length) return [];
     const c = h.out ? 0.5 : Number((W.chancePedra(h.pid) * 100).toFixed(2));
     return W.pedrasDosTipos(h.types).map((n) => ({ n, c }));
   };
-  const capturaDe = (h) => (W && h.pid && !h.novo ? W.chanceCaptura(h.out ? 'ultima' : W.degrauCaptura(h.pid), 8) : 0);
-  // A base da extensão é uma foto antiga. Quando a conta já mandou a lista de hunts do jogo, o nível e a região vêm dela, e as hunts que a
-  // foto não tem entram sem detalhes (XP, Coins, tipos e drops ficam desconhecidos). Se os "slugs" não batem (formato diferente), não mistura.
+  const capturaDe = (h) => (h.pid && !h.novo ? W.chanceCaptura(h.out ? 'ultima' : W.degrauCaptura(h.pid), 8) : 0);
+  // A base é a Pokedex de 22/12/2026. Quando a conta já mandou a lista de hunts do jogo, o nível e a região vêm dela, e as hunts que a
+  // foto não tem entram sem tipos nem pedras. A hunt sem slug na base é achada pelo nome. Se quase nada bate (formato diferente), não mistura.
   function huntsAtuais() {
     const jogo = M.huntsDoJogo();
     if (!jogo.size) return { lista: HUNTS, novas: 0, mudou: 0, jogo: 0, ok: false };
+    const chave = (n) => String(n).normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const porNome = new Map([...jogo].map(([slug, g]) => [chave(g.nome || slug), slug]));
     const vistos = new Set();
     let mudou = 0;
     const lista = HUNTS.map((h) => {
-      const g = jogo.get(h.slug);
-      if (!g) return h;
-      vistos.add(h.slug);
+      const slug = jogo.has(h.slug) ? h.slug : porNome.get(chave(h.nome));
+      const g = jogo.get(slug);
+      if (!g || vistos.has(slug)) return h;
+      vistos.add(slug);
       const reg = capital(g.regiao) || h.reg;
       if (g.nivel !== h.lvl || reg !== h.reg) mudou++;
       return { ...h, lvl: g.nivel, reg };
@@ -567,10 +598,13 @@
     const novas = [];
     for (const [slug, g] of jogo) {
       if (vistos.has(slug)) continue;
-      novas.push({ slug, nome: g.nome || slug, lvl: g.nivel, reg: capital(g.regiao) || '?', types: [], w4x: [], w2x: [], xp: 0, gp: 0, drops: [], out: g.regiao === 'outland', novo: true });
+      novas.push({ slug, nome: g.nome || slug, lvl: g.nivel, reg: capital(g.regiao) || '?', types: [], w4x: [], w2x: [], out: g.regiao === 'outland', novo: true });
     }
     return { lista: lista.concat(novas), novas: novas.length, mudou, jogo: jogo.size, ok: true };
   }
+  M.huntsDoGuia = () => huntsAtuais().lista;   // a Pokédex usa a mesma lista
+  M.chefesDoGuia = () => BOSSES;
+  M.nivelParaCacar = (h) => nivelParaCaçar(h);
   const numCampo = (s) => Number(String($(s).value).replace(/\./g, '').replace(',', '.')) || 0;
   // sprite do pokémon da hunt (a hunt nova do jogo sem espécie na base fica com o quadro vazio, para a lista não desalinhar)
   function sprite(pid) {
@@ -594,8 +628,8 @@
     const achados = base.lista.filter((h) => (!q || h.nome.toLowerCase().includes(q) || pedrasDe(h).some((d) => d.n.toLowerCase().includes(q)))
       && (!reg || h.reg === reg) && (!fraq || h.w4x.includes(fraq) || h.w2x.includes(fraq)) && (!outland || h.out) && !(ocultar && h.out)
       && (!soLiberadas || nivelParaCaçar(h) <= meu));
-    achados.sort((a, b) => (ordem === 'xp' ? b.xp - a.xp : ordem === 'gp' ? ouroDe(b) - ouroDe(a) : a.lvl - b.lvl));
-    const fonte = base.ok ? ` · nível e região lidos do jogo (${fmt(base.jogo)} hunts; ${fmt(base.mudou)} diferentes da base, ${fmt(base.novas)} novas sem detalhes)` : base.jogo ? ' · lista do jogo recebida, mas não bate com a base: usando a base da extensão' : ' · entre numa conta para atualizar níveis e regiões pelo jogo';
+    achados.sort((a, b) => (ordem === 'xp' ? xpDe(b) - xpDe(a) : ordem === 'gp' ? ouroDe(b) - ouroDe(a) : a.lvl - b.lvl));
+    const fonte = base.ok ? ` · nível e região lidos do jogo (${fmt(base.jogo)} hunts; ${fmt(base.mudou)} diferentes da base, ${fmt(base.novas)} novas sem detalhes)` : base.jogo ? ' · lista do jogo recebida, mas não bate com a base: usando a base do app' : ' · entre numa conta para atualizar níveis e regiões pelo jogo';
     $('#mc-h-contagem').textContent = `${achados.length} hunts${achados.length > 120 ? ' (mostrando as 120 primeiras)' : ''}${meu > 0 ? ` · ${base.lista.filter((h) => nivelParaCaçar(h) <= meu).length} liberadas no nível ${fmt(meu)}` : ''}${fonte}`;
     const alvo = $('#mc-h-lista');
     limpar(alvo);
@@ -606,13 +640,13 @@
       const cap = capturaDe(h);
       const precisa = nivelParaCaçar(h);
       const trancada = meu > 0 && precisa > meu;
-      const detalhe = h.novo ? `${h.reg} (treinador Nv ${fmt(precisa)}+) · hunt nova do jogo: sem tipos nem XP na base` : `${h.reg} (treinador Nv ${fmt(precisa)}+) · ${h.types.map(tipoPt).join('/')} · fraqueza ${fr || '—'}${dr ? ` · pedras: ${dr}` : ''}${cap ? ` · captura com Beast Ball ${f2(cap * 100)}%` : ''}`;
+      const detalhe = h.novo ? `${h.reg} (treinador Nv ${fmt(precisa)}+) · hunt nova do jogo: sem os tipos na base` : `${h.reg} (treinador Nv ${fmt(precisa)}+) · ${h.types.map(tipoPt).join('/')} · fraqueza ${fr || '—'}${dr ? ` · pedras: ${dr}` : ''}${cap ? ` · captura com Beast Ball ${f2(cap * 100)}%` : ''}`;
       const ouro = ouroDe(h);
-      const est = kph > 0 && !h.novo ? ` · ≈ ${fmt(Math.round(h.xp * kph * mult))} XP/h · ${fmt(Math.round(ouro * kph))} Coins/h` : '';
+      const est = kph > 0 ? ` · ≈ ${fmt(Math.round(xpDe(h) * kph * mult))} XP/h · ${fmt(Math.round(ouro * kph))} Coins/h` : '';
       const l = linha(
         sprite(h.pid),
         info(`${trancada ? '🔒 ' : ''}${h.nome} · nível ${h.lvl}${h.out ? ' · Outland' : ''}`, detalhe),
-        el('div', 'mc-metricas', h.novo ? `${fmt(ouro)} Coins${kph > 0 ? ` · ≈ ${fmt(Math.round(ouro * kph))} Coins/h` : ''}` : `${fmt(h.xp)} XP · ${fmt(ouro)} Coins${est}`),
+        el('div', 'mc-metricas', `${fmt(xpDe(h))} XP · ${fmt(ouro)} Coins${est}`),
       );
       if (trancada) l.classList.add('off');
       alvo.appendChild(l);
@@ -628,15 +662,22 @@
     desenharHunts();
   }
 
-  // Chefes: a chance de cada drop sobe com o par de chefes (Wiki): peça de TM 0,5%, Mega Stone 0,65%, Mega Shiny e Safari Ticket 0,5% e Mystic Ticket 0,0005%, × região (Wiki de 12/12)
-  const DROPS_CHEFE = { peca: [0.5, 'Peça de TM'], mega: [0.65, 'Fragmento de Mega Stone'], megash: [0.5, 'Fragmento de Mega Shiny Stone'], mystic: [0.0005, 'Mystic Ticket'], safari: [0.5, 'Safari Ticket'] };
-  const parDoChefe = (i) => Math.floor(i / 2) + 1;
-  // com a lista do jogo, a chance é a da tabela dele (fração por vitória); 0 = este chefe não solta isso
+  // Lista da Wiki: a chance de cada drop é a de Kanto × a ordem da região (Johto 2, Hoenn 3 … Paldea 9), em fração por vitória
+  if (!chefesDoJogo) {
+    const item = (itemId, nome, chance) => (r) => ({ itemId, nome, chance: chance * r });
+    const TABELA_CHEFE = {
+      tm: [item(59194, 'Fragmento de Z-Move', 0.005), item(40530, 'TM AoE Piece', 0.005)],
+      mega: [item(70014, 'Fragmento de MEGA Stone', 0.0065), item(70015, 'Fragmento de MEGA Shiny Stone', 0.005)],
+      tickets: [item(70090, 'Mystic Ticket', 0.000005), item(70095, 'Safari Ticket', 0.005)],
+    };
+    BOSSES = BOSSES.map((b, i) => ({ ...b, porPremio: Object.fromEntries(Object.entries(TABELA_CHEFE).map(([p, l]) => [p, l.map((d) => d(Math.floor(i / 3) + 1))])) }));
+  }
+  // a chance é a da tabela do chefe para o prêmio do dia; 0 = este chefe não solta isso hoje
   const IDS_DROP = { peca: [59194, 40530], mega: [70014], megash: [70015], mystic: [70090], safari: [70095] };
   // O prêmio de cada chefe gira dentro da trinca todo dia às 18:00 (Wiki de 21/11/2026): o de hoje sai da posição dele na trinca, pela mesma
   // conta do jogo. Os drops vêm da tabela do próprio chefe para esse prêmio; numa lista lida antes da virada, sem essa tabela, vêm do chefe
   // da mesma trinca que tinha esse prêmio na leitura (a chance é a da região, igual para os três). W = window.PokeWiki (declarado acima).
-  const premioHoje = (b, t = Date.now()) => (b && Number.isFinite(b.posicao) && b.regiao && W ? W.premioDoChefe(b.posicao, t) : (b && b.premio) || null);
+  const premioHoje = (b, t = Date.now()) => (b && Number.isFinite(b.posicao) && b.regiao ? W.premioDoChefe(b.posicao, t) : (b && b.premio) || null);
   function dropsNoDia(b, t = Date.now()) {
     if (!b) return [];
     const pr = premioHoje(b, t);
@@ -650,8 +691,8 @@
   const dropDoJogo = (b, tipo) => dropsNoDia(b).find((d) => IDS_DROP[tipo].includes(d.itemId)) || null;
   const chanceDoDrop = (i, tipo) => {
     const b = BOSSES[i];
-    if (chefesDoJogo) { const d = b && dropDoJogo(b, tipo); return d ? Number((d.chance * 100).toFixed(6)) : 0; }
-    return Number((DROPS_CHEFE[tipo][0] * parDoChefe(i)).toFixed(6));
+    const d = b && dropDoJogo(b, tipo);
+    return d ? Number((d.chance * 100).toFixed(6)) : 0;
   };
   // porcentagem com as casas que o número tem (o Mystic Ticket vai a 0,0005%; o fmt comum cortaria para 0,001%)
   const pctTxt = (x) => `${Number(x).toLocaleString('pt-BR', { maximumFractionDigits: 6 })}%`;
@@ -693,8 +734,7 @@
     limpar(sel);
     for (const b of BOSSES) { const o = el('option', '', `${b.n} (nível ${fmt(b.lvl)}${b.regiao ? `, ${regiaoTxt(b.regiao)}` : ''})`); o.value = b.k; sel.appendChild(o); }
     if (BOSSES.some((b) => b.k === antes)) sel.value = antes;
-    $('#mc-b-titulo').textContent = `${fmt(BOSSES.length)} ${chefesDoJogo ? `com arena, lidos do jogo em ${new Date(chefesDoJogo.em).toLocaleDateString('pt-BR')}` : 'da Wiki de 30/10'}`;
-    $('#mc-b-velha').hidden = !!chefesDoJogo;
+    $('#mc-b-titulo').textContent = `${fmt(BOSSES.length)} ${chefesDoJogo ? `com arena, lidos do jogo em ${new Date(chefesDoJogo.em).toLocaleDateString('pt-BR')}` : 'da Wiki de 22/12/2026'}`;
   }
   M.ouvir('bosses', (_conta, d) => {
     if (!Array.isArray(d.chefes) || !d.chefes.length) return;
@@ -713,34 +753,26 @@
       const img = el('img', 'mc-boss-img'); img.alt = ''; img.src = window.pimSprite(b.pid); img.loading = 'lazy';
       img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
       const nome = el('div', 'mc-boss-nome');
-      nome.append(el('b', '', b.n), el('small', 'lv-muted', chefesDoJogo
-        ? `${b.regiao ? `${regiaoTxt(b.regiao)} · ` : ''}luta no Nv ${fmt(b.lvl)} · treinador Nv ${fmt(b.nvTreinador || b.lvl)}+`
-        : `Treinador e equipe: Nv ${fmt(b.lvl)}`));
+      nome.append(el('b', '', b.n), el('small', 'lv-muted',
+        `${b.regiao ? `${regiaoTxt(b.regiao)} · ` : ''}luta no Nv ${fmt(b.lvl)} · treinador Nv ${fmt(b.nvTreinador || b.lvl)}+`));
       const tipos = el('div', 'mc-boss-tipos');
       for (const t of [b.t1, b.t2].filter(Boolean)) tipos.appendChild(el('span', 'chip', tipoPt(t)));
       topo.append(img, nome, tipos);
       const custo = el('div', 'mc-boss-linha');
       custo.append(el('span', 'lv-muted', 'Custo por entrada'), el('b', '', b.entrada ? `${fmt(b.entrada.qtd)}× ${b.entrada.nome || M.nomeItem(b.entrada.itemId)}` : '1× Bronze Boss Token'));
       const drops = el('div', 'mc-boss-drops');
-      drops.appendChild(el('small', 'lv-muted', chefesDoJogo ? `${PREMIO_CHEFE[premioHoje(b)] || 'Drops'} hoje · chance por vitória` : 'Drops oficiais · chance por vitória'));
-      if (chefesDoJogo) {
-        for (const d of dropsNoDia(b).slice().sort((x, y) => y.chance - x.chance)) {
-          const l = el('div', 'mc-boss-linha');
-          l.append(el('span', '', d.nome || M.nomeItem(d.itemId)), el('b', '', pctTxt(Number((d.chance * 100).toFixed(6)))));
-          drops.appendChild(l);
-        }
-        // a virada das 18:00: o que este chefe dá a seguir
-        if (W && Number.isFinite(b.posicao) && b.regiao) {
-          const vira = W.proximaRotacao();
-          const amanha = premioHoje(b, vira + 60000);
-          const quando = new Date(vira).toLocaleString('pt-BR', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-          drops.appendChild(el('small', 'lv-muted mc-boss-rot', `A partir de ${quando}: ${(PREMIO_CHEFE[amanha] || '').replace(/^Prêmio: /, '')}`));
-        }
-      } else for (const k of Object.keys(DROPS_CHEFE)) {
+      drops.appendChild(el('small', 'lv-muted', `${PREMIO_CHEFE[premioHoje(b)] || 'Drops'} hoje · chance por vitória`));
+      for (const d of dropsNoDia(b).slice().sort((x, y) => y.chance - x.chance)) {
         const l = el('div', 'mc-boss-linha');
-        const peca = b.drops[0] ? b.drops[0].n : 'Peça de TM';
-        l.append(el('span', '', k === 'peca' ? (peca === 'TM Disk Piece' ? 'TM Disk Piece (Z-Move)' : peca) : DROPS_CHEFE[k][1]), el('b', '', pctTxt(chanceDoDrop(i, k))));
+        l.append(el('span', '', d.nome || M.nomeItem(d.itemId)), el('b', '', pctTxt(Number((d.chance * 100).toFixed(6)))));
         drops.appendChild(l);
+      }
+      // a virada das 18:00: o que este chefe dá a seguir
+      if (Number.isFinite(b.posicao) && b.regiao) {
+        const vira = W.proximaRotacao();
+        const amanha = premioHoje(b, vira + 60000);
+        const quando = new Date(vira).toLocaleString('pt-BR', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+        drops.appendChild(el('small', 'lv-muted mc-boss-rot', `A partir de ${quando}: ${(PREMIO_CHEFE[amanha] || '').replace(/^Prêmio: /, '')}`));
       }
       const sim = botao('Simular tokens deste chefe', 'Leva este chefe e o drop escolhido para a calculadora', () => {
         $('#mc-b-chefe').value = b.k;

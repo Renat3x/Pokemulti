@@ -7,6 +7,7 @@
 (() => {
   'use strict';
   const M = window.Mercado;
+  const GIN = window.PvpGinasio;
   const W = window.PokeWiki;
   if (!M || !W || !document.getElementById('view-pvp')) return;
   const $ = (s) => document.querySelector(s);
@@ -24,27 +25,29 @@
   const COR = { normal: '#75755d', fire: '#c35223', water: '#3376c1', electric: '#90710b', grass: '#3c833c', ice: '#367e85', fighting: '#b03a30', poison: '#8e3f9e', ground: '#8f702c', flying: '#6270b7', psychic: '#c84375', bug: '#6e7c0f', rock: '#847426', ghost: '#65508f', dragon: '#5a3fe0', dark: '#5a4a40', steel: '#657689', fairy: '#ad5789' };
   const NOME_TIPO = { normal: 'Normal', fire: 'Fogo', water: 'Água', electric: 'Elétrico', grass: 'Planta', ice: 'Gelo', fighting: 'Lutador', poison: 'Veneno', ground: 'Terra', flying: 'Voador', psychic: 'Psíquico', bug: 'Inseto', rock: 'Pedra', ghost: 'Fantasma', dragon: 'Dragão', dark: 'Sombrio', steel: 'Aço', fairy: 'Fada' };
   const tipoHTML = (x) => (NOME_TIPO[x] ? `<span class="pv-tp" style="background:${COR[x]}">${NOME_TIPO[x]}</span>` : '');
+  // "Z-Move FIRE" (do motor e do tracker) vira "Z-Move de Fogo"
+  const nomeGolpe = (n) => String(n || '').replace(/^(Z-Move|TM) ([A-Z]+)$/, (x, q, t) => (NOME_TIPO[t.toLowerCase()] ? `${q} de ${NOME_TIPO[t.toLowerCase()]}` : x));
   const tiposHTML = (t) => (t || []).map(tipoHTML).join('');
   // passiva do PvP da espécie (data/pvp-passivas.js), pelo nome do catálogo do jogo
   const PAS = window.PVP_PASSIVAS;
   const passiva = (nome) => (PAS ? PAS.de(nome) : null);
   const pasHTML = (nome) => { const x = passiva(nome); return x ? `<span class="pv-pas" title="${esc(`Passiva do PvP: ${x.nome}. ${x.efeito}`)}">${esc(x.nome)}</span>` : ''; };
   // função no tabuleiro: o alcance decide atirador (2, 3 ou 4 casas); de perto, tanque é quem aguenta mais do que bate
-  // (média de HP, DEF e SP.DEF dos stats-base contra o maior ataque). Sem stats-base embutidos (Outland e outras formas do jogo), conta como dano de perto.
+  // (média de HP, DEF e SP.DEF dos stats-base contra o maior ataque). Sem stats-base embutidos, conta como dano de perto.
   const BASE = new Map((window.POKE_DATA || []).map((r) => [r[0], r[2]]));
   const FUNCOES = { tanque: 'Tanque', perto: 'Dano de perto', a2: 'Atirador de 2 casas', a3: 'Atirador de 3 casas', a4: 'Atirador de 4 casas' };
   function funcaoDe(p) {
     if (p.alc > 1) return `a${p.alc}`;
     const id = Number(p.id);
-    // Mega (#3000 + dex) e forma regional (#4000 + dex) usam os stats-base da espécie de origem, uma aproximação
-    const b = BASE.get(id >= 3000 && id < 5000 ? id % 1000 : id) || null;
+    // Mega (#3000 + dex) usa os stats-base da espécie de origem, uma aproximação
+    const b = BASE.get(id >= 3000 && id < 4000 ? id % 1000 : id) || null;
     if (!b) return 'perto';
     return (b[0] + b[2] + b[4]) / 3 >= Math.max(b[1], b[3]) ? 'tanque' : 'perto';
   }
   // a etiqueta só aparece para quem luta encostado: o atirador já mostra o alcance no selo ao lado
   const funHTML = (p) => { const f = funcaoDe(p); return f === 'tanque' || f === 'perto' ? `<span class="pv-fun">${FUNCOES[f]}</span>` : ''; };
-  // BST (soma dos stats-base) para as regras de passiva "BST até 500": mega (#3000+) sempre passa de 500; forma regional e Outland, sem
-  // os stats embutidos, ficam sem conta (null)
+  // BST (soma dos stats-base) para as regras de passiva "BST até 500": mega (#3000+) sempre passa de 500; a de Outland segue a
+  // espécie de origem (Wiki de 22/12/2026); espécie sem os stats embutidos fica sem conta (null)
   // quem tem mega também fica de fora (Wiki de 12/12): conta como acima de 500.
   // espécies que é ou têm mega: lidas do jogo junto com o catálogo (montarCat); até lá, a reserva copiada de
   // pokeidle.io/shared/megas.mjs (MEGAS + MEGAS_SEGUNDAS, campo base ?? dex) em 13/12/2026
@@ -54,11 +57,10 @@
     768, 780, 801, 807, 870, 952, 970, 978, 998, 9718]);
   const bstDe = (p) => {
     const id = Number(p.id);
-    if ((id > 3000 && id < 4000) || [9006, 9026, 9150, 9359, 9445, 9448].includes(id) || TEM_MEGA.has(id)) return 999; // mega, segunda mega (MEGAS_SEGUNDAS, #9000+dex) ou quem tem mega
-    const b = id < 2000 ? BASE.get(id) : null;
+    if ((id > 3000 && id < 4000) || [9006, 9026, 9150, 9359, 9445, 9448].includes(id) || TEM_MEGA.has(id >= 2001 && id < 3000 ? window.PIM_SPRITE_FORMAS[id] : id)) return 999; // mega, segunda mega (MEGAS_SEGUNDAS, #9000+dex) ou quem tem mega
+    const b = BASE.get(id);
     return b ? b.reduce((s, x) => s + x, 0) : null;
   };
-  const passivasValendo = () => !PAS || Date.now() >= PAS.VALE_DESDE;
   const alcHTML = (a) => (!a ? '' : a === 1
     ? '<span class="pv-alc" role="img" aria-label="Corpo a corpo" title="Corpo a corpo: ataca a casa vizinha"><i class="ic ic-sword" aria-hidden="true"></i></span>'
     : `<span class="pv-alc" role="img" aria-label="Ataca até ${a} casas" title="Ataca até ${a} casas, em qualquer direção"><i class="ic ic-target" aria-hidden="true"></i>${a}</span>`);
@@ -81,13 +83,9 @@
   const alcValido = (a) => Math.min(4, Math.max(1, Number(a) || 1));
   const espelho = (i) => { const a = CASAS[i]; const f = FILEIRAS[a.fileira]; return CASAS.find((c) => c.cy === a.cy && c.cx === f.de + f.ate - a.cx).casa; };
 
-  // "Como o jogo" é o Auto-posicionar. As outras são ideias para testar no Treinamento; cada
-  // pokémon vai para a primeira casa livre da lista do alcance dele e, quando a lista acaba, segue a ordem do jogo.
+  // "Como o jogo" é o Auto-posicionar, o ponto de partida. As outras posições vêm das estratégias simuladas (pvp-melhorar.js).
   const FORMACOES = [
     { id: 'jogo', nome: 'Como o jogo', desc: 'O Auto-posicionar do jogo: corpo a corpo na frente, quem atira mais longe mais atrás.', listas: PRIORIDADE },
-    { id: 'muralha', nome: 'Muralha', desc: 'Os de perto colados no meio da 1ª fileira e os atiradores juntos logo atrás: uma parede só, um protegendo o outro.', listas: { 1: [2, 3, 1, 4, 0, 5], 2: [9, 10, 8, 11], 3: [17, 18, 16, 19], 4: [17, 18, 23, 24] } },
-    { id: 'recuada', nome: 'Recuada', desc: 'Todos uma fileira mais atrás: o adversário de perto anda primeiro e chega sozinho no alcance dos seus atiradores.', listas: { 1: [9, 10, 8, 11, 7, 12], 2: [17, 18, 16, 19], 3: [23, 24, 22, 25], 4: [27, 28, 26, 29] } },
-    { id: 'flancos', nome: 'Flancos', desc: 'Os de perto nas pontas e os atiradores no miolo do fundo: quem entra pelo meio cai no fogo cruzado.', listas: { 1: [0, 5, 6, 13, 1, 4], 2: [8, 11, 9, 10], 3: [23, 24, 17, 18], 4: [27, 28, 23, 24] } },
   ];
   const FORM = Object.fromEntries(FORMACOES.map((f) => [f.id, f]));
   // a formação guardada de um time; uma que saiu do app vira "à mão" (as casas continuam as mesmas)
@@ -112,19 +110,33 @@
   // ---------- estado ----------
   const S = {
     aba: 'montar', conta: -1, caixas: new Map(),
-    meta: null, metaErro: '', metaCarregando: false, faixa: 'todas', temporada: '', metaAlc: 0, metaOrdem: { col: 'partidas', dir: -1 },
+    meta: null, metaErro: '', metaCarregando: false, faixa: 'todas', temporada: '', metaAlc: 0, metaVer: 'tier', metaTipo: '', metaQuem: '', metaBusca: '', metaAntes: null, metaOrdem: { col: 'partidas', dir: -1 },
     filtroAlc: 0, poderMin: 0, busca: '', formacao: 'jogo', escolhido: null, escolhidoAdv: null, ordem: [], casas: {}, aviso: '',
     adv: normAdv(ler('pim-pvp-adv', null)),
+    visita: null,   // o time de outro jogador no seu lado, só para simular: { nome, pks: uid (negativo) -> pokémon, vistas }. Não é guardado
+    gin: null,      // modo Ginásio: { conta, tipo, info, painel, rival, lendo, erro, adv (o adversário do Ranqueado, para voltar) }. Não é guardado
   };
+  // nvPvp: o nível veio do tracker, que já mostra o nível comprimido do PvP (6.450 vira 815); sem a marca, é o nível de verdade.
+  // Um time guardado antes da 1.2.29 não tem a marca: quem tinha nível (fora os de fora) vinha do tracker.
+  function nvPvpDe(p) { return 'nvPvp' in p ? !!p.nvPvp : Number(p.nivel) > 0 && !(Number(p.fora) < 0); }
+  // hp e z: a vida no tabuleiro e o Z-Move vistos numa luta do tracker (só de quem veio de lá)
+  function daLuta(p) {
+    const hp = Number(p.hp) || 0;
+    if (!(hp > 0) || Number(p.fora) < 0) return {};
+    return { hp, ...(p.z && W.TIPOS.includes(p.z.tipo) ? { z: { tipo: p.z.tipo, inicial: !!p.z.inicial } } : {}) };
+  }
   function normAdv(a) {
     const pecas = (a && Array.isArray(a.pecas) ? a.pecas : []).filter((p) => p && p.k && p.id).slice(0, TIME_MAX)
-      .map((p) => ({ k: String(p.k), id: Number(p.id), nome: String(p.nome || ''), tipos: Array.isArray(p.tipos) ? p.tipos : [], alc: Number(p.alc) || 0, nivel: Number(p.nivel) || 0, shiny: !!p.shiny, ...(Number(p.fora) < 0 ? { fora: Number(p.fora) } : {}) }));
+      .map((p) => ({ k: String(p.k), id: Number(p.id), nome: String(p.nome || ''), tipos: Array.isArray(p.tipos) ? p.tipos : [], alc: Number(p.alc) || 0, nivel: Number(p.nivel) || 0, nvPvp: nvPvpDe(p), shiny: !!p.shiny, ...(Number(p.fora) < 0 ? { fora: Number(p.fora) } : {}), ...(p.ficha && p.ficha.stats ? { ficha: p.ficha, poder: Number(p.poder) || 0 } : {}), ...daLuta(p) }));
     const casas = {};
     for (const p of pecas) { const c = Number(a.casas && a.casas[p.k]); if (Number.isInteger(c) && c >= 0 && c < 30) casas[p.k] = c; }
+    // vistas: as casas que uma luta sua mostrou deste time, para o selo e para voltar a elas
+    const v = a && a.vistas && a.vistas.casas ? { em: Number(a.vistas.em) || 0, podio: a.vistas.podio === true, casas: {} } : null;
+    if (v) for (const p of pecas) { const c = Number(a.vistas.casas[p.k]); if (Number.isInteger(c) && c >= 0 && c < 30) v.casas[p.k] = c; }
     // balanco: 'nivelado' = na simulação, o adversário entra com os níveis e a força do seu time; 'jogo' = força típica do Ranqueado
-    return { nome: String((a && a.nome) || ''), pecas, casas, formacao: formacaoDe(a && a.formacao, 'jogo'), balanco: a && a.balanco === 'nivelado' ? 'nivelado' : 'jogo' };
+    return { nome: String((a && a.nome) || ''), pecas, casas, formacao: formacaoDe(a && a.formacao, 'jogo'), balanco: a && a.balanco === 'nivelado' ? 'nivelado' : 'jogo', ...(v ? { vistas: v } : {}) };
   }
-  const salvarAdv = () => gravar('pim-pvp-adv', S.adv);
+  const salvarAdv = () => { if (!S.gin) gravar('pim-pvp-adv', S.adv); };   // o do Ginásio não entra no lugar do seu adversário do Ranqueado
   try { localStorage.removeItem('pim-pvp-sim'); } catch (_) { /* sobra da simulação, que saiu em 25/11/2026 */ }
 
   // ---------- catálogo de espécies (nome, tipos, alcance): o do jogo quando alguma conta já o leu; antes disso, a PokeAPI embutida ----------
@@ -197,12 +209,13 @@
   delete TIMES[9];   // a simulação (saiu em 25/11/2026)
   // salvo: o time guardado que está no tabuleiro (sem dizer, continua o mesmo; null = nenhum)
   function salvarTime(salvo) {
-    if (S.conta < 0) return;
+    if (S.conta < 0 || S.visita || S.gin) return;
     const id = salvo !== undefined ? salvo : (TIMES[S.conta] || {}).salvo;
     TIMES[S.conta] = { ordem: S.ordem, casas: S.casas, formacao: S.formacao, ...(id ? { salvo: id } : {}) };
     gravar('pim-pvp-times', TIMES);
   }
   function carregarTime() {
+    S.visita = null;
     const t = TIMES[S.conta] || {};
     S.ordem = Array.isArray(t.ordem) ? t.ordem.map(Number).filter(Boolean).slice(0, TIME_MAX) : [];
     S.casas = {};
@@ -222,6 +235,7 @@
     const sel = $('#pv-salvo');
     const atual = salvoAtual();
     sel.hidden = !l.length;
+    sel.parentElement.hidden = !!S.visita || !!S.gin;
     sel.innerHTML = `<option value=""${atual ? '' : ' selected'} disabled>Guardados (${l.length})</option>` + l.map((t) => `<option value="${esc(t.id)}"${atual === t ? ' selected' : ''}>${esc(t.nome)}${atual === t && !mesmoTime(t) ? ' (mudado)' : ''}</option>`).join('');
     $('#pv-guardar').disabled = !S.ordem.length;
     $('#pv-copiar').disabled = !S.ordem.length;
@@ -303,7 +317,7 @@
       <form class="pv-fora-form" novalidate>
         <label class="pv-fora-esp">Espécie<input class="pv-campo" name="esp" list="pv-especies" autocomplete="off" placeholder="Ex.: Spiritomb" /></label>
         <div class="pv-fora-linha">
-          <label><span>Nível <small>1 a 5000</small></span><input class="pv-campo" name="nivel" type="number" min="1" max="5000" step="1" /></label>
+          <label><span>Nível <small>1 a 20000</small></span><input class="pv-campo" name="nivel" type="number" min="1" max="20000" step="1" /></label>
           <label>Potência<select class="pv-campo" name="potencia">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}">${n}</option>`).join('')}</select></label>
           <label><span>Qualidade <small>0,8 a 1,8</small></span><input class="pv-campo" name="qualidade" type="number" min="0.8" max="1.8" step="0.01" /></label>
           <label class="pv-sim-chk"><input type="checkbox" name="shiny" /> Shiny</label>
@@ -350,7 +364,7 @@
       campo('esp').value = e ? e.nome : nome || '';
       // o título diz o que o formulário está fazendo: criando um novo ou mudando um que já está na caixa
       d.querySelector('#pv-fora-tit').textContent = f ? `Editando ${e ? e.nome : 'pokémon'} (de fora)` : praAdv ? 'Pokémon de fora no adversário' : 'Pokémon de fora';
-      campo('nivel').value = f ? f.nivel : (caixa() && caixa().lista[0] ? caixa().lista[0].nivel : 300);
+      campo('nivel').value = f ? f.nivel : (caixaToda() && caixaToda().lista[0] ? caixaToda().lista[0].nivel : 300);
       campo('potencia').value = f ? f.potencia : 1;
       campo('qualidade').value = f ? f.qualidade : 1;
       campo('shiny').checked = !!(f && f.shiny);
@@ -379,7 +393,7 @@
       const e = POR_NOME.get(chave(v)) ? especie(POR_NOME.get(chave(v))) : null;
       const ruins = [];
       if (!e) ruins.push([campo('esp'), v ? `Não achei "${v}" na lista de espécies. Escolha um nome da lista.` : 'Escreva a espécie.']);
-      const regras = [['nivel', 1, 5000, 'Nível', true], ['qualidade', 0.8, 1.8, 'Qualidade', false], ...STATS.map(([k, n]) => [`iv-${k}`, 1, 32, n, true])];
+      const regras = [['nivel', 1, 20000, 'Nível', true], ['qualidade', 0.8, 1.8, 'Qualidade', false], ...STATS.map(([k, n]) => [`iv-${k}`, 1, 32, n, true])];
       for (const [nome, a, b, rot, inteiro] of regras) { const m = conferir(campo(nome), a, b, rot, inteiro); if (m) ruins.push([campo(nome), m]); }
       if (ruins.length) { for (const [c, m] of ruins) errarCampo(c, m); ruins[0][0].focus(); return; }
       if (!edita && FORA.length >= 40) { erro.textContent = 'Cabem 40 pokémon de fora. Apague um para pôr outro.'; erro.hidden = false; return; }
@@ -390,7 +404,7 @@
       if (edita) FORA = FORA.map((x) => (x.uid === f.uid ? f : x)); else FORA.push(f);
       // as cópias dele no time adversário acompanham a espécie, o nível e o shiny
       let mudouAdv = false;
-      for (const p of S.adv.pecas) if (p.fora === f.uid) { Object.assign(p, { id: e.id, nome: e.nome, tipos: e.tipos, alc: e.alc, nivel: f.nivel, shiny: f.shiny }); mudouAdv = true; }
+      for (const p of S.adv.pecas) if (p.fora === f.uid) { Object.assign(p, { id: e.id, nome: e.nome, tipos: e.tipos, alc: e.alc, nivel: f.nivel, nvPvp: false, shiny: f.shiny }); delete p.hp; delete p.z; mudouAdv = true; }
       if (mudouAdv) salvarAdv();
       const novo = !edita;
       if (novo) { foraAberto = true; gravar(FORA_ABERTO_KEY, true); }
@@ -473,7 +487,7 @@
     if (!f || !(Number(f.uid) < 0) || !(Number(f.id) > 0)) return null;
     const ivs = {};
     for (const [k] of STATS) ivs[k] = Math.round(limite(f.ivs && f.ivs[k], 1, 32, 28));
-    return { uid: Math.round(Number(f.uid)), id: Math.round(Number(f.id)), nivel: Math.round(limite(f.nivel, 1, 5000, 300)), shiny: f.shiny === true, ivs,
+    return { uid: Math.round(Number(f.uid)), id: Math.round(Number(f.id)), nivel: Math.round(limite(f.nivel, 1, 20000, 300)), shiny: f.shiny === true, ivs,
       qualidade: Math.round(limite(f.qualidade, 0.8, 1.8, 1) * 100) / 100, potencia: Math.round(limite(f.potencia, 1, 5, 1)),
       z: f.z && NOME_TIPO[f.z.tipo] ? { tipo: f.z.tipo, fisico: f.z.fisico === true } : null };
   }
@@ -482,29 +496,58 @@
   // o grupo "Pokémon de fora" no fim da caixa começa fechado (para não misturar com os da conta) e lembra se foi aberto
   const FORA_ABERTO_KEY = 'pim-pvp-fora-aberto';
   let foraAberto = ler(FORA_ABERTO_KEY, false) === true;
-  const caixa = () => { const c = S.caixas.get(S.conta); return c && !c.erro ? c : null; };
-  const pk = (u) => { const c = caixa(); return c ? c.porUid.get(u) : null; };
+  const caixaToda = () => { const c = S.caixas.get(S.conta); return c && !c.erro ? c : null; };
+  // no Ginásio, a caixa é só quem pode entrar: do tipo e sem defender outro ginásio
+  let recorte = { c: null, gin: null, r: null };
+  const caixa = () => {
+    const c = caixaToda(), g = S.gin;
+    if (!c || !g) return c;
+    if (recorte.c !== c || recorte.info !== g.info || recorte.tipo !== g.tipo) {
+      const doTipo = c.lista.filter((p) => p.tipos.includes(g.tipo)), lista = doTipo.filter((p) => !GIN.motivo(p, g.tipo, [], emGinasio()));
+      recorte = { c, info: g.info, tipo: g.tipo, r: { ...c, lista, fora: [], jogo: null, noutro: doTipo.length - lista.length } };
+    }
+    return recorte.r;
+  };
+  const doTipoAqui = (m) => !S.gin || m.tipos.some((t) => String(t).toLowerCase() === S.gin.tipo);
+  const emGinasio = () => (S.gin && S.gin.info ? S.gin.info.emGinasio : {});
+  const pk = (u) => { if (S.visita) return S.visita.pks.get(u) || null; const c = caixa(); return c ? c.porUid.get(u) : null; };
   const META = () => (S.meta && S.meta.linhas ? S.meta.linhas : []);
   const alcU = (u) => alcValido((pk(u) || {}).alc);
   const peca = (k) => S.adv.pecas.find((p) => p.k === k) || null;
   const alcK = (k) => alcValido((peca(k) || {}).alc);
 
   // ---------- leitura ----------
+  const linhaMeta = ([id, nome, tipos, partidas, wr, dano, rec, sob, abates]) => ({ id, nome, tipos, partidas, wr, dano, rec, sob, abates });
+  let metaVez = 0;
   async function carregarMeta(forcar) {
     if (!window.api || !window.api.pvpMeta) { S.metaErro = 'Esta versão do app não tem o leitor do meta.'; return; }
     S.metaCarregando = true; desenharMetaEstado();
+    const vez = ++metaVez;
     let d = null;
     try { d = await window.api.pvpMeta(S.temporada, S.faixa, forcar === true); } catch (e) { d = { erro: String((e && e.message) || e) }; }
+    if (vez !== metaVez) return;   // trocou de faixa ou de semana enquanto baixava: vale o último pedido
     S.metaCarregando = false;
     if (d && Array.isArray(d.linhas)) {
-      S.meta = {
-        ...d,
-        linhas: d.linhas.map(([id, nome, tipos, partidas, wr, dano, rec, sob, abates]) => ({ id, nome, tipos, partidas, wr, dano, rec, sob, abates })),
-      };
+      S.meta = { ...d, linhas: d.linhas.map(linhaMeta), mais: (d.mais || []).map(linhaMeta) };
       S.temporada = d.temporada;
       S.metaErro = d.antigo ? `Sem conexão com o tracker: mostrando a cópia de ${new Date(d.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}.` : '';
       montarCat();
     } else S.metaErro = `Não deu para baixar o meta do tracker agora (${(d && d.erro) || 'sem resposta'}).`;
+  }
+
+  // a semana anterior à da tela, na mesma faixa: só para o Em alta, e só quando ele é aberto
+  async function carregarMetaAntes() {
+    const m = S.meta; if (!m) return;
+    const temporada = window.PvpMeta.anterior(m.temporadas, m.temporada), chaveA = `${m.temporada}|${m.faixa}`;
+    if (S.metaAntes && S.metaAntes.chave === chaveA && !S.metaAntes.erro) return;
+    if (!temporada) { S.metaAntes = { chave: chaveA, erro: 'O tracker não tem a semana anterior a esta para comparar.' }; return; }
+    S.metaAntes = { chave: chaveA, lendo: true };
+    let d = null;
+    try { d = await window.api.pvpMeta(temporada, m.faixa, false); } catch (e) { d = { erro: String((e && e.message) || e) }; }
+    if (!S.metaAntes || S.metaAntes.chave !== chaveA) return;
+    S.metaAntes = d && Array.isArray(d.linhas) && d.temporada === temporada
+      ? { chave: chaveA, temporada, amostra: d.amostra, linhas: [...d.linhas, ...(d.mais || [])].map(linhaMeta) }
+      : { chave: chaveA, erro: 'Não deu para baixar a semana anterior agora. Troque de aba e volte para tentar de novo.' };
   }
 
   async function lerCaixa(c, forcar) {
@@ -530,9 +573,21 @@
   const posicionar = () => { S.casas = montarCasas(S.ordem, alcU, {}, S.formacao); };
   const donoDa = (casa) => { const k = Object.keys(S.casas).find((u) => S.casas[u] === casa); return k == null ? null : Number(k); };
 
+  // com o time de outro jogador no seu lado, a sua caixa não entra
+  const soVisita = (u) => { if (!S.visita || S.visita.pks.has(u)) return false; avisar(`O seu lado está com o time de ${S.visita.nome}. Clique em Voltar ao meu time para usar a sua caixa.`); return true; };
+  // as regras do Ginásio, ditas na hora; sai: quem deixa o time na troca
+  function foraDoGin(u, sai) {
+    if (!S.gin) return false;
+    const p = pk(u), m = GIN.motivo(p, S.gin.tipo, S.ordem.filter((x) => x !== sai).map(pk), emGinasio());
+    if (!m) return false;
+    avisar(m === 'especie' ? `O Ginásio aceita um por espécie, e já há um ${p.nome} no time.` : m === 'outro' ? `${p.nome} já defende o ginásio de ${NOME_TIPO[emGinasio()[u]] || 'outro tipo'}.` : m === 'tipo' ? `${p.nome} não é do tipo ${NOME_TIPO[S.gin.tipo]}.` : 'Só entram no Ginásio os pokémon da conta.');
+    return true;
+  }
   function porNaCasa(u, casa) {
+    if (soVisita(u)) return;
     if (!pk(u)) return;
     const dono = donoDa(casa);
+    if (!S.ordem.includes(u) && foraDoGin(u, dono)) return;
     if (!S.ordem.includes(u)) {
       if (dono != null) { S.ordem[S.ordem.indexOf(dono)] = u; delete S.casas[dono]; } else if (S.ordem.length >= TIME_MAX) { avisar('O time já tem 5. Solte em cima de um deles para trocar, ou tire alguém pelo ×.'); return; } else S.ordem.push(u);
     } else if (dono != null && dono !== u) S.casas[dono] = S.casas[u];
@@ -540,28 +595,31 @@
     salvarTime(); desenharMontar();
   }
   function porNoTime(u) {
-    if (!pk(u) || S.ordem.includes(u)) return;
+    if (soVisita(u)) return;
+    if (!pk(u) || S.ordem.includes(u) || foraDoGin(u)) return;
     if (S.ordem.length >= TIME_MAX) { avisar('O time já tem 5. Tire alguém pelo × em Seu time, ou arraste por cima de um deles para trocar.'); return; }
     S.ordem.push(u);
     S.casas = montarCasas(S.ordem, alcU, S.casas, S.formacao || 'jogo');
     S.escolhido = u; S.escolhidoAdv = null; salvarTime(); desenharMontar();
   }
   // o time como estava, para o Desfazer de Tirar e Limpar
-  const fotoMeu = () => ({ conta: S.conta, ordem: [...S.ordem], casas: { ...S.casas }, formacao: S.formacao, salvo: (TIMES[S.conta] || {}).salvo || null });
+  const modo = () => (S.gin ? S.gin.tipo : '');   // um Desfazer do Ranqueado não vale no Ginásio, nem de um tipo no outro
+  const fotoMeu = () => ({ modo: modo(), conta: S.conta, ordem: [...S.ordem], casas: { ...S.casas }, formacao: S.formacao, salvo: (TIMES[S.conta] || {}).salvo || null, visita: S.visita });
   function voltarMeu(f) {
-    if (S.conta !== f.conta) return;
+    if (S.conta !== f.conta || f.modo !== modo()) return;
+    S.visita = f.visita || null;
     S.ordem = f.ordem.filter((u) => pk(u)); S.casas = {};
     for (const u of S.ordem) if (f.casas[u] != null) S.casas[u] = f.casas[u];
     S.formacao = f.formacao; S.escolhido = null; salvarTime(f.salvo); desenharMontar();
   }
-  const fotoAdv = () => JSON.parse(JSON.stringify(S.adv));
+  const fotoAdv = () => ({ ...JSON.parse(JSON.stringify(S.adv)), modo: modo() });
   // desfaz um "pôr no adversário": tira só a peça que entrou
   function tirarPecaAdv(k) {
     S.adv.pecas = S.adv.pecas.filter((p) => p.k !== k); delete S.adv.casas[k];
     if (S.escolhidoAdv === k) S.escolhidoAdv = null;
     salvarAdv(); desenharMontar();
   }
-  function voltarAdv(a) { S.adv = normAdv(a); S.escolhidoAdv = null; salvarAdv(); desenharMontar(); }
+  function voltarAdv(a) { if (a.modo !== modo()) return; S.adv = normAdv(a); S.escolhidoAdv = null; salvarAdv(); desenharMontar(); }
   const desfazer = (texto, fazer) => { if (window.pimDesfazer) window.pimDesfazer(texto, fazer); };
   function tirar(u) {
     const antes = fotoMeu(); const p = pk(u);
@@ -579,7 +637,7 @@
 
   // ---------- montar: o adversário (só espécies: não há caixa do outro lado) ----------
   let seqAdv = Date.now() % 1e6;
-  const novaPecaAdv = (e, extra) => ({ k: `a${(seqAdv++).toString(36)}`, id: e.id, nome: e.nome, tipos: e.tipos, alc: e.alc, nivel: 0, shiny: false, ...extra });
+  const novaPecaAdv = (e, extra) => ({ k: `a${(seqAdv++).toString(36)}`, id: e.id, nome: e.nome, tipos: e.tipos, alc: e.alc, nivel: 0, nvPvp: false, shiny: false, ...extra });
   const posicionarAdv = (manter) => { S.adv.casas = montarCasas(S.adv.pecas.map((p) => p.k), alcK, manter ? S.adv.casas : {}, S.adv.formacao || 'jogo'); };
   function porNoAdv(e, extra) {
     if (!e) return false;
@@ -641,7 +699,7 @@
     return times.map((t, i) => {
       const pecas = t.pecas.slice(0, TIME_MAX).map((p) => {
         const e = acharNome(p.nome);
-        return e ? { e, shiny: p.shiny, nivel: p.nivel || niveis.get(`${chave(t.nome)}|${e.id}`) || niveis.get(`*|${e.id}`) || 0, nome: e.nome } : { e: null, nome: p.nome };
+        return e ? { e, shiny: p.shiny, nvPvp: true, nivel: p.nivel || niveis.get(`${chave(t.nome)}|${e.id}`) || niveis.get(`*|${e.id}`) || 0, nome: e.nome } : { e: null, nome: p.nome };
       });
       return { nome: t.nome || (times.length > 1 ? `Time ${i + 1}` : ''), pecas };
     }).filter((t) => t.pecas.some((p) => p.e));
@@ -692,59 +750,243 @@
     txt.focus();
   }
 
+  // ---------- as casas de verdade de um jogador, quando uma luta sua já as mostrou (pvp-auto.js guarda) ----------
+  const diaDe = (em) => new Date(em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  const vistoDe = (nome) => (window.PvpAuto && nome ? window.PvpAuto.vistoDe(String(nome).replace(/ \([\d.]+º\)$/, '')) : null);
+  // só valem para o mesmo time: mudou um pokémon, as casas podem ter mudado também
+  function comCasasVistas(nome, pecas) {
+    if (pecas.some((p) => Number.isInteger(p.casa))) return { pecas, em: 0 };
+    const v = vistoDe(nome), ids = (l) => l.map((p) => (p.e ? p.e.id : p.id)).sort((a, b) => a - b).join();
+    if (!v || ids(v.pks) !== ids(pecas)) return { pecas, em: 0 };
+    const restam = [...v.pks];
+    return { em: v.em, pecas: pecas.map((p) => { let i = restam.findIndex((x) => x.id === p.e.id && x.shiny === !!p.shiny); if (i < 0) i = restam.findIndex((x) => x.id === p.e.id); return { ...p, casa: restam.splice(i, 1)[0].casa }; }) };
+  }
+  const temVistas = () => { const v = S.adv.vistas; return !!v && S.adv.pecas.length > 0 && S.adv.pecas.every((p) => v.casas[p.k] != null); };
+  const nasVistas = () => temVistas() && S.adv.pecas.every((p) => S.adv.casas[p.k] === S.adv.vistas.casas[p.k]);
+
+  // ---------- o time de outro jogador no seu lado: só para simular, com o que o tracker mostra dele. O seu time continua guardado ----------
+  let seqVisita = -2e6;
+  function porVisita(nome, trazidas) {
+    const { pecas, em } = comCasasVistas(nome, trazidas.filter((p) => p.e).slice(0, TIME_MAX));
+    if (!pecas.length) { avisar('O app não conhece os pokémon desse time.'); return; }
+    sairGin(true);
+    const antes = fotoMeu(), pks = new Map(), pedidas = {};
+    for (const p of pecas) {
+      const uid = seqVisita--;
+      pks.set(uid, { uid, id: p.e.id, nome: p.e.nome, apelido: '', tipos: p.e.tipos, alc: alcValido(p.e.alc), alcInc: !p.e.alc, nivel: p.nivel || 0, nvPvp: !!p.nvPvp, shiny: !!p.shiny, poder: 0, visita: true, ...daLuta(p) });
+      if (Number.isInteger(p.casa)) pedidas[uid] = p.casa;
+    }
+    S.visita = { nome: nome || 'outro jogador', pks, vistas: em };
+    S.ordem = [...pks.keys()]; S.formacao = em ? '' : 'jogo'; S.casas = montarCasas(S.ordem, alcU, pedidas, 'jogo'); S.escolhido = null;
+    abrirCaixa(false); abrirAba('montar'); desenharMontar();
+    desfazer(`Time de ${S.visita.nome} no seu lado, só para simular.`, () => voltarMeu(antes));
+  }
+  function voltarAoMeu() {
+    carregarTime();
+    const c = caixa();
+    if (c) { S.ordem = S.ordem.filter((u) => c.porUid.has(u)); S.casas = montarCasas(S.ordem, alcU, S.casas, S.formacao || 'jogo'); }
+  }
+  function sairVisita() {
+    if (!S.visita) return;
+    voltarAoMeu();
+    desenharMontar();
+  }
+
+  // ---------- Ginásio: o mesmo tabuleiro com o time de um tipo contra quem está no pódio. O time e o adversário do Ranqueado ficam guardados ----------
+  const doTipoGin = (tipo) => ((S.gin && S.gin.info && S.gin.info.ginasios) || []).find((g) => g.tipo === tipo) || null;
+  async function entrarGin() {
+    if (S.gin || S.conta < 0) return;
+    const g = S.gin = { conta: S.conta, tipo: '', info: null, painel: null, rival: '', lendo: true, erro: '', adv: S.adv };
+    S.visita = null; S.ordem = []; S.casas = {}; S.escolhido = null; S.escolhidoAdv = null; S.formacao = 'jogo'; S.adv = normAdv(null);
+    abrirCaixa(false); desenharMontar();
+    await lerInfoGin(g, false);
+    if (S.gin !== g || g.erro) return;
+    const antes = ler('pim-pvp-gin-tipo', {})[g.conta], tem = (t) => !!doTipoGin(t);
+    const primeiro = g.info.ginasios.find((x) => x.meuPoder > 0 && !x.souLider) || g.info.ginasios.find((x) => x.meuPoder > 0) || g.info.ginasios[0];
+    await abrirGin(tem(antes) ? antes : primeiro ? primeiro.tipo : GIN.TIPOS[0], false);
+  }
+  async function lerInfoGin(g, forcar) {
+    g.lendo = true; g.erro = '';
+    const r = await GIN.info(M.refConta(g.conta), forcar);
+    if (S.gin !== g) return;
+    if (r.ok) g.info = r; else { g.erro = r.motivo; g.lendo = false; }
+    desenharMontar();
+  }
+  // manter: relê o pódio sem mexer no time que está no tabuleiro
+  async function abrirGin(tipo, forcar, manter) {
+    const g = S.gin; if (!g) return;
+    const vez = g.vez = (g.vez || 0) + 1;
+    if (!manter) { g.tipo = tipo; g.painel = null; g.rival = ''; S.ordem = []; S.casas = {}; S.escolhido = null; S.adv = normAdv(null); S.escolhidoAdv = null; gravar('pim-pvp-gin-tipo', { ...ler('pim-pvp-gin-tipo', {}), [g.conta]: tipo }); }
+    g.lendo = true; g.erro = ''; desenharMontar();
+    const r = await GIN.painel(M.refConta(g.conta), tipo, forcar);
+    if (S.gin !== g || g.vez !== vez) return;
+    g.lendo = false;
+    if (!r.ok) { g.erro = r.motivo; desenharMontar(); return; }
+    const lid = (doTipoGin(tipo) || {}).lider;
+    r.lider = lid ? lid.nick : '';
+    g.painel = r;
+    if (!manter) {
+      const c = caixa(), salvo = r.meu && c ? r.meu.time.filter((u) => c.porUid.has(u)) : [];
+      if (salvo.length) { S.ordem = salvo.slice(0, TIME_MAX); S.formacao = ''; S.casas = montarCasas(S.ordem, alcU, r.meu.casas, 'jogo'); } else if (c) porFortes(c);
+    }
+    const alvo = r.ranking.find((l) => l.nick === g.rival && !l.eu && l.pks.length) || r.ranking.find((l) => l.nick === r.lider && !l.eu && l.pks.length) || r.ranking.find((l) => !l.eu && l.pks.length);
+    if (!manter || !S.adv.pecas.length) porRival(alvo ? alvo.nick : '');
+    desenharMontar();
+  }
+  function porFortes(c) {
+    S.ordem = GIN.maisFortes(c.lista, S.gin.tipo, emGinasio()).map((p) => p.uid);
+    S.formacao = 'jogo'; S.escolhido = null; S.casas = montarCasas(S.ordem, alcU, {}, 'jogo');
+  }
+  function porRival(nick) {
+    const g = S.gin, l = g.painel && g.painel.ranking.find((x) => x.nick === nick);
+    g.rival = l ? nick : '';
+    S.escolhidoAdv = null;
+    if (!l) { S.adv = normAdv(null); return; }
+    const podio = l.pks.every((p) => Number.isInteger(p.casa));
+    const base = l.pks.map((p) => ({ ...p, e: { id: p.id, nome: p.nome, tipos: p.tipos, alc: alcValido(p.alc) }, ...(podio ? {} : { casa: null }) }));
+    const { pecas, em } = podio ? { pecas: base, em: Date.now() } : comCasasVistas(`gin:${g.tipo}:${nick}`, base);
+    const novas = pecas.map((p) => novaPecaAdv(p.e, { nivel: p.nivel, shiny: p.shiny, poder: p.poder, ficha: l.pks[pecas.indexOf(p)] }));
+    S.adv = { nome: nick, pecas: novas, casas: {}, formacao: 'jogo', balanco: 'jogo' };
+    pecas.forEach((p, i) => { if (Number.isInteger(p.casa)) S.adv.casas[novas[i].k] = p.casa; });
+    if (em) { S.adv.formacao = ''; posicionarAdv(true); S.adv.vistas = { em, podio, casas: { ...S.adv.casas } }; } else posicionarAdv(false);
+  }
+  function sairGin(quieto) {
+    const g = S.gin; if (!g) return;
+    S.gin = null; S.adv = g.adv; S.escolhidoAdv = null;
+    voltarAoMeu();
+    if (!quieto) desenharMontar();
+  }
+  const poderMeu = () => S.ordem.map(pk).filter(Boolean).reduce((s, p) => s + (p.poder || 0), 0);
+  async function relerGin() {
+    const g = S.gin; if (!g) return;
+    await lerInfoGin(g, true);
+    if (S.gin !== g || g.erro) return;
+    await abrirGin(g.tipo || GIN.TIPOS[0], true, !!g.painel);
+  }
+  async function salvarNoGinasio(nao) {
+    const g = S.gin; if (!g) return;
+    const nome = M.nomeConta(g.conta), tipo = g.tipo, tit = NOME_TIPO[tipo], meu = doTipoGin(tipo) || {};
+    const time = S.ordem.filter((u) => pk(u) && S.casas[u] != null), casas = Object.fromEntries(time.map((u) => [u, S.casas[u]]));
+    if (!g.info || !g.painel) { nao('O pódio deste ginásio ainda não foi lido.'); return; }
+    if (!g.info.podeRegistrar) { nao(`Os ginásios abrem no nível ${fmt(g.info.nivelMin)} de treinador.`); return; }
+    if (!time.length) { nao('Ponha pelo menos um pokémon do seu lado no tabuleiro.'); return; }
+    const poder = poderMeu(), antes = g.painel.meu ? g.painel.meu.poder : 0;
+    const texto = `${time.map((u) => pk(u).nome).join(', ')}. ${antes ? 'O time que está salvo nesse ginásio é trocado por este' : 'Este passa a ser o seu time nesse ginásio'}, com as casas do tabuleiro.${time.length < TIME_MAX ? ` São só ${time.length} de 5.` : ''}${antes && poder < antes ? ` Ele tem menos poder que o salvo (${fmt(poder)} contra ${fmt(antes)}), e o 2º e o 3º do pódio saem do poder.` : ''}${meu.souLider ? ' Você é o líder: é este time que vai defender o título.' : ''} O app não desafia o líder: isso é com você, no jogo.`;
+    if (!(await window.pimConfirmar({ titulo: `Salvar este time no ginásio de ${tit} de "${nome}"?`, texto, ok: 'Salvar no ginásio' }))) return;
+    const r = await GIN.aplicar(M.refConta(g.conta), { tipo, time, casas });
+    if (!r.ok) { nao(`Motivo: ${r.motivo}.${r.codigo === 'aberto' ? ' Feche ele e tente de novo.' : ''}`); return; }
+    window.pimAviso(`Time salvo no ginásio de ${tit}.`);
+    if (S.gin !== g) return;
+    await lerInfoGin(g, true);
+    if (S.gin === g && g.tipo === tipo && !g.erro) await abrirGin(tipo, true, true);
+  }
+  function desenharGin() {
+    const g = S.gin, on = !!g, faixa = $('#pv-gin');
+    $('#pv-modo').querySelectorAll('[data-modo]').forEach((b) => { const x = (b.dataset.modo === 'gin') === on; b.classList.toggle('on', x); b.setAttribute('aria-pressed', String(x)); });
+    faixa.hidden = !on;
+    // o que é só do Ranqueado sai de cena
+    for (const id of ['#pv-jogador', '#pv-adv-pronto', '#pv-historico', '#pv-fora-abre']) $(id).hidden = on;
+    $('#pv-adv-pecas [data-colar]').hidden = on;
+    $('#pv-aplicar').lastChild.textContent = on ? 'Salvar no ginásio' : 'Aplicar no jogo';
+    $('#pv-aplicar').title = on ? 'Guarda no ginásio deste tipo o time e as casas do tabuleiro, como o Salvar time de lá. Não desafia o líder' : 'Guarda no PvP do jogo o time e as casas deste tabuleiro, como o Salvar equipe de lá';
+    if (!on) return;
+    const sel = $('#pv-gin-tipo'), lst = g.info ? g.info.ginasios : [];
+    sel.disabled = !lst.length;
+    sel.innerHTML = lst.map((x) => `<option value="${esc(x.tipo)}"${x.tipo === g.tipo ? ' selected' : ''}>${esc(NOME_TIPO[x.tipo] || x.tipo)}: ${x.souLider ? 'você lidera' : x.meuLugar ? `você é o ${x.meuLugar}º` : x.meuPoder ? 'com time' : x.lider ? 'sem time' : 'vago'}</option>`).join('') || '<option>Tipo…</option>';
+    const riv = $('#pv-gin-rival'), rk = g.painel ? g.painel.ranking.filter((l) => !l.eu && l.pks.length) : [];
+    riv.hidden = !rk.length;
+    riv.innerHTML = rk.map((l) => `<option value="${esc(l.nick)}"${l.nick === g.rival ? ' selected' : ''}>${l.pos}º ${esc(l.nick)} · ${fmt(l.poder)}</option>`).join('');
+    $('#pv-gin-fortes').disabled = !g.painel || !caixa();
+    const txt = $('#pv-gin-txt');
+    txt.classList.toggle('aviso', !!g.erro);
+    $('#pv-gin-de-novo').hidden = !g.erro;
+    if (g.erro) { txt.textContent = g.erro; return; }
+    if (g.lendo || !g.painel) { txt.textContent = g.tipo ? 'Lendo o pódio…' : 'Lendo os ginásios…'; return; }
+    const meu = doTipoGin(g.tipo) || {}, poder = poderMeu(), lider = g.painel.ranking.find((l) => l.nick === g.painel.lider && !l.eu) || g.painel.ranking.find((l) => !l.eu), pos = poder ? GIN.lugar(g.painel, poder, meu.souLider) : 0, b = GIN.bonus(pos), cd = GIN.espera(g.painel.cooldownMs);
+    const partes = [];
+    if (!g.info.podeRegistrar) partes.push(`Os ginásios abrem no nível ${fmt(g.info.nivelMin)} de treinador`);
+    if (poder) partes.push(`Seu time: poder <b>${fmt(poder)}</b>${lider && !meu.souLider ? `, ${fmt(Math.round((poder / Math.max(1, lider.poder)) * 100))}% do líder` : ''}`);
+    if (poder) partes.push(meu.souLider ? `você é o líder (<b>+${GIN.bonus(1)}%</b>)` : !g.painel.ranking.length ? 'ginásio vago: salvar um time já dá a liderança' : pos ? `salvo, ficaria em <b>${pos}º</b>${b ? ` (+${b}% de dano do tipo na hunt)` : ''}` : `salvo, ficaria fora dos ${g.painel.ranking.length} primeiros`);
+    if (!meu.souLider && g.painel.ranking.length) partes.push(cd ? `desafio livre em ${cd}` : 'desafio ao líder livre, no jogo');
+    txt.innerHTML = partes.join(' · ');
+  }
+
   // ---------- um time de fora (colado, copiado ou do tracker) no tabuleiro ----------
   // pecas: [{ e: espécie do catálogo, nome, nivel, shiny, casa? }]; sem casa, entra pelo Auto-posicionar do jogo
   function porTimeNoAdv(nome, pecas) {
+    sairGin(true);
     const antes = fotoAdv();
-    const ok = pecas.filter((p) => p.e).slice(0, TIME_MAX);
-    trocarAdv(nome, ok.map((p) => novaPecaAdv(p.e, { nivel: p.nivel || 0, shiny: !!p.shiny })));
+    const { pecas: ok, em } = comCasasVistas(nome, pecas.filter((p) => p.e).slice(0, TIME_MAX));
+    trocarAdv(nome, ok.map((p) => novaPecaAdv(p.e, { nivel: p.nivel || 0, nvPvp: !!p.nvPvp, shiny: !!p.shiny, ...daLuta(p) })));
     const pedidas = {};
     S.adv.pecas.forEach((x, i) => { if (Number.isInteger(ok[i].casa)) pedidas[x.k] = ok[i].casa; });
-    if (Object.keys(pedidas).length) { S.adv.casas = pedidas; S.adv.formacao = ''; posicionarAdv(true); salvarAdv(); }
+    if (Object.keys(pedidas).length) { S.adv.casas = pedidas; S.adv.formacao = ''; posicionarAdv(true); if (em) S.adv.vistas = { em, casas: { ...S.adv.casas } }; salvarAdv(); }
     abrirAba('montar'); desenharMontar();
     if (antes.pecas.length) desfazer(`Time ${nome ? `de ${nome} ` : ''}no adversário.`, () => voltarAdv(antes));
   }
   // a caixa guarda a forma base: "Mega Charizard Y" do tracker acha o Charizard da caixa
   const base = (n) => chave(String(n || '').replace(/^mega\s+/i, '').replace(/\s+[xyz]$/i, ''));
+  // a distância entre o nível de um da caixa e o do time trazido, na escala em que ele veio
+  const longe = (m, p) => Math.abs((p.nvPvp && window.PvpLuta ? window.PvpLuta.nivelDeArena(m.nivel) : m.nivel) - (p.nivel || 0));
   function porNoMeuLado(pecas, nome) {
+    sairGin(true);
     const c = caixa();
     if (!c) { avisar('Abra a caixa de uma conta para pôr um time no seu lado.'); return false; }
     const usados = []; const pedidas = {}; const faltam = [];
     for (const p of pecas.filter((x) => x.e).slice(0, TIME_MAX)) {
       const m = c.lista.filter((x) => !usados.includes(x.uid) && (x.id === p.e.id || base(x.nome) === base(p.e.nome)))
-        .sort((a, b) => (a.shiny !== !!p.shiny) - (b.shiny !== !!p.shiny) || Math.abs(a.nivel - (p.nivel || 0)) - Math.abs(b.nivel - (p.nivel || 0)))[0];
+        .sort((a, b) => (a.shiny !== !!p.shiny) - (b.shiny !== !!p.shiny) || longe(a, p) - longe(b, p))[0];
       if (!m) { faltam.push(p.e.nome); continue; }
       usados.push(m.uid);
       if (Number.isInteger(p.casa)) pedidas[m.uid] = p.casa;
     }
     if (!usados.length) { avisar(`Nenhum desses pokémon está na caixa de ${M.nomeConta(S.conta)}.`); return false; }
     const antes = fotoMeu();
-    S.ordem = usados; S.formacao = ''; S.casas = montarCasas(S.ordem, alcU, pedidas, 'jogo'); S.escolhido = null;
+    S.visita = null; S.ordem = usados; S.formacao = ''; S.casas = montarCasas(S.ordem, alcU, pedidas, 'jogo'); S.escolhido = null;
     salvarTime(null); abrirAba('montar'); desenharMontar();
     desfazer(`Time ${nome ? `de ${nome} ` : ''}no seu lado.${faltam.length ? ` Não estão na caixa: ${lista(faltam)}.` : ''}`, () => voltarMeu(antes));
     return true;
   }
 
   // ---------- copiar e colar um time ----------
-  // O texto tem uma linha legível e o código "PIM1." + JSON em base64url: { n: nome, p: [[espécie, nível, shiny 0/1, casa]] }.
+  // O texto tem uma linha legível e o código "PIM1." + JSON em base64url: { n: nome, p: [[espécie, nível, shiny 0/1, casa, nível do PvP 0/1]] }.
   const PREFIXO = 'PIM1.';
   const b64 = { de: (t) => btoa(String.fromCharCode(...new TextEncoder().encode(t))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
     para: (t) => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (ch) => ch.charCodeAt(0))) };
   function textoDoTime(nome, pecas) {
     const legivel = pecas.map((p) => `${p.shiny ? '✨' : ''}${p.nome}${p.nivel ? ` Nv ${fmt(p.nivel)}` : ''}`).join(', ');
-    const cod = b64.de(JSON.stringify({ n: nome || '', p: pecas.map((p) => [p.id, Math.round(p.nivel) || 0, p.shiny ? 1 : 0, Number.isInteger(p.casa) ? p.casa : -1]) }));
+    const cod = b64.de(JSON.stringify({ n: nome || '', p: pecas.map((p) => [p.id, Math.round(p.nivel) || 0, p.shiny ? 1 : 0, Number.isInteger(p.casa) ? p.casa : -1, p.nvPvp ? 1 : 0]) }));
     return `Time PvP${nome ? ` "${nome}"` : ''}: ${legivel}\n${PREFIXO}${cod}`;
+  }
+  // O simulador da comunidade usa outro texto com o mesmo começo: "PIM1.<corpo>.<conferência>". No corpo, um pokémon por "~" e 12 campos por
+  // "-": o 1º é a espécie, o 2º o nível de verdade, o 5º o shiny e o último a casa. A conferência são 4 letras do FNV-1a do corpo.
+  // Daqui entram esses quatro; IVs, refino e passiva ficam de fora: do seu lado vale a ficha da sua conta.
+  function lerCodigoSimulador(txt) {
+    const m = String(txt || '').match(/PIM1\.([A-Za-z0-9_~-]{12,3000})\.([0-9a-z]{4})(?![0-9a-z])/);
+    if (!m) return null;
+    let h = 0x811c9dc5;
+    for (const ch of m[1]) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+    if (h.toString(36).padStart(4, '0').slice(-4) !== m[2]) return null;
+    const itens = m[1].split('~').map((x) => x.split('-'));
+    if (itens.length > TIME_MAX || itens.some((f) => f.length !== 12 || !/^\d+$/.test(f[0]) || !/^\d+$/.test(f[1]))) return null;
+    const pecas = itens.map((f) => {
+      const id = Number(f[0]), e = especie(id), casa = f[11] === '' ? -1 : Number(f[11]);
+      return { e, nome: e ? e.nome : `#${id}`, nivel: Math.min(20000, Number(f[1])), nvPvp: false, shiny: f[4] === '1', ...(Number.isInteger(casa) && casa >= 0 && casa < 30 ? { casa } : {}) };
+    });
+    return pecas.some((p) => p.e) ? [{ nome: '', pecas }] : null;
   }
   // devolve [time] no formato do lerLuta, ou null se o texto não tem um código válido
   function lerCodigo(txt) {
+    const doSimulador = lerCodigoSimulador(txt);
+    if (doSimulador) return doSimulador;
     const m = String(txt || '').match(/PIM1\.([A-Za-z0-9_-]{4,2000})/);
     if (!m) return null;
     let j;
     try { j = JSON.parse(b64.para(m[1])); } catch (_) { return null; }
     if (!j || !Array.isArray(j.p)) return null;
-    const pecas = j.p.slice(0, TIME_MAX).filter((x) => Array.isArray(x) && Number.isSafeInteger(x[0]) && x[0] > 0).map(([id, nivel, shiny, casa]) => {
+    const pecas = j.p.slice(0, TIME_MAX).filter((x) => Array.isArray(x) && Number.isSafeInteger(x[0]) && x[0] > 0).map(([id, nivel, shiny, casa, nvPvp]) => {
       const e = especie(id);
-      return { e, nome: e ? e.nome : `#${id}`, nivel: Math.min(10000, Math.max(0, Math.round(Number(nivel) || 0))), shiny: shiny === 1, ...(Number.isInteger(casa) && casa >= 0 && casa < 30 ? { casa } : {}) };
+      return { e, nome: e ? e.nome : `#${id}`, nivel: Math.min(20000, Math.max(0, Math.round(Number(nivel) || 0))), nvPvp: nvPvp === 1, shiny: shiny === 1, ...(Number.isInteger(casa) && casa >= 0 && casa < 30 ? { casa } : {}) };
     });
     return pecas.some((p) => p.e) ? [{ nome: String(j.n || '').slice(0, 40), pecas }] : null;
   }
@@ -755,9 +997,9 @@
   }
 
   // ---------- buscar jogador no tracker ----------
-  // Sem nada escrito: o top 100 da temporada. Escrevendo: a busca por nick do tracker. Num jogador: os times que ele usou nas últimas lutas
+  // Sem nada escrito: o ranking até o 2.000º, por posição e elo. Escrevendo: quem está nele e a busca por nick do tracker. Num jogador: os times que ele usou nas últimas lutas
   // e os times de quem ele enfrentou; cada um vai para o adversário ou, achando na caixa, para o seu lado. Casas não vêm no tracker.
-  function abrirJogador() {
+  function abrirJogador(procurar = '') {
     const antes = document.activeElement;
     const api = window.api && window.api.pvpTracker;
     const d = document.createElement('dialog');
@@ -766,8 +1008,9 @@
     d.innerHTML = `<div class="pv-sim-cab"><h3 id="pv-jog-tit">Buscar jogador</h3>
         <button type="button" class="pv-sim-x" data-x="fechar" aria-label="Fechar"><i class="ic ic-x" aria-hidden="true"></i></button></div>
       <form class="pv-jog-form"><input class="pv-campo" type="search" maxlength="30" placeholder="Nick do treinador" aria-label="Nick do treinador" autocomplete="off" /><button type="submit" class="btn pr">Buscar</button></form>
+      <div class="pv-jog-filtros"><label>Elo <select class="pv-campo" data-elo><option value="">Todos</option></select></label><label>A partir da posição <input class="pv-campo" type="number" min="1" max="2000" data-pos placeholder="1" /></label><span data-lidos role="status"></span></div>
       <div class="pv-jog-corpo" aria-live="polite"></div>
-      <p class="pv-colar-nota">Do tracker do jogo: espécie, nível e shiny de cada um, sem as casas. O time entra como o Auto-posicionar do jogo, e a simulação usa a força típica do Ranqueado.</p>`;
+      <p class="pv-colar-nota">Do tracker do jogo: espécie, nível, shiny, vida e Z-Move usado de cada um, sem as casas. De quem já lutou com você neste app, com o mesmo time, entram as casas vistas na luta; os outros entram como o Auto-posicionar do jogo.</p>`;
     const campo = d.querySelector('input');
     const corpo = d.querySelector('.pv-jog-corpo');
     let pedido = 0;
@@ -780,40 +1023,100 @@
       const q = campo.value.trim();
       const meu = ++pedido;
       if (q && q.length < 2) { msg('Escreva pelo menos 2 letras.'); return; }
-      msg(q ? 'Buscando…' : 'Lendo o top 100…');
-      const r = await pedir(q ? 'busca' : 'ranking', q);
+      filtros.hidden = !!q;
+      if (!q) { noRanking = true; desenharRanking(); return; }
+      noRanking = false;
+      // quem está no ranking lido aparece na hora, com a posição; o resto vem da busca do tracker
+      const l = q.toLowerCase();
+      const noTop = ranking.filter((x) => x.nick.toLowerCase().includes(l)).slice(0, 60);
+      if (noTop.length) corpo.innerHTML = `<h4 class="pv-jog-sub">No ranking</h4>${nicks(noTop, true)}`; else msg('Buscando…');
+      const r = await pedir('busca', q);
       if (meu !== pedido) return;
-      if (r.erro) { msg(`Não deu para ler o tracker agora (${r.erro}).`); return; }
-      corpo.innerHTML = (q ? '' : '<h4 class="pv-jog-sub">Top 100 da temporada</h4>') + nicks(r.linhas || [], !q);
+      const resto = (r.linhas || []).filter((x) => !noTop.some((y) => y.nick === x.nick));
+      if (r.erro && !noTop.length) { msg(`Não deu para ler o tracker agora (${r.erro}).`); return; }
+      corpo.innerHTML = noTop.length || resto.length ? (noTop.length ? `<h4 class="pv-jog-sub">No ranking</h4>${nicks(noTop, true)}` : '') + (resto.length ? `<h4 class="pv-jog-sub">${noTop.length ? 'Outros treinadores' : 'Treinadores'}</h4>${nicks(resto, false)}` : '') : nicks([], false);
     }
-    const pecasDe = (l) => l.map(([id, nome, nivel, shiny]) => { const e = especie(id) || acharNome(nome); return { e, nome: e ? e.nome : nome, nivel, shiny: shiny === 1 }; });
+    // o ranking até o 2.000º: 20 páginas do tracker, uma de cada vez; a lista já aparece com a primeira
+    const filtros = d.querySelector('.pv-jog-filtros'), selElo = d.querySelector('[data-elo]'), campoPos = d.querySelector('[data-pos]'), lidos = d.querySelector('[data-lidos]');
+    let ranking = [], noRanking = true, quantos = 100, erroRk = '', eloPedido = '';
+    const nomeElo = (x) => (x ? x.charAt(0).toUpperCase() + x.slice(1) : '');
+    function desenharRanking() {
+      if (!noRanking) return;
+      const pos = Math.max(1, Math.round(Number(campoPos.value)) || 1);
+      const l = ranking.filter((x) => x.posicao >= pos && (!selElo.value || x.rotulo === selElo.value));
+      if (!l.length) { msg(erroRk ? `Não deu para ler o tracker agora (${erroRk}).` : !fimRk ? 'Lendo o ranking…' : 'Ninguém do top 2.000 com esse filtro.'); return; }
+      const rolou = corpo.scrollTop;
+      corpo.innerHTML = nicks(l.slice(0, quantos), true) + (l.length > quantos ? `<button type="button" class="btn" data-mais>Mostrar mais (${fmt(l.length - quantos)})</button>` : '');
+      corpo.scrollTop = rolou;
+    }
+    let fimRk = false;
+    async function lerRanking() {
+      for (let p = 0; p < 20 && d.isConnected; p++) {
+        const t0 = Date.now();
+        const r = await pedir('ranking', String(p));
+        if (!d.isConnected) return;
+        if (r.erro) { erroRk = r.erro; break; }
+        const tem = new Set(ranking.map((x) => x.nick));
+        ranking.push(...(r.linhas || []).filter((x) => !tem.has(x.nick)));
+        const elos = [...new Set(ranking.map((x) => x.rotulo).filter(Boolean))];
+        if (elos.length !== selElo.options.length - 1) { const v = selElo.value; selElo.innerHTML = '<option value="">Todos</option>' + elos.map((x) => `<option value="${esc(x)}">${esc(nomeElo(x))}</option>`).join(''); selElo.value = v; const a = eloPedido && elos.find((x) => x.toLowerCase().startsWith(eloPedido)); if (a) { selElo.value = a; eloPedido = ''; desenharRanking(); } }
+        lidos.textContent = p < 19 ? `Lendo o ranking: ${fmt(ranking.length)} de 2.000` : `${fmt(ranking.length)} treinadores`;
+        // só redesenha enquanto a parte à vista ainda não encheu: não mexe na lista debaixo do mouse
+        if (noRanking && corpo.querySelectorAll('.pv-jog-nick').length < quantos) desenharRanking();
+        if ((r.linhas || []).length < 100) break;
+        if (Date.now() - t0 > 30) await new Promise((ok) => setTimeout(ok, 250));   // já guardada responde na hora e não precisa de espera
+      }
+      fimRk = true;
+      if (eloPedido && !erroRk) { avisar(`Ninguém do top 2.000 está no ${nomeElo(eloPedido)}: a lista mostra todos.`); eloPedido = ''; }
+      if (erroRk) lidos.textContent = ranking.length ? `Lidos ${fmt(ranking.length)} de 2.000: o tracker parou de responder` : '';
+      if (noRanking) desenharRanking();
+    }
+    selElo.addEventListener('change', () => { quantos = 100; desenharRanking(); });
+    campoPos.addEventListener('input', () => { quantos = 100; desenharRanking(); });
+    const pecasDe = (l) => l.map(([id, nome, nivel, shiny]) => { const e = especie(id) || acharNome(nome); return { e, nome: e ? e.nome : nome, nivel, nvPvp: true, shiny: shiny === 1, tid: id }; });
     const timeHTML = (t, i, extra) => `<div class="pv-colar-time pv-jog-time"><div class="pv-colar-cab"><b>${esc(t.nome)}</b><span>${extra || ''}</span></div>
       <div class="pv-colar-pecas">${t.pecas.map((p) => (p.e ? `<span class="pv-colar-pk" title="${esc(p.nome)}${p.nivel ? ` · Nv ${fmt(p.nivel)}` : ''}"><img src="${sprite(p.e.id, p.shiny)}" alt="" />${esc(p.nome)}${p.nivel ? ` <small>${fmt(p.nivel)}</small>` : ''}</span>` : `<span class="pv-colar-pk" title="Espécie que o app não conhece">${esc(p.nome)}</span>`)).join('')}</div>
-      <div class="pv-jog-acoes"><button type="button" class="btn pv-mini" data-meu="${i}"${caixa() ? '' : ' disabled title="Abra a caixa de uma conta para usar"'}>Pôr no seu lado</button><button type="button" class="btn pv-mini pr" data-adv="${i}">Pôr como adversário</button></div></div>`;
+      <div class="pv-jog-acoes"><button type="button" class="btn pv-mini" data-meu="${i}"${caixa() ? '' : ' disabled title="Abra a caixa de uma conta para usar"'}${caixa() ? ' title="Monta no seu lado o mesmo time com os pokémon da sua caixa"' : ''}>Montar com a minha caixa</button><button type="button" class="btn pv-mini" data-vis="${i}" title="Põe no seu lado este time como ele é, só para simular. O seu time fica guardado">Jogar com este time</button><button type="button" class="btn pv-mini pr" data-adv="${i}">Pôr como adversário</button></div></div>`;
     async function mostrarJogador(nick) {
       const meu = ++pedido;
+      noRanking = false; filtros.hidden = true;
       msg(`Lendo ${nick}…`);
       const r = await pedir('jogador', nick);
       if (meu !== pedido) return;
+      if (r.erro === 'sem jogador' && nick === campo.value.trim() && nick.length > 1) { mostrarLista(); return; }   // nick pela metade: mostra quem combina
+      // o time que uma luta sua mostrou, com as casas: vem primeiro, e serve mesmo com o tracker fora do ar
+      const v = vistoDe(r.erro ? nick : r.nick);
+      const visto = v && { nome: r.erro ? nick : r.nick, pecas: v.pks.map((p) => { const e = especie(p.id); return { e, nome: e ? e.nome : p.nome, nivel: p.nivel, nvPvp: true, shiny: p.shiny, hp: p.hp }; }), pronto: true };
+      const vistoHTML = (i) => `<h4 class="pv-jog-sub">Na luta contra você</h4>${timeHTML(visto, i, `casas vistas em ${diaDe(v.em)}`)}`;
+      if (r.erro && visto) { atual = { nick, times: [visto] }; corpo.innerHTML = `<div class="pv-jog-topo"><button type="button" class="btn pv-mini" data-voltar>← Lista</button><b>${esc(nick)}</b><span>${r.erro === 'sem jogador' ? 'O tracker não tem este treinador.' : 'O tracker não respondeu agora.'}</span></div>${vistoHTML(0)}`; return; }
       if (r.erro) { msg(r.erro === 'sem jogador' ? `O tracker não tem o treinador "${nick}".` : `Não deu para ler o tracker agora (${r.erro}).`); return; }
       // os times dele, sem repetir (a mesma espécie em qualquer ordem), do mais usado ao menos usado nas lutas lidas
       const dele = new Map();
       for (const p of r.partidas) {
         const k = p.eu.map((x) => x[0]).sort((a, b) => a - b).join(',');
         if (!k) continue;
-        const t = dele.get(k) || { pecas: pecasDe(p.eu), n: 0, v: 0 };
+        const t = dele.get(k) || { pecas: pecasDe(p.eu), n: 0, v: 0, em: p.em };
         t.n++; if (p.venci) t.v++;
         dele.set(k, t);
       }
       const usados = [...dele.values()].sort((a, b) => b.n - a.n);
       const lutas = r.partidas.filter((p) => p.ele.length).slice(0, 10);
-      atual = { nick: r.nick, times: [...usados.map((t) => ({ nome: r.nick, pecas: t.pecas })), ...lutas.map((p) => ({ nome: p.op || 'Oponente', pecas: pecasDe(p.ele) }))] };
+      atual = { nick: r.nick, times: [...usados.map((t) => ({ nome: r.nick, pecas: t.pecas, em: t.em, lado: 'eu' })), ...lutas.map((p) => ({ nome: p.op || 'Oponente', pecas: pecasDe(p.ele), em: p.em, lado: 'ele' })), ...(visto ? [visto] : [])] };
       const rk = r.rank;
       const hora = (s) => { const t = new Date(s); return Number.isNaN(t.getTime()) ? '' : t.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
       corpo.innerHTML = `<div class="pv-jog-topo"><button type="button" class="btn pv-mini" data-voltar>← Lista</button><b>${esc(r.nick)}</b>
           <span>${rk.posicao ? `${fmt(rk.posicao)}º · ` : ''}${rk.rotulo ? `${esc(rk.rotulo.charAt(0).toUpperCase() + rk.rotulo.slice(1))} · ` : ''}${fmt(rk.pontos)} pts${rk.partidas ? ` · ${pc(rk.winrate)} de vitórias em ${fmt(rk.partidas)} lutas` : ''}</span></div>`
+        + (visto ? vistoHTML(atual.times.length - 1) : '')
         + (usados.length ? `<h4 class="pv-jog-sub">Times de ${esc(r.nick)} <small>nas últimas ${fmt(r.partidas.length)} lutas</small></h4>${usados.map((t, i) => timeHTML(atual.times[i], i, `${t.n} ${t.n === 1 ? 'luta' : 'lutas'}, ${t.v} ${t.v === 1 ? 'vitória' : 'vitórias'}`)).join('')}` : '<p class="pv-jog-msg">Nenhuma luta recente no tracker.</p>')
         + (lutas.length ? `<h4 class="pv-jog-sub">Quem ${esc(r.nick)} enfrentou</h4>${lutas.map((p, i) => timeHTML(atual.times[usados.length + i], usados.length + i, `${p.venci ? 'perdeu' : 'venceu'} · ${hora(p.em)}`)).join('')}` : '');
+    }
+    // a vida de cada um e o Z-Move que usou, da luta de onde o time saiu; sem ela, o time entra com a força típica do Ranqueado
+    async function comVida(t) {
+      if (t.pronto) return t.pecas;
+      const l = t.em ? await pedir('partida', `${atual.nick}|${t.em}`) : { erro: 'sem luta' };
+      const lado = !l.erro && l[t.lado];
+      if (!lado) { avisar('Não deu para ler a vida deste time no tracker. A simulação usa a força típica do Ranqueado.'); return t.pecas; }
+      return t.pecas.map((p, i) => (p.e && lado[i] && lado[i].id === p.tid && lado[i].hp > 0 ? { ...p, nivel: lado[i].nivel || p.nivel, hp: lado[i].hp, z: lado[i].z } : p));
     }
     let timer = 0;
     campo.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(mostrarLista, 350); });
@@ -823,16 +1126,23 @@
       if (b.dataset.x === 'fechar') { d.close(); return; }
       if (b.dataset.nick) { mostrarJogador(b.dataset.nick); return; }
       if (b.hasAttribute('data-voltar')) { mostrarLista(); return; }
-      const t = atual && atual.times[Number(b.dataset.adv ?? b.dataset.meu)];
+      if (b.hasAttribute('data-mais')) { quantos += 200; desenharRanking(); return; }
+      const t = atual && atual.times[Number(b.dataset.adv ?? b.dataset.vis ?? b.dataset.meu)];
       if (!t) return;
-      if (b.dataset.adv != null) { d.close(); porTimeNoAdv(t.nome, t.pecas); }
+      if (b.dataset.adv != null || b.dataset.vis != null) { const por = b.dataset.vis != null ? porVisita : porTimeNoAdv; b.disabled = true; b.textContent = 'Lendo a vida de cada um…'; comVida(t).then((pecas) => { if (d.open) { d.close(); por(t.nome, pecas); } }); }
       else if (porNoMeuLado(t.pecas, t.nome)) d.close();
     });
     d.addEventListener('close', () => { pedido++; d.remove(); if (antes && antes.isConnected) antes.focus(); });
     document.body.appendChild(d);
     d.showModal();
     campo.focus();
+    // vindo do alto da tela: um número é a posição, o nome de um elo filtra por ele, e o resto é nick
+    const pos = procurar.match(/^#?(\d{1,4})\s*[ºo°]?$/), elo = procurar.toLowerCase();
+    if (pos) campoPos.value = String(Math.min(2000, Math.max(1, Number(pos[1]))));
+    else if (procurar && !/^(challenger|gr[aã]o[- ]?mestre|mestre|diamante|platina|ouro|prata|bronze)(\s+[ivx]+)?$/.test(elo)) campo.value = procurar;
+    else if (procurar) eloPedido = elo.normalize('NFD').replace(/[\u0300-\u036f-]/g, '').replace('grao mestre', 'graomestre');
     mostrarLista();
+    lerRanking();
   }
 
   // ---------- análise ----------
@@ -932,12 +1242,12 @@
     const filtrados = c ? c.lista.filter(passa) : [];
     const deFora = c && c.fora ? c.fora.filter(passa) : [];
     $('#pv-caixa-sub').textContent = !c ? ''
-      : `${filtrados.length < c.lista.length ? `${fmt(filtrados.length)} de ` : ''}${fmt(c.lista.length)} pokémon, por poder na luta${c.nivel && c.nivel < c.nivelMin ? `. O PvP do jogo abre no nível ${fmt(c.nivelMin)} de treinador: esta conta está no ${fmt(c.nivel)}` : ''}`;
+      : `${filtrados.length < c.lista.length ? `${fmt(filtrados.length)} de ` : ''}${fmt(c.lista.length)} pokémon, por poder na luta${S.gin ? `. Só os do tipo ${NOME_TIPO[S.gin.tipo] || ''}${c.noutro ? `; ${fmt(c.noutro)} já defende${c.noutro > 1 ? 'm' : ''} outro ginásio` : ''}` : ''}${c.nivel && c.nivel < c.nivelMin ? `. O PvP do jogo abre no nível ${fmt(c.nivelMin)} de treinador: esta conta está no ${fmt(c.nivel)}` : ''}`;
     const linhaPk = (p) => {
       const no = S.ordem.includes(p.uid);
       const f = p.fora ? foraDe(p.uid) : null;
       const info = `<span class="pv-poder">Poder ${fmt(p.poder)}</span><span>Nv ${fmt(p.nivel)}</span>${f ? `<span>IV ${Object.values(f.ivs).reduce((s, v) => s + v, 0)}</span>` : ''}${p.apelido ? `<span>“${esc(p.apelido)}”</span>` : ''}`;
-      const dica = no ? 'Já está no time' : 'Arraste para uma casa, ou clique aqui e depois na casa. Enter ou duplo clique põe no time.';
+      const dica = no ? 'Já está no time' : 'Clique para pôr no time (ou no lugar de quem está escolhido), ou arraste para uma casa.';
       return `<div class="pv-pk${p.fora ? ' fora' : ''}${no ? ' no-time' : ''}${S.escolhido === p.uid && !no ? ' sel' : ''}" data-uid="${p.uid}" draggable="${!no}" tabindex="0" role="button" aria-pressed="${S.escolhido === p.uid}"
         title="${p.fora ? `Pokémon de fora: não está na sua conta, é só para testar. ${dica}` : dica}">
         <img class="pv-spr" src="${sprite(p.id, p.shiny)}" alt="" loading="lazy" />
@@ -948,7 +1258,7 @@
         ${alcP(p)}</div>`;
     };
     const linhas = filtrados.slice(0, MAX_CAIXA).map(linhaPk);
-    if (c && !filtrados.length) linhas.push(`<p class="pv-mais">${c.lista.length ? 'Nenhum pokémon da conta neste filtro.' : 'Esta conta não tem pokémon.'}</p>`);
+    if (c && !filtrados.length) linhas.push(`<p class="pv-mais">${c.lista.length ? 'Nenhum pokémon da conta neste filtro.' : S.gin ? 'Nenhum pokémon livre deste tipo na conta.' : 'Esta conta não tem pokémon.'}</p>`);
     if (filtrados.length > MAX_CAIXA) linhas.push(`<p class="pv-mais">e mais ${fmt(filtrados.length - MAX_CAIXA)}: use a busca ou o filtro de alcance.</p>`);
     // os pokémon de fora ficam num grupo recolhível no fim, separados dos da conta
     if (deFora.length) {
@@ -1039,7 +1349,36 @@
       const meusAlc = meus.filter((m) => deles.some((x) => dist(m.pos, x.pos) <= alcValido(m.p.alc))).length;
       const delesAlc = deles.filter((x) => meus.some((m) => dist(x.pos, m.pos) <= alcValido(x.p.alc))).length;
       dica.innerHTML = `No começo, antes de andar: <b>${meusAlc} de ${meus.length}</b> do seu lado já alcançam alguém, e <b>${delesAlc} de ${deles.length}</b> do adversário já alcançam você. Clique numa peça para ver quem ela pega.`;
-    } else dica.textContent = S.ordem.length ? 'Clique num pokémon do tabuleiro para ver até onde ele alcança.' : 'Arraste um pokémon da caixa para uma casa da sua metade, ou clique nele e depois na casa. Até 5.';
+    } else dica.textContent = S.ordem.length ? 'Clique num pokémon do tabuleiro para ver até onde ele alcança.' : 'Clique em Escolher da caixa para montar o seu time. Até 5.';
+  }
+
+  // um card de pokémon, dos dois times. n: a posição dele em PvpTela.luta(), para a barra de vida acompanhar a luta animada
+  const cardHTML = ({ lado, n, id, shiny, nome, sel, dado, sub, tipos, alc, acoes }) => `<div class="pv-cd${sel ? ' sel' : ''}" data-lado="${lado}"${n == null ? '' : ` data-n="${n}"`}>
+      <button type="button" class="pv-cd-abre" ${dado} draggable="true" aria-pressed="${!!sel}"><img src="${sprite(id, shiny)}" alt="" /><span class="pv-cd-txt"><b>${esc(nome)}${shiny ? ' <i class="pv-cd-sh" title="Shiny">★</i>' : ''}</b><small>${sub}</small><span class="pv-tipos">${tiposHTML(tipos)}${alc}</span></span></button>
+      ${acoes}<span class="pv-cd-vida" aria-hidden="true"><i></i></span></div>`;
+  function desenharMeus() {
+    const n = new Map(meusNoTab().map((x, i) => [x.p.uid, i]));
+    const cards = S.ordem.map(pk).filter(Boolean).map((p) => cardHTML({ lado: 0, n: n.get(p.uid), id: p.id, shiny: p.shiny, nome: p.nome, sel: S.escolhido === p.uid, dado: `data-uid="${p.uid}" title="${p.visita ? 'Mostra até onde ele alcança' : 'Abre a caixa para trocar por outro'}"`,
+      sub: p.visita ? `${p.nivel ? `Nv ${fmt(p.nivel)}` : 'Sem nível'}${p.hp ? ' · vida real' : ''}` : `Nv ${fmt(p.nivel)} · poder ${fmt(p.poder)}`, tipos: p.tipos, alc: alcP(p),
+      acoes: `<button type="button" class="pv-tira" data-tira="${p.uid}" title="Tirar do time" aria-label="Tirar ${esc(p.nome)} do time"><i class="ic ic-x" aria-hidden="true"></i></button>` }));
+    if (!S.visita) for (let k = cards.length; k < TIME_MAX; k++) cards.push('<button type="button" class="pv-cd vaga" data-vaga><i class="ic ic-plus" aria-hidden="true"></i>Escolher da caixa</button>');
+    $('#pv-meus').innerHTML = cards.join('');
+    const v = S.visita, faixa = $('#pv-visita');
+    faixa.hidden = !v;
+    if (v) faixa.querySelector('span').innerHTML = `Time de <b>${esc(v.nome)}</b>, só para simular.${v.vistas ? ` Casas vistas na luta de ${diaDe(v.vistas)}.` : ''}`;
+    $('#pv-aplicar').hidden = !!v;
+    $('#pv-sec-caixa').closest('.pv-sec').hidden = !!v;
+    // o que um clique na caixa faz agora
+    const troca = S.escolhido != null && S.ordem.includes(S.escolhido) ? pk(S.escolhido) : null;
+    $('#pv-caixa-modo').textContent = troca ? `Clique em quem entra no lugar de ${troca.nome}.` : S.ordem.length < TIME_MAX ? 'Clique para pôr no time, ou arraste para uma casa.' : 'Time completo: clique num dos seus para trocar.';
+  }
+  // a caixa abre do lado, por cima da coluna do seu time; o tabuleiro continua à vista
+  function abrirCaixa(sim, foco) {
+    const g = $('#pv-caixa-gav');
+    if (g.hidden === !sim) return;
+    g.hidden = !sim;
+    if (sim && foco) $('#pv-busca').focus({ preventScroll: true });
+    if (!sim && foco) { const c = $('#pv-meus .pv-cd.sel .pv-cd-abre') || $('#pv-meus button'); if (c) c.focus(); }
   }
 
   function desenharAdv() {
@@ -1049,33 +1388,29 @@
     $('#pv-adv-copiar').hidden = !a.pecas.length;
     const sel = $('#pv-adv-form');
     sel.hidden = !a.pecas.length;
-    sel.innerHTML = (a.formacao ? '' : '<option value="" selected>Arrastada à mão</option>') + FORMACOES.map((f) => `<option value="${f.id}"${f.id === a.formacao ? ' selected' : ''}>${esc(f.nome)}</option>`).join('');
-    $('#pv-adv-meta').disabled = !META().length;
+    const vistas = nasVistas(), selo = $('#pv-adv-selo');
+    selo.hidden = !a.pecas.length;
+    selo.classList.toggle('visto', vistas);
+    selo.textContent = vistas && a.vistas.podio ? 'Casas do pódio' : vistas ? `Casas vistas na luta de ${diaDe(a.vistas.em)}` : a.formacao ? 'Casas prováveis' : 'Casas escolhidas por você';
+    selo.title = vistas ? a.vistas.podio ? 'As casas que o jogo mostra deste time.' : 'Onde este jogador pôs cada um na última luta contra você. Ele pode ter mudado depois.' : a.formacao ? `O ${S.gin ? 'pódio' : 'tracker'} não mostra as casas: valem as do Auto-posicionar do jogo.` : '';
+    sel.innerHTML = (temVistas() ? `<option value="vistas"${vistas ? ' selected' : ''}>Vistas na luta</option>` : '') + (a.formacao || vistas ? '' : '<option value="" selected>Arrastada à mão</option>') + FORMACOES.map((f) => `<option value="${f.id}"${f.id === a.formacao ? ' selected' : ''}>${esc(f.nome)}</option>`).join('');
+    $('#pv-adv-pronto').querySelector('optgroup').disabled = !META().length;
     const forca = $('#pv-adv-forca');
-    forca.hidden = !a.pecas.length;
+    forca.hidden = !a.pecas.length || !!S.gin;
     forca.querySelectorAll('[data-forca]').forEach((b) => { const on = b.dataset.forca === (a.balanco || 'jogo'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-    const chips = a.pecas.map((p) => `<span class="pv-adv-chip${S.escolhidoAdv === p.k ? ' sel' : ''}"${p.fora ? ` title="Pokémon de fora: Nv ${fmt(p.nivel)}, com os status montados em Pokémon de fora"` : ''}><img src="${sprite(p.id, p.shiny)}" alt="" />${esc(p.nome)}${p.fora ? '<span class="pv-tag pv-tag-fora">de fora</span>' : ''}${alcP(p)}${p.fora ? `<button type="button" class="pv-tira" data-adv-edita="${p.fora}" title="Mudar nível e status" aria-label="Mudar nível e status de ${esc(p.nome)}"><i class="ic ic-adjustments" aria-hidden="true"></i></button>` : ''}<button type="button" class="pv-tira" data-adv-tira="${p.k}" title="Tirar do time adversário" aria-label="Tirar ${esc(p.nome)} do time adversário"><i class="ic ic-x" aria-hidden="true"></i></button></span>`);
-    const caixaChips = $('#pv-adv-pecas');
-    caixaChips.querySelectorAll('.pv-adv-chip').forEach((x) => x.remove());
-    caixaChips.insertAdjacentHTML('afterbegin', chips.join(''));
+    const n = new Map(delesNoTab().map((x, i) => [x.p.k, i]));
+    $('#pv-deles').innerHTML = a.pecas.map((p) => cardHTML({ lado: 1, n: n.get(p.k), id: p.id, shiny: p.shiny, nome: p.nome, sel: S.escolhidoAdv === p.k, dado: `data-adv="${p.k}"`,
+      sub: `${p.nivel ? `Nv ${fmt(p.nivel)}` : 'Sem nível'}${p.hp ? ' · vida real' : ''}${p.poder ? ` · poder ${fmt(p.poder)}` : ''}${p.fora ? ' · de fora' : ''}`, tipos: p.tipos, alc: alcP(p),
+      acoes: `${p.fora ? `<button type="button" class="pv-tira" data-adv-edita="${p.fora}" title="Muda o nível e os status" aria-label="Editar ${esc(p.nome)}"><i class="ic ic-adjustments" aria-hidden="true"></i></button>` : ''}<button type="button" class="pv-tira" data-adv-tira="${p.k}" title="Tirar do adversário" aria-label="Tirar ${esc(p.nome)} do adversário"><i class="ic ic-x" aria-hidden="true"></i></button>` })).join('')
+      + (a.pecas.length ? '' : `<p class="pv-vazio-txt">${S.gin ? (S.gin.lendo ? 'Lendo o pódio…' : 'Ninguém para enfrentar neste ginásio.') : 'Procure um treinador lá em cima, use os 5 do meta ou escreva uma espécie.'}</p>`);
     $('#pv-adv-busca').hidden = a.pecas.length >= TIME_MAX;
     $('#pv-adv-status').hidden = a.pecas.length >= TIME_MAX;
   }
 
-  // miniatura de cada formação com o time de agora (ou um time de exemplo: 2 de perto e 3 atiradores)
-  const EXEMPLO = { x1: 1, x2: 1, x3: 2, x4: 3, x5: 4 };
+  // o ponto de partida; as outras posições vêm das estratégias, em Melhorar meu time
   function desenharFormacoes() {
-    const ordem = S.ordem.filter((u) => pk(u));
-    const usa = ordem.length ? { ordem, alc: alcU } : { ordem: Object.keys(EXEMPLO), alc: (k) => EXEMPLO[k] };
-    $('#pv-form').innerHTML = FORMACOES.map((f) => {
-      const casas = montarCasas(usa.ordem, usa.alc, {}, f.id);
-      const ocup = new Map(Object.entries(casas).map(([u, c]) => [c, usa.alc(isNaN(u) ? u : Number(u))]));
-      const cel = CASAS.map((c) => { const a = ocup.get(c.casa); return `<i style="grid-column:${c.cx - 10};grid-row:${c.fileira + 1}"${a ? ` class="${a === 1 ? 'perto' : 'longe'}"` : ''}></i>`; }).join('');
-      const on = f.id === S.formacao;
-      return `<button type="button" class="pv-fcard${on ? ' on' : ''}" data-f="${f.id}" aria-pressed="${on}" title="${esc(f.desc)}"><span class="pv-fmini" aria-hidden="true">${cel}</span><span>${esc(f.nome)}</span></button>`;
-    }).join('');
-    const atual = FORM[S.formacao];
-    $('#pv-form-desc').innerHTML = atual ? `<b>${esc(atual.nome)}:</b> ${esc(atual.desc)}` : 'Posição feita à mão. Escolha uma formação para reorganizar o time, ou Espelhar para virar de lado.';
+    const on = S.formacao === 'jogo';
+    $('#pv-form').innerHTML = `<button type="button" class="btn pv-mini${on ? ' on' : ''}" data-f="jogo" aria-pressed="${on}" title="${esc(FORM.jogo.desc)}"${S.ordem.length ? '' : ' disabled'}>Como o jogo</button>`;
   }
 
   // ---------- coluna da direita: 4 cards que recolhem (Seu time, Contra o adversário, Da sua caixa, Do meta) ----------
@@ -1156,7 +1491,7 @@
     const linhas = A.time.map((p) => {
       const casa = CASAS[S.casas[p.uid]];
       return `<div class="pv-membro"><img class="pv-spr-p" src="${sprite(p.id, p.shiny)}" alt="" />
-      <div style="min-width:0"><div class="nome">${esc(p.nome)} ${pasHTML(p.nome)}</div><div class="poder">Poder ${fmt(p.poder)}${casa ? ` · ${casa.fileira + 1}ª fileira` : ''}</div></div>
+      <div style="min-width:0"><div class="nome">${esc(p.nome)} ${pasHTML(p.nome)}</div><div class="poder">${p.visita ? `Nv ${fmt(p.nivel)}` : `Poder ${fmt(p.poder)}`}${casa ? ` · ${casa.fileira + 1}ª fileira` : ''}</div></div>
       ${alcP(p)}<button type="button" class="pv-tira" data-tira="${p.uid}" title="Tirar do time" aria-label="Tirar ${esc(p.nome)} do time"><i class="ic ic-x" aria-hidden="true"></i></button></div>`;
     });
     const livres = TIME_MAX - A.time.length;
@@ -1178,7 +1513,6 @@
     const fora = A.time.filter((p) => { const b = bstDe(p); return b != null && b > 500; }).map((p) => p.nome);
     if (fora.length && pas.some((y) => y.x.id === 'rain')) avisos.push([`Rain Dance ignora ${lista(fora)}`, 'BST acima de 500, mega ou espécie que tem mega.']);
     if (fora.length && pas.some((y) => y.x.id === 'recover')) avisos.push([`Recover ignora ${lista(fora)}`, 'BST acima de 500, mega ou espécie que tem mega: não cura nem aciona.']);
-    if (pas.length && !passivasValendo()) avisos.push(['No Ranqueado só a partir de 29/11', 'No Treinamento e no Amistoso já valem; no Ranqueado, torneios e Ginásio, a partir de 29/11.']);
     const aviso = ([t, d]) => {
       const k = `av:${t}`;
       const ab = abertas.has(k);
@@ -1191,10 +1525,10 @@
       ? `<div class="pv-blk"><h3>Fraquezas <small>(tipos que acertam 2 ou mais com ×2)</small></h3>
           <div class="pv-chips">${A.fq.slice(0, 4).map((x) => { const quem = lista(x.fracos.map((p) => `${p.nome}${x.x4.includes(p) ? ' (×4)' : ''}`)); return `<span class="pv-fq-chip" role="img" aria-label="${esc(`${NOME_TIPO[x.t]} acerta ${x.fracos.length} com ×2: ${quem}`)}" title="${esc(quem)}">${tipoHTML(x.t)}<b>${x.fracos.length}</b></span>`; }).join('')}</div></div>`
       : (A.time.length >= 2 ? '<div class="pv-blk"><h3>Fraquezas</h3><span class="pv-ok-txt">Nenhuma repetida</span></div>' : '');
-    $('#pv-resumo').innerHTML = `<div class="pv-num"><b>${fmt(poder)}</b><span>de poder somado · ${A.time.length} de 5 no time</span></div>
+    $('#pv-resumo').innerHTML = `<div class="pv-num">${S.visita ? `<b>${A.time.length} de 5</b><span>no time de ${esc(S.visita.nome)}</span>` : `<b>${fmt(poder)}</b><span>de poder somado · ${A.time.length} de 5 no time</span>`}</div>
       <div class="pv-barra-l"><div class="pv-barra" aria-hidden="true">${barra}</div><div class="pv-legenda"><span><i class="perto"></i>${A.perto} de perto</span><span><i class="longe"></i>${A.longe} de longe</span></div></div>
       ${pasBloco}${fq}`;
-    resumo('#pv-res-time', A.time.length ? `${A.time.length}/5 · ${fmt(poder)}` : 'vazio');
+    resumo('#pv-res-time', A.time.length ? `${A.time.length}/5${S.visita ? '' : ` · ${fmt(poder)}`}` : 'vazio');
   }
 
   // contra o adversário do tabuleiro: as bordas do tabuleiro já mostram o confronto; aqui ficam só os que pedem atenção
@@ -1217,7 +1551,7 @@
         tags: da.length ? [acertamTxt(da.length)] : [],
         ruins: [...(da.length ? [] : ['Ninguém acerta ele com ×2']), ...(leva.length ? [`Acerta ${leva.length} dos seus com ×2`] : [])],
         detalhe: [da.length ? [`Acertam ele com ×2: ${nomes(da)}`] : ['Ninguém do seu time acerta ele com ×2', true], ...(leva.length ? [[`Ele acerta com ×2: ${nomes(leva)}`, true]] : [])],
-        sub: e.nivel ? `Nv ${fmt(e.nivel)}` : '',
+        sub: e.nivel ? `Nv ${fmt(e.nivel)}${e.nvPvp ? ' no PvP' : ''}${e.hp ? ` · ${fmt(e.hp)} de vida` : ''}` : '',
       })).join('') + (resto ? `<p class="pv-vazio-txt">${atencao.length ? `Os outros ${resto}` : `Os ${resto}`}: você acerta com ×2 e nenhum pega 2 dos seus. As bordas do tabuleiro mostram quem acerta quem.</p>` : ''));
   }
 
@@ -1295,7 +1629,7 @@
       const cands = [];
       const vistos = new Set();
       for (const m of META().slice(0, 60)) {
-        if (tenho.has(m.id) || vistos.has(m.id) || !alcDaEspecie(m.id)) continue;
+        if (tenho.has(m.id) || vistos.has(m.id) || !doTipoAqui(m) || !alcDaEspecie(m.id)) continue;
         vistos.add(m.id);
         cands.push({ id: m.id, nome: m.nome, tipos: m.tipos, alc: alcDaEspecie(m.id), poder: 0 });
       }
@@ -1324,7 +1658,9 @@
       return;
     }
     const A = analisar();
-    desenharCaixa(); desenharTabuleiro(); desenharAdv(); desenharSalvos(); desenharFormacoes(); desenharTime(A); desenharContra(A); desenharSugestoes(A, desenharTrocas(A)); aplicarRecolher();
+    desenharGin(); desenharCaixa(); desenharTabuleiro(); desenharAdv(); desenharSalvos(); desenharFormacoes(); desenharTime(A); desenharContra(A); desenharSugestoes(A, desenharTrocas(A)); desenharMeus(); aplicarRecolher();
+    if (!S.ordem.length && c && !S.caixaVista && !S.gin) { S.caixaVista = true; abrirCaixa(true); }   // time vazio: a caixa já aparece aberta
+    if (window.PvpSimular && window.PvpSimular.mudou) window.PvpSimular.mudou();
   }
 
   // ---------- desenho: Meta da semana ----------
@@ -1333,7 +1669,7 @@
     const e = $('#pv-meta-estado');
     e.classList.toggle('aviso', !!S.metaErro);
     e.textContent = S.metaCarregando ? 'Baixando o meta do tracker do jogo…' : S.metaErro
-      || (S.meta ? `${S.meta.temporadas && S.meta.temporadas.length ? '' : `Semana de ${dataCurta(S.meta.temporada)} · `}${fmt(S.meta.total)} espécies jogadas · ${mi(S.meta.amostra)} de entradas · baixado às ${new Date(S.meta.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · clique no título de uma coluna para ordenar` : '');
+      || (S.meta ? `${S.meta.temporadas && S.meta.temporadas.length ? '' : `Semana de ${dataCurta(S.meta.temporada)} · `}${fmt(S.meta.total)} espécies jogadas · ${mi(S.meta.amostra)} de entradas · baixado às ${new Date(S.meta.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${S.metaVer === 'tabela' ? ' · clique no título de uma coluna para ordenar' : ''}` : '');
   }
   function papelDe(m) {
     if (m.dano < 3000 && m.rec < 5000) return 'Pouco impacto';
@@ -1341,8 +1677,71 @@
     if (m.rec >= m.dano * 1.2 && m.rec >= 9000) return 'Tanque';
     return 'Equilíbrio';
   }
+  // os filtros de tipo, dono e nome valem para as quatro visões; não mudam a nota nem a faixa de ninguém
+  const ehMega = (m) => /^(mega|primal)\s/i.test(m.nome);
+  function tenhoDoMeta() {
+    const c = caixaToda(); if (!c) return () => '';
+    const ids = new Set(c.lista.map((p) => p.id)), nomes = new Set(c.lista.map((p) => chave(p.nome)));
+    const semMega = (n) => String(n).replace(/^(mega|primal)\s+/i, '');
+    // da Mega, o que se tem na caixa é a espécie: "Mega Charizard X" conta como tida por quem tem um Charizard
+    return (m) => (ids.has(m.id) ? 'sim' : ehMega(m) && (nomes.has(chave(semMega(m.nome))) || nomes.has(chave(semMega(m.nome).replace(/\s+[xyz]$/i, '')))) ? 'base' : '');
+  }
+  function passaMeta(tenho) {
+    const q = chave(S.metaBusca), tenhoCaixa = !!caixaToda();
+    return (m) => (!S.metaAlc || alcDaEspecie(m.id) === S.metaAlc) && (!S.metaTipo || m.tipos.includes(S.metaTipo))
+      && (S.metaQuem !== 'semmega' || !ehMega(m)) && (S.metaQuem !== 'tenho' || !tenhoCaixa || !!tenho(m))
+      && (!q || chave(m.nome).includes(q) || chave((passiva(m.nome) || {}).nome).includes(q));
+  }
+  const usoTxt = (u) => pct(u, u < 0.1 ? (u < 0.01 ? 2 : 1) : 0);
+  function cartaMeta(m, tenho, linha1) {
+    const t = tenho(m), pas = passiva(m.nome);
+    const dica = `${m.nome}: ${usoTxt(m.uso)} dos times, ${pct(m.wr)} de vitórias em ${mi(m.partidas)} partidas, ${fmt(m.dano)} de dano e ${fmt(m.rec)} recebido por entrada, ${fmt2(m.abates)} abates.${pas ? ` Passiva ${pas.nome}.` : ''}${t === 'sim' ? ' Você tem na caixa.' : t ? ' Você tem a espécie na caixa; falta a Mega Evolução.' : ''} Abre a Pokédex.`;
+    return `<div class="pv-mt${t ? ' tenho' : ''}"><button type="button" class="pv-mt-abre" data-dex="${m.id}" title="${esc(dica)}"><img src="${sprite(m.id)}" alt="" loading="lazy" /><b>${esc(m.nome)}</b>
+      <span class="pv-mt-tp" role="img" aria-label="${m.tipos.map((x) => NOME_TIPO[x] || x).join(' e ')}">${m.tipos.map((x) => `<i style="background:${COR[x] || 'var(--sup-3)'}"></i>`).join('')}</span><small class="u">${linha1}</small><small>${pct(m.wr)} vitórias</small>${t ? `<span class="pv-mt-tem">${t === 'sim' ? 'Tenho' : 'Tenho a base'}</span>` : ''}</button>
+      <button type="button" class="pv-tira pv-mt-mais" data-adv-add="${m.id}" title="Pôr no time adversário do tabuleiro (Montar time)" aria-label="Pôr ${esc(m.nome)} no time adversário"><i class="ic ic-plus" aria-hidden="true"></i></button></div>`;
+  }
+  const COMO = {
+    tier: 'A nota junta vitórias (50%), uso (20%), dano causado e recebido (15%) e abates (15%), entre as 200 espécies mais usadas da faixa de rank. S+ são as 3% de maior nota. O uso mostra quem você mais enfrenta, não quem é mais forte.',
+    alta: 'Quem mais cresceu em uso da semana anterior para esta, sem vencer menos que a espécie do meio da faixa.',
+    promessas: 'Até 1% dos times usa, ainda não está em S+ nem S, e vence mais que a espécie do meio da faixa. Com poucos usuários, parte da vitória pode ser mérito de quem joga.',
+  };
+  function desenharCartasMeta() {
+    const alvo = $('#pv-meta-tiers'), PM = window.PvpMeta, linhas = META();
+    const recado = (t) => { alvo.innerHTML = `<p class="pv-card pv-mt-vazio">${esc(t)}</p>`; };
+    if (!linhas.length) { recado(S.metaCarregando ? 'Baixando…' : (S.metaErro || 'Sem dados.')); return; }
+    const tenho = tenhoDoMeta(), passa = passaMeta(tenho), todas = [...linhas, ...(S.meta.mais || [])], am = S.meta.amostra;
+    const nada = 'Nenhuma espécie com estes filtros.';
+    if (S.metaVer === 'tier') {
+      const l = PM.tierList(linhas, am).filter(passa);
+      if (!l.length) { recado(nada); return; }
+      alvo.innerHTML = PM.TIERS.map((t) => {
+        const d = l.filter((m) => m.tier === t);
+        return d.length ? `<section class="pv-tier" data-tier="${t}" aria-label="Tier ${t}"><h2>${t}</h2><div class="pv-mts">${d.map((m) => cartaMeta(m, tenho, `${usoTxt(m.uso)} dos times`)).join('')}</div></section>` : '';
+      }).join('');
+      return;
+    }
+    let l;
+    if (S.metaVer === 'alta') {
+      const a = S.metaAntes && S.metaAntes.chave === `${S.meta.temporada}|${S.meta.faixa}` ? S.metaAntes : null;
+      if (!a || a.lendo) { recado('Baixando a semana anterior…'); return; }
+      if (a.erro) { recado(a.erro); return; }
+      l = PM.emAlta(todas, am, a.linhas, a.amostra);
+    } else l = PM.promessas(todas, am, new Set(PM.tierList(linhas, am).filter((m) => m.tier[0] === 'S').map((m) => m.id)));
+    const v = l.filter(passa);
+    if (!v.length) { recado(l.length ? nada : 'Nenhuma espécie nesta situação nesta semana.'); return; }
+    alvo.innerHTML = `<div class="pv-mts solto">${v.map((m) => cartaMeta(m, tenho, S.metaVer === 'alta' ? `${m.novo ? 'mais de ' : ''}+${pct(m.sobe, 0)} de uso` : `${usoTxt(m.uso)} dos times`)).join('')}</div>`;
+  }
+  async function mostrarMeta() {
+    desenharMeta();
+    if (S.metaVer === 'alta' && S.meta) { const p = carregarMetaAntes(); desenharCartasMeta(); await p; if (S.metaVer === 'alta') desenharMeta(); }
+  }
   function desenharMeta() {
     desenharMetaEstado();
+    const tabela = S.metaVer === 'tabela';
+    document.querySelectorAll('#pv-m-ver button').forEach((b) => { const on = b.dataset.ver === S.metaVer; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    $('#pv-meta-como').textContent = COMO[S.metaVer] || ''; $('#pv-meta-como').hidden = tabela;
+    $('#pv-meta-tabela').hidden = !tabela; $('#pv-meta-tiers').hidden = tabela;
+    const op = $('#pv-m-quem option[value="tenho"]'); op.disabled = !caixaToda(); op.textContent = caixaToda() ? 'Só os que tenho' : 'Só os que tenho (entre numa conta)';
     document.querySelectorAll('#pv-faixa button').forEach((b) => { const on = b.dataset.f === S.faixa; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     const sel = $('#pv-temporada');
     const temps = (S.meta && S.meta.temporadas) || [];
@@ -1354,9 +1753,10 @@
       th.setAttribute('aria-sort', on ? (dir < 0 ? 'descending' : 'ascending') : 'none');
       th.classList.toggle('on', on); th.classList.toggle('sobe', on && dir > 0);
     });
-    const linhas = META();
+    if (!tabela) { desenharCartasMeta(); return; }
+    const linhas = META(), passa = passaMeta(tenhoDoMeta());
     const max = linhas.length ? Math.max(...linhas.map((m) => m.partidas)) : 1;
-    const vis = linhas.map((m, i) => ({ m, i, alc: alcDaEspecie(m.id) })).filter((x) => !S.metaAlc || x.alc === S.metaAlc)
+    const vis = linhas.map((m, i) => ({ m, i, alc: alcDaEspecie(m.id) })).filter((x) => passa(x.m))
       .sort((a, b) => dir * ((a.m[col] || 0) - (b.m[col] || 0)) || a.i - b.i);
     $('#pv-meta-linhas').innerHTML = vis.length ? vis.map(({ m, i, alc }) => {
       const wr = m.wr >= 0.52 ? 'pv-bom' : m.wr <= 0.48 ? 'pv-ruim' : '';
@@ -1366,13 +1766,15 @@
         <td class="n"><div class="pv-uso"><i style="--p:${((m.partidas / max) * 100).toFixed(1)}%"></i>${mi(m.partidas)}</div></td>
         <td class="n ${wr}">${pct(m.wr)}</td><td class="n">${fmt(m.dano)}</td><td class="n">${fmt(m.rec)}</td><td class="n">${fmt2(m.abates)}</td><td class="n">${pct(m.sob, 0)}</td>
         <td class="pv-acao"><button type="button" class="pv-tira" data-adv-add="${m.id}" title="Pôr no time adversário do tabuleiro (Montar time)" aria-label="Pôr ${esc(m.nome)} no time adversário"><i class="ic ic-plus" aria-hidden="true"></i></button></td></tr>`;
-    }).join('') : `<tr class="vazio"><td colspan="11">${S.metaCarregando ? 'Baixando…' : linhas.length ? 'Nenhuma espécie com este alcance no top 200.' : (S.metaErro || 'Sem dados.')}</td></tr>`;
+    }).join('') : `<tr class="vazio"><td colspan="11">${S.metaCarregando ? 'Baixando…' : linhas.length ? 'Nenhuma espécie com estes filtros no top 200.' : (S.metaErro || 'Sem dados.')}</td></tr>`;
   }
 
   // ---------- abrir, trocar de conta e de aba ----------
   async function trocarConta(c) {
+    const fica = S.visita && c === S.conta;   // voltar à tela PvP não tira o time de outro jogador; trocar de conta tira
+    if (S.gin && c !== S.conta) { S.adv = S.gin.adv; S.gin = null; }
     S.conta = c;
-    carregarTime();
+    if (!fica && !S.gin) carregarTime();
     S.lendo = c >= 0;
     desenharMontar();
     if (c < 0) return;
@@ -1380,7 +1782,7 @@
     S.lendo = false;
     // sai do time quem não está mais na caixa (vendido, sacrificado)
     const cx = caixa();
-    if (cx) { const antes = S.ordem.length; S.ordem = S.ordem.filter((u) => cx.porUid.has(u)); if (S.ordem.length !== antes) { for (const u of Object.keys(S.casas)) if (!S.ordem.includes(Number(u))) delete S.casas[u]; salvarTime(); } }
+    if (cx && !S.visita) { const antes = S.ordem.length; S.ordem = S.ordem.filter((u) => cx.porUid.has(u)); if (S.ordem.length !== antes) { for (const u of Object.keys(S.casas)) if (!S.ordem.includes(Number(u))) delete S.casas[u]; salvarTime(); } }
     if (cx && S.ordem.some((u) => S.casas[u] == null)) { S.casas = montarCasas(S.ordem, alcU, S.casas, S.formacao || 'jogo'); salvarTime(); }
     desenharMontar();
   }
@@ -1389,7 +1791,7 @@
     try {
       if (!S.meta) { await carregarMeta(false); desenharMeta(); }
       await trocarConta(S.conta >= 0 && M.refConta(S.conta) && M.jogando(S.conta) ? S.conta : M.contaAtiva());
-      lerCatalogo().then(() => { if (S.aba === 'meta') desenharMeta(); else desenharMontar(); });
+      lerCatalogo().then(() => { if (S.aba === 'meta') mostrarMeta(); else desenharMontar(); });
     } finally { abrindo = null; }
   })());
 
@@ -1397,7 +1799,7 @@
     S.aba = nome;
     document.querySelectorAll('#pv-abas button').forEach((b) => { const on = b.dataset.aba === nome; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
     document.querySelectorAll('#view-pvp .pv-aba').forEach((s) => { s.hidden = s.dataset.aba !== nome; });
-    if (nome === 'meta') desenharMeta();
+    if (nome === 'meta') { if (window.PvpSimular) window.PvpSimular.fecharLuta(); mostrarMeta(); } else if (nome === 'auto') { if (window.PvpSimular) window.PvpSimular.fecharLuta(); if (window.PvpAuto) window.PvpAuto.abrir(S.conta); } else if (window.PvpSimular) window.PvpSimular.mudou();
   }
 
   function verHunts(busca) {
@@ -1435,9 +1837,10 @@
     $('#pv-contas').addEventListener('click', (e) => { const b = e.target.closest('button[data-conta]'); if (b && Number(b.dataset.conta) !== S.conta) trocarConta(Number(b.dataset.conta)); });
     $('#pv-ler').addEventListener('click', async () => {
       S.lendo = true; desenharEstado();
-      if (!S.meta || S.metaErro) { await carregarMeta(false); if (S.aba === 'meta') desenharMeta(); }
-      await lerCaixa(S.conta, true);
+      if (!S.meta || S.metaErro) { await carregarMeta(false); if (S.aba === 'meta') mostrarMeta(); }
+      await lerCaixa(S.conta, true); relerGin();
       S.lendo = false; desenharMontar();
+      if (window.PvpSimular) window.PvpSimular.reler();
     });
     $('#pv-form').addEventListener('click', (e) => { const b = e.target.closest('button[data-f]'); if (!b) return; S.formacao = b.dataset.f; posicionar(); salvarTime(); desenharMontar(); });
     $('#pv-espelhar').addEventListener('click', () => { for (const u of S.ordem) if (S.casas[u] != null) S.casas[u] = espelho(S.casas[u]); S.formacao = ''; salvarTime(); desenharMontar(); });
@@ -1455,7 +1858,14 @@
     campoPoder.addEventListener('input', () => { S.poderMin = Number(campoPoder.value.replace(/\D/g, '')) || 0; desenharCaixa(); });
     campoPoder.addEventListener('change', () => { campoPoder.value = S.poderMin ? fmt(S.poderMin) : ''; });
     $('#pv-busca').addEventListener('input', (e) => { S.busca = e.target.value; desenharCaixa(); });
+    $('#pv-visita').querySelector('button').addEventListener('click', sairVisita);
+    $('#pv-modo').addEventListener('click', (e) => { const b = e.target.closest('[data-modo]'); if (!b) return; if (b.dataset.modo === 'gin') entrarGin(); else sairGin(); });
+    $('#pv-gin-tipo').addEventListener('change', (e) => abrirGin(e.target.value, false));
+    $('#pv-gin-rival').addEventListener('change', (e) => { porRival(e.target.value); desenharMontar(); });
+    $('#pv-gin-de-novo').addEventListener('click', relerGin);
+    $('#pv-gin-fortes').addEventListener('click', () => { const c = caixa(); if (!S.gin || !c) return; const antes = fotoMeu(); porFortes(c); desenharMontar(); desfazer(S.ordem.length ? 'Os mais fortes do tipo no seu lado.' : 'Nenhum pokémon livre deste tipo na conta.', () => voltarMeu(antes)); });
     $('#pv-limpar').addEventListener('click', () => {
+      if (S.visita) { sairVisita(); return; }
       if (!S.ordem.length) return;
       const antes = fotoMeu();
       S.ordem = []; S.casas = {}; S.escolhido = null; S.formacao = 'jogo'; salvarTime(null); desenharMontar();
@@ -1463,12 +1873,14 @@
     });
     $('#pv-salvo').addEventListener('change', (e) => abrirSalvo(e.target.value));
     $('#pv-guardar').addEventListener('click', pedirNome);
-    $('#pv-copiar').addEventListener('click', () => { const t = salvoAtual(); copiarTime(t ? t.nome : '', S.ordem.map((u) => { const p = pk(u); return p && { id: p.id, nome: p.nome, nivel: p.nivel, shiny: p.shiny, casa: S.casas[u] }; }).filter(Boolean)); });
-    $('#pv-adv-copiar').addEventListener('click', () => copiarTime(S.adv.nome, S.adv.pecas.map((p) => ({ id: p.id, nome: p.nome, nivel: p.nivel, shiny: p.shiny, casa: S.adv.casas[p.k] }))));
-    $('#pv-jogador').addEventListener('click', abrirJogador);
+    $('#pv-copiar').addEventListener('click', () => { const t = salvoAtual(); copiarTime(S.visita ? S.visita.nome : t ? t.nome : '', S.ordem.map((u) => { const p = pk(u); return p && { id: p.id, nome: p.nome, nivel: p.nivel, nvPvp: p.nvPvp, shiny: p.shiny, casa: S.casas[u] }; }).filter(Boolean)); });
+    $('#pv-adv-copiar').addEventListener('click', () => copiarTime(S.adv.nome, S.adv.pecas.map((p) => ({ id: p.id, nome: p.nome, nivel: p.nivel, nvPvp: p.nvPvp, shiny: p.shiny, casa: S.adv.casas[p.k] }))));
+    $('#pv-jogador').addEventListener('click', () => abrirJogador());
+    $('#pv-topo-adv').addEventListener('submit', (e) => { e.preventDefault(); const c = $('#pv-topo-q'), q = c.value.trim(); c.value = ''; abrirAba('montar'); abrirJogador(q); });
     $('#pv-esquecer').addEventListener('click', esquecerSalvo);
     $('#pv-do-jogo').addEventListener('click', () => {
       const c = caixa(); if (!c || !c.jogo) return;
+      S.visita = null;
       S.ordem = c.jogo.time.filter((u) => c.porUid.has(u)).slice(0, TIME_MAX);
       const pedidas = {};
       for (const u of S.ordem) { const x = Number(c.jogo.casas && c.jogo.casas[u]); if (Number.isInteger(x)) pedidas[u] = x; }
@@ -1488,35 +1900,59 @@
     campoEspecie($('#pv-adv-busca'), (e) => { const r = porNoAdv(e); if (r) { desenharMontar(); $('#pv-adv-busca').focus(); if (r.repetido) avisar(repetidoTxt(e, r)); } });
     // montar um adversário com nível, IVs e Z-Move escolhidos: abre a janela dos pokémon de fora já com a espécie escrita na busca
     $('#pv-adv-status').addEventListener('click', () => { const v = $('#pv-adv-busca').value.trim(); $('#pv-adv-busca').value = ''; abrirFora(null, { adv: true, nome: v }); });
-    $('#pv-adv-form').addEventListener('change', (e) => { S.adv.formacao = e.target.value; posicionarAdv(false); salvarAdv(); desenharMontar(); });
+    $('#pv-adv-form').addEventListener('change', (e) => { if (e.target.value === 'vistas') { S.adv.formacao = ''; S.adv.casas = { ...S.adv.vistas.casas }; posicionarAdv(true); } else { S.adv.formacao = e.target.value; posicionarAdv(false); } salvarAdv(); desenharMontar(); });
     $('#pv-adv-limpar').addEventListener('click', () => {
       const antes = fotoAdv();
       trocarAdv('', []); desenharMontar();
       desfazer('O time adversário foi limpo.', () => voltarAdv(antes));
     });
-    $('#pv-adv-meta').addEventListener('click', () => {
-      const ids = [];
-      for (const m of [...META()].sort((a, b) => b.partidas - a.partidas)) { if (!ids.includes(m.id) && especie(m.id)) ids.push(m.id); if (ids.length >= TIME_MAX) break; }
-      const faixa = $(`#pv-faixa button[data-f="${S.faixa}"]`);
-      trocarAdv(`5 mais usados${faixa && S.faixa !== 'todas' ? ` (${faixa.textContent})` : ''}`, ids.map((id) => novaPecaAdv(especie(id))), S.adv.balanco);
-      desenharMontar();
+    $('#pv-adv-pronto').addEventListener('change', async (e) => {
+      const sel = e.target, v = sel.value; sel.value = '';
+      if (!/^\d+$/.test(v)) { const t = window.PvpTela.prontos().find((x) => x.id === v); if (t) porTimeNoAdv(t.nome, t.pks.map((p) => ({ e: especie(p.id) }))); else avisar('O meta desta faixa não tem 5 pokémon para montar esse time.'); return; }
+      const vazia = sel.options[0], rotulo = vazia.textContent;
+      sel.disabled = true; vazia.textContent = 'Sorteando…';
+      try {
+        const t = await window.PvpMelhorar.sortear(Number(v));
+        window.PvpTela.adversario(`${t.nick} (${fmt(t.posicao)}º)`, t.pks);
+      } catch (x) { avisar(`Não deu para sortear um time agora (${x.message}).`); }
+      finally { sel.disabled = false; vazia.textContent = rotulo; }
     });
     $('#pv-adv-forca').addEventListener('click', (e) => {
       const b = e.target.closest('[data-forca]'); if (!b) return;
-      S.adv.balanco = b.dataset.forca === 'nivelado' ? 'nivelado' : 'jogo'; salvarAdv(); desenharAdv();
+      S.adv.balanco = b.dataset.forca === 'nivelado' ? 'nivelado' : 'jogo'; salvarAdv(); desenharAdv(); window.PvpSimular.mudou();
     });
 
+    // os cards: clicar num dos seus abre a caixa para trocar; no adversário, mostra o alcance
+    $('#pv-meus').addEventListener('click', (e) => {
+      if (e.target.closest('[data-vaga]')) { S.escolhido = null; desenharMontar(); abrirCaixa(true, true); return; }
+      const b = e.target.closest('.pv-cd-abre'); if (!b) return;
+      if (S.visita) { const u = b.dataset.uid; escolher(Number(u)); const de = $(`#pv-meus [data-uid="${u}"]`); if (de) de.focus(); return; }
+      const u = Number(b.dataset.uid), aberta = !$('#pv-caixa-gav').hidden && S.escolhido === u;
+      S.escolhido = aberta ? null : u; S.escolhidoAdv = null; desenharMontar(); abrirCaixa(!aberta, true);
+    });
+    $('#pv-deles').addEventListener('click', (e) => { const b = e.target.closest('.pv-cd-abre'); if (b) { const k = b.dataset.adv; escolherAdv(k); const de = $(`#pv-deles [data-adv="${k}"]`); if (de) de.focus(); } });
+    $('#pv-caixa-fecha').addEventListener('click', () => abrirCaixa(false, true));
+    $('#pv-caixa-gav').addEventListener('keydown', (e) => { if (e.key === 'Escape' && !(e.target.matches('input') && e.target.value)) { e.stopPropagation(); abrirCaixa(false, true); } });
+    $('#pv-lado-fecha').addEventListener('click', () => { aplicarGaveta(false); $('#pv-lado-tog').focus(); });
+    // escolher na caixa: entra no lugar de quem está escolhido no time, ou numa vaga; com o time cheio e ninguém escolhido, espera a casa
+    const daCaixa = (u) => {
+      const sai = S.escolhido;
+      if (sai != null && sai !== u && S.ordem.includes(sai) && S.casas[sai] != null) {
+        const antes = fotoMeu(), a = pk(sai), b = pk(u);
+        porNaCasa(u, S.casas[sai]);
+        desfazer(`${b.nome} entrou no lugar de ${a.nome}.`, () => voltarMeu(antes)); abrirCaixa(false, true);
+      } else if (S.ordem.length < TIME_MAX) { porNoTime(u); S.escolhido = null; desenharMontar(); if (S.ordem.length >= TIME_MAX) abrirCaixa(false, true); } else escolher(u);
+    };
     const lista = $('#pv-lista');
     const escolher = (u) => { S.escolhido = S.escolhido === u ? null : u; S.escolhidoAdv = null; desenharMontar(); };
     const escolherAdv = (k) => { S.escolhidoAdv = S.escolhidoAdv === k ? null : k; S.escolhido = null; desenharMontar(); };
-    lista.addEventListener('click', (e) => { const r = e.target.closest('.pv-pk'); if (r && !r.classList.contains('no-time')) escolher(Number(r.dataset.uid)); });
+    lista.addEventListener('click', (e) => { const r = e.target.closest('.pv-pk'); if (r && !r.classList.contains('no-time') && !e.target.closest('button')) daCaixa(Number(r.dataset.uid)); });
     $('#pv-fora-abre').addEventListener('click', () => abrirFora(null));
     lista.addEventListener('click', (e) => { const b = e.target.closest('[data-fora-edita]'); if (b) { e.stopPropagation(); abrirFora(Number(b.dataset.foraEdita)); } }, true);
     lista.addEventListener('toggle', (e) => { if (e.target.matches && e.target.matches('.pv-fora-grupo')) { foraAberto = e.target.open; gravar(FORA_ABERTO_KEY, foraAberto); } }, true);
-    lista.addEventListener('dblclick', (e) => { const r = e.target.closest('.pv-pk'); if (r && !r.classList.contains('no-time')) porNoTime(Number(r.dataset.uid)); });
     lista.addEventListener('keydown', (e) => {
       const r = e.target.closest('.pv-pk'); if (!r || r.classList.contains('no-time') || e.target.closest('button')) return;
-      if (e.key === 'Enter') { e.preventDefault(); porNoTime(Number(r.dataset.uid)); } else if (e.key === ' ') { e.preventDefault(); escolher(Number(r.dataset.uid)); }
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); daCaixa(Number(r.dataset.uid)); }
     });
     const tab = $('#pv-tab');
     const clicarCasa = (c) => {
@@ -1605,9 +2041,15 @@
     $('#pv-faixa').addEventListener('click', async (e) => {
       const b = e.target.closest('button[data-f]'); if (!b || b.dataset.f === S.faixa) return;
       S.faixa = b.dataset.f; desenharMeta();
-      await carregarMeta(false); desenharMeta(); if (caixa()) desenharMontar();
+      await carregarMeta(false); mostrarMeta(); if (caixa()) desenharMontar();
     });
-    $('#pv-temporada').addEventListener('change', async (e) => { S.temporada = e.target.value; await carregarMeta(false); desenharMeta(); if (caixa()) desenharMontar(); });
+    $('#pv-temporada').addEventListener('change', async (e) => { S.temporada = e.target.value; await carregarMeta(false); mostrarMeta(); if (caixa()) desenharMontar(); });
+    $('#pv-m-tipo').insertAdjacentHTML('beforeend', Object.keys(NOME_TIPO).map((t) => `<option value="${t}">${NOME_TIPO[t]}</option>`).join(''));
+    $('#pv-m-ver').addEventListener('click', (e) => { const b = e.target.closest('button[data-ver]'); if (b) { S.metaVer = b.dataset.ver; mostrarMeta(); } });
+    $('#pv-m-tipo').addEventListener('change', (e) => { S.metaTipo = e.target.value; desenharMeta(); });
+    $('#pv-m-quem').addEventListener('change', (e) => { S.metaQuem = e.target.value; desenharMeta(); });
+    $('#pv-m-busca').addEventListener('input', (e) => { S.metaBusca = e.target.value; desenharMeta(); });
+    $('#pv-meta-tiers').addEventListener('click', (e) => { const b = e.target.closest('[data-dex]'); if (b && M.verNaPokedex) M.verNaPokedex(Number(b.dataset.dex)); });
     $('#pv-m-alc').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-a]'); if (!b) return;
       S.metaAlc = Number(b.dataset.a);
@@ -1623,17 +2065,62 @@
     });
     desenharMontar();
   }
-  // para o Simular luta (pvp-simular.js): o que está no tabuleiro agora, dos dois lados
+  // para a simulação (pvp-simular.js): o que está no tabuleiro agora, dos dois lados
   window.PvpTela = {
     luta: () => ({
       conta: S.conta,
-      meus: S.ordem.filter((u) => pk(u) && S.casas[u] != null).map((u) => { const p = pk(u); return { uid: u, id: p.id, nome: p.nome, shiny: p.shiny, nivel: p.nivel, casa: S.casas[u] }; }),
-      adv: S.adv.pecas.filter((p) => S.adv.casas[p.k] != null).map((p) => ({ id: p.id, nome: p.nome, shiny: p.shiny, nivel: p.nivel, casa: S.adv.casas[p.k], ...(p.fora && foraDe(p.fora) ? { fora: p.fora } : {}) })),
+      meus: S.ordem.filter((u) => pk(u) && S.casas[u] != null).map((u) => { const p = pk(u); return { uid: u, id: p.id, nome: p.nome, shiny: p.shiny, nivel: p.nivel, casa: S.casas[u], ...(p.visita ? { visita: true, nvPvp: p.nvPvp, hp: p.hp || 0, z: p.z || null } : {}) }; }),
+      visita: S.visita ? S.visita.nome : '',
+      gin: S.gin ? S.gin.tipo : '',
+      vistas: nasVistas(),   // o adversário está nas casas que uma luta mostrou
+      adv: S.adv.pecas.filter((p) => S.adv.casas[p.k] != null).map((p) => ({ id: p.id, nome: p.nome, shiny: p.shiny, nivel: p.nivel, nvPvp: p.nvPvp, hp: p.hp || 0, z: p.z || null, casa: S.adv.casas[p.k], ...(p.fora && foraDe(p.fora) ? { fora: p.fora } : {}), ...(p.ficha ? { ficha: p.ficha } : {}) })),
       nomeAdv: S.adv.nome,
       balanco: S.adv.balanco || 'jogo',
     }),
+    salvarNoGinasio,
     fora: () => FORA,
-    balancear: (v) => { S.adv.balanco = v === 'nivelado' ? 'nivelado' : 'jogo'; salvarAdv(); desenharAdv(); },
+    nomeGolpe,
+    // das Últimas lutas: o time do oponente, com a vida e o Z-Move daquela luta
+    adversario: (nome, l) => porTimeNoAdv(nome, l.map((p) => ({ ...p, e: especie(p.id), nvPvp: !!p.nivel }))),
+    // os times montados com o meta da faixa escolhida
+    prontos: () => (META().length ? window.PvpMeta.prontos(META(), S.meta.amostra, { conhece: (id) => !!especie(id), temPassiva: (n) => !!passiva(n) }) : []),
+    // para o Melhorar meu time (pvp-melhorar.js)
+    porCasas: (casas) => {
+      const antes = fotoMeu();
+      for (const u of S.ordem) if (Number.isInteger(casas[u])) S.casas[u] = casas[u];
+      S.formacao = ''; S.escolhido = null; salvarTime(); desenharMontar();
+      desfazer('Posição sugerida no tabuleiro.', () => voltarMeu(antes));
+    },
+    porCasasAdv: (casas) => {
+      const antes = fotoAdv();
+      S.adv.pecas.filter((p) => S.adv.casas[p.k] != null).forEach((p, i) => { S.adv.casas[p.k] = casas[i]; });
+      S.adv.formacao = ''; S.escolhidoAdv = null; salvarAdv(); desenharMontar();
+      desfazer('Adversário nas melhores casas dele.', () => voltarAdv(antes));
+    },
+    trocar: (sai, entra, casa) => {
+      const a = pk(sai), b = pk(entra);
+      if (!a || !b || !S.ordem.includes(sai) || S.ordem.includes(entra)) return;
+      const antes = fotoMeu();
+      S.ordem[S.ordem.indexOf(sai)] = entra; delete S.casas[sai]; S.casas[entra] = casa;
+      S.formacao = ''; S.escolhido = entra; salvarTime(); desenharMontar();
+      desfazer(`${b.nome} entrou no lugar de ${a.nome}.`, () => voltarMeu(antes));
+    },
+    // os mais fortes da caixa, um por espécie, fora as que já estão no time (e fora os pokémon de fora, que não são seus)
+    paraTrocar: (n) => {
+      const c = caixa(); if (!c || S.visita) return [];
+      const vistas = new Set(S.ordem.map((u) => (pk(u) || {}).id));
+      return c.lista.filter((p) => p.uid > 0 && !vistas.has(p.id) && vistas.add(p.id)).slice(0, n).map((p) => ({ uid: p.uid, id: p.id, nome: p.nome, poder: p.poder }));
+    },
+    // das Últimas lutas: o seu time de lá, com os pokémon desta caixa; mesmoTime compara pela espécie base (Mega conta como a mesma)
+    meuTime: (pks) => porNoMeuLado(pks.map((p) => ({ ...p, e: especie(p.id), nvPvp: true })), ''),
+    mesmoTime: (a, b) => a.map((p) => base(p.nome)).sort().join() === b.map((p) => base(p.nome)).sort().join(),
+    // do meta da semana, quem falta na caixa e aparece em hunt
+    paraCacar: (n) => {
+      const c = caixa(); if (!c) return [];
+      const tenho = new Set(c.lista.map((p) => p.id));
+      return META().filter((m) => !tenho.has(m.id) && doTipoAqui(m)).map((m) => ({ id: m.id, nome: m.nome, o: ondeTexto(m.id, c.nivel) })).filter((x) => x.o.busca).slice(0, n).map(({ id, nome, o }) => ({ id, nome, onde: o.texto, busca: o.busca }));
+    },
+    verHunts,
     sprite, COR, NOME_TIPO, CASAS, DELE,
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);

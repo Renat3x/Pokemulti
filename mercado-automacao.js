@@ -105,7 +105,7 @@
     return fmt(v);
   };
   const riscoTxt = (r) => (r == null ? '' : r >= 100 ? '☠' : r >= 50 ? `⚠ ${r}%` : `${r}%`);
-  const linhaHunt = (rotulo, l, unidade) => (l ? `${rotulo}: ${l.nome}${l.regiao ? ` (${l.regiao})` : ''} · ${curto(l.valor)} ${unidade}/h · risco ${riscoTxt(l.risco)}` : `${rotulo}: —`);
+  const linhaHunt = (rotulo, l, unidade) => (l ? `${rotulo}: ${l.nome}${l.prey ? ' · Prey do dia' : ''}${l.regiao ? ` (${l.regiao})` : ''} · ${curto(l.valor)} ${unidade}/h · risco ${riscoTxt(l.risco)}` : `${rotulo}: —`);
 
   const perguntaRota = (i) => ({ titulo: `Ligar a rota de captura em "${nome(i)}"?`,
     texto: 'Uma vez por semana o app vai levar esta conta por todas as hunts seguras liberadas, uma a uma, até capturar 1 pokémon em cada. Leva horas e passa por hunts que rendem pouco: acompanhe o registro na primeira vez.', ok: 'Ligar a rota' });
@@ -192,7 +192,7 @@
     const regioes = [['', 'Todas (a melhor)'], ...(rk.regioes || []).map((x) => [x, x])];
     if (k.regiao && !regioes.some(([v]) => v === k.regiao)) regioes.push([k.regiao, k.regiao]);
     const cartaoCaca = cartao('Caça automática',
-      'Faz a conta do /hunt para o pokémon em campo e entra na hunt segura que mais rende, pelo mesmo pedido do mapa do jogo. Só troca quando a melhor rende 10% a mais que a atual, nunca para hunt que mata com um golpe (☠) e nunca no Centro, no Safari, no boss ou na Arena Mística. Espera o fim do combate e a porta de troca do jogo.',
+      'Faz a conta do /hunt para o pokémon em campo e entra na hunt segura que mais rende, pelo mesmo pedido do mapa do jogo. A hunt com o Prey do dia entra assim que rende mais que a atual; as outras, só quando rendem 10% a mais. Nunca vai para hunt que mata com um golpe (☠) e nunca troca no Centro, no Safari, no boss ou na Arena Mística. Espera o fim do combate e a porta de troca do jogo.',
       [chaveComConfirmacao('Ligada nesta conta', k, { titulo: `Ligar a caça automática em "${nome(conta)}"?`,
         texto: 'O app vai trocar a hunt desta conta sozinho, seguindo a conta do /hunt (uma estimativa). Pode cair numa hunt pior do que parece se a estimativa errar: acompanhe o registro nas primeiras horas.', ok: 'Ligar a caça automática' }),
       selecao('Render mais', [['xp', 'XP/h do pokémon'], ['ouro', 'Ouro/h']], k.ordem, (v) => { k.ordem = v === 'ouro' ? 'ouro' : 'xp'; mudou(); }),

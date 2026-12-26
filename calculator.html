@@ -92,7 +92,7 @@
       <div><label>Estágio de evolução</label>
         <select id="stage"><option value="final">Forma final</option><option value="mid">1ª/2ª evo (ainda evolui)</option></select></div>
       <div><label>Papel do pokémon</label>
-        <select id="role"><option value="auto">Automático (stats-base)</option><option value="elemental">Elemental (Sp.ATK + SPD)</option><option value="fisico">Físico (ATK + SPD)</option></select></div>
+        <select id="role"><option value="auto">Automático (golpes e stats-base)</option><option value="elemental">Elemental (Sp.ATK + SPD)</option><option value="fisico">Físico (ATK + SPD)</option><option value="defesa">Defesa (HP, DEF ou Sp.DEF)</option></select></div>
     </div>
 
     <details>
@@ -140,7 +140,7 @@
       <h3><i class="ic ic-bolt" aria-hidden="true"></i>Em combate</h3>
       <div class="grps" id="chips"></div>
 
-      <h3><i class="ic ic-sword" aria-hidden="true"></i>PvE × PvP <small>onde ele rende mais</small></h3>
+      <h3><i class="ic ic-sword" aria-hidden="true"></i>PvP × PvE <small>onde ele rende mais</small></h3>
       <div id="uso"></div>
 
       <details class="fold">
@@ -209,9 +209,9 @@
       <li><i class="ic ic-dna-2" aria-hidden="true"></i><div><b>IVs</b>: olhe a soma <b>e a distribuição</b>: não adianta 190 de IV se os pontos caíram nos stats errados.</div></li>
       <li><i class="ic ic-bolt" aria-hidden="true"></i><div><b>Potência</b>: P1–P5 multiplica tudo (×1 / 1,05 / 1,10 / 1,25 / 2). P5 nasce 1 em 20.000.</div></li>
       <li><i class="ic ic-sparkles" aria-hidden="true"></i><div><b>Shiny</b>: ×3 em todos os stats, 1 em 24.000. Sempre valioso.</div></li>
-      <li><i class="ic ic-sword" aria-hidden="true"></i><div><b>Regra de combate</b>: <b>elemental</b> precisa de IV bom em <b>Sp.ATK e SPD</b>; <b>físico</b>, em <b>ATK e SPD</b>. O IV de SPD encurta a recarga dos golpes (até 7%) e o intervalo entre ataques (até −0,32 s); o stat SPD em si não acelera nada.</div></li>
-      <li><i class="ic ic-map" aria-hidden="true"></i><div><b>PvE × PvP</b>: na hunt e no boss o que rende é derrubar rápido (o selvagem tem HP ×5), e o nível conta inteiro. No PvP o duelo é de desgaste (dano por segundo × HP efetivo, como o pódio dos ginásios mede) e acima do Nv 150 o nível é comprimido, então o nascimento decide. A calculadora compara o pokémon com as formas finais como a captura entrega e diz onde ele rende mais, contra quais tipos ele é fraco e em quais torneios ele pode entrar (Amador e Showdown barram shiny, P5 e lendário).</div></li>
-      <li><i class="ic ic-crown" aria-hidden="true"></i><div><b>Lendário/Mítico</b>: ×4 em todos os stats; não tem nota (INESTIMÁVEL). O da Arena Mística nasce com qualidade 1,2+, soma de IV 120+ e potência P2+, e é com esse piso que a calculadora compara.</div></li>
+      <li><i class="ic ic-sword" aria-hidden="true"></i><div><b>Regra de combate</b>: <b>elemental</b> precisa de IV bom em <b>Sp.ATK e SPD</b>; <b>físico</b>, em <b>ATK e SPD</b>; <b>defensivo</b>, no maior entre <b>HP, DEF e Sp.DEF</b> (e SPD). O papel sai dos golpes da Pokedex do jogo; é de defesa quem tem HP, DEF ou Sp.DEF como maior stat-base. Dá para trocar em "Papel do pokémon". O IV de SPD encurta a recarga dos golpes (até 7%) e o intervalo entre ataques (até −0,32 s); o stat SPD em si não acelera nada.</div></li>
+      <li><i class="ic ic-map" aria-hidden="true"></i><div><b>PvP × PvE</b>: na hunt e no boss o que rende é derrubar rápido (o selvagem tem HP ×5), e o nível conta inteiro. A calculadora compara o PvE com as formas finais como a captura entrega. No <b>PvP</b> o nível é comprimido acima do Nv 150, então o nascimento decide: conta o stat principal do papel na <b>última evolução</b> (com Mega, se a espécie tiver), o mesmo número do painel "Peso de cada stat na nota" do jogo. <b>Sem ser shiny</b>: 450 aceitável, 500 bom, 550+ excelente. <b>Shiny</b>: 750 razoável, 800 bom, 850+ excelente. Lendário/Mítico fica fora das faixas e conta como excelente. A calculadora também diz contra quais tipos o pokémon é fraco e em quais torneios ele pode entrar (Amador e Showdown barram shiny, P5 e lendário).</div></li>
+      <li><i class="ic ic-crown" aria-hidden="true"></i><div><b>Lendário/Mítico</b>: ×4 em todos os stats; não tem nota (INESTIMÁVEL). O da Arena Mística nasce com qualidade 1,00+ e soma de IV 111+ (a potência não tem piso), e é com esse piso que a calculadora compara.</div></li>
       <li><i class="ic ic-star" aria-hidden="true"></i><div><b>Starter</b>: o primeiro pokémon não é sorteado: todo inicial nasce com qualidade 1,6 e IV 27 em cada stat (162 de 192). Não passa pelo sorteio livre, então a raridade de captura não vale para ele.</div></li>
     </ul>
     <div class="row" style="margin-top:14px"><button class="btn2" id="wipeBtn" type="button"><i class="ic ic-trash" aria-hidden="true"></i>Apagar histórico e calibração</button><span class="muted" style="font-size:12px">Apaga o histórico de fichas e a calibração da nota guardados neste app.</span></div>
@@ -228,6 +228,8 @@
 <script src="sprite.js"></script>
 <script src="data/evolution.js"></script>
 <script src="wiki-regras.js"></script>
+<script src="data/golpes-lado.js"></script>
+<script src="calculator-regua.js"></script>
 <script src="calculator.js"></script>
 <script src="calculator-acervo.js"></script>
 <script src="calculator-extras.js"></script>

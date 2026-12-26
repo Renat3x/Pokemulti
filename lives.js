@@ -69,6 +69,18 @@
     personalizado: { nome: 'Personalizado', desc: 'Você escolhe cada economia no Ajuste fino, abaixo.' },
   };
   const modoDe = (o) => (['minimo', 'leve', 'normal'].find((m) => Object.entries(MODOS[m].v).every(([k, v]) => o[k] === v)) || 'personalizado');
+  // lembrete de falar no chat (lives-lembrete.js): desligado de fábrica; só avisa, quem manda é o seu clique
+  const EMOJIS = ['🔥', '👏', '😂', '❤️', '👍'];
+  function limparLembrete(l) {
+    // uma lista por conta das lives, só da Kick (até a 1.2.61 havia também a da Twitch). As versões 1.2.56 e 1.2.57 guardavam
+    // em `emojis` uma lista só ou uma por site: ela vira a mesma em todas as contas
+    const lista = (i, p) => {
+      const v = l && ((Array.isArray(l.contas) && l.contas[i] && l.contas[i][p]) || (l.emojis && (Array.isArray(l.emojis) ? l.emojis : l.emojis[p])));
+      const ok = (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && x && x.length <= 40 && !/^[/!.]|\s/.test(x));
+      return ok.length ? [...new Set(ok)].slice(0, 5) : [...EMOJIS];
+    };
+    return { on: !!l && l.on === true, min: pick(l && l.min, [10, 15, 20, 30, 60], 20), contas: Array.from({ length: MAX_ACC }, (_, i) => ({ kick: lista(i, 'kick') })) };
+  }
   const S = {
     view: ['lives', 'ajustes'].includes(saved.view) ? saved.view : 'pokeidle',
     nacc: Number.isInteger(saved.nacc) && saved.nacc >= 1 && saved.nacc <= MAX_ACC ? saved.nacc : 1,
@@ -93,6 +105,7 @@
     livePoll: pick(saved.livePoll, [30, 60, 120, 300], 60),
     bauTwitch: saved.bauV2 === true && saved.bauTwitch === true,   // clicar sozinho no baú da Twitch: desligado de fábrica desde 09/12/2026 (parece bot)
     bauV2: true,
+    lembrete: limparLembrete(saved.lembrete),
     gameChannels: normalizeGameChannels(saved.gameChannels),
     // canais com as recompensas do PokeIdle ativas, na última vez que o jogo informou (null: ainda não se sabe, e aí nada é escondido)
     ativos: Object.fromEntries(['twitch', 'kick'].map((p) => [p, saved.ativos && Array.isArray(saved.ativos[p]) && saved.ativos[p].length ? cleanStrings(saved.ativos[p]) : null])),
@@ -422,6 +435,8 @@
     });
     // baú, raid e momento clicados na página: vão para o registro dos resgates
     wv.addEventListener('ipc-message', (e) => { if (e.channel === 'lives-evento' && window.livesResgate) window.livesResgate.evento(A, wv, e.args[0]); });
+    // você mandou uma mensagem digitando no chat: o lembrete daquele chat recomeça
+    wv.addEventListener('ipc-message', (e) => { if (e.channel === 'chat-falou' && window.livesLembrete) window.livesLembrete.falou(A, wv); });
     // Página morreu (comum rodando por muito tempo, ou por falta de memória): o bloco é refeito do zero, porque recarregar uma página morta
     // derruba o app inteiro, com as contas junto (Electron 33). Página só travada recarrega normal.
     wv.addEventListener('render-process-gone', () => { wv.__morta = true; setTimeout(() => refazerBloco(A, wv), 2000); });
@@ -454,11 +469,13 @@
     const t = { stalls: 0, A, id, sharedTwitch: p === 'twitch', chatFallbackTimer: null, account: undefined, pontos: null, parado: 0 };
 
     t.badge = el('span', { class: 'lv-badge', hidden: true });
+    t.seguirBtn = el('button', { type: 'button', class: 'seguir', hidden: true, text: 'Seguir', title: `A conta ${A.i + 1} não segue ${item.channel}. Clique para seguir`, onclick: () => window.livesLembrete.seguir(A, id) });
     t.muteBtn = el('button', { type: 'button', onclick: () => toggleMute(A, id) });
     const hdr = el('div', { class: 'lv-hdr' },
       el('span', { class: `pf ${p}`, text: p === 'kick' ? 'KK' : 'TW', title: p === 'kick' ? 'Kick' : 'Twitch' }),
       el('span', { class: 'name', text: item.channel, title: item.channel }),
       t.badge,
+      t.seguirBtn,
       t.muteBtn,
       el('button', { type: 'button', title: 'Recarregar', 'aria-label': `Recarregar ${item.channel}`, onclick: () => reloadTile(t) }, ico('refresh')),
       t.abrirBtn = el('button', { type: 'button', title: `Abrir no ${nomeNavegador()}`, 'aria-label': `Abrir no ${nomeNavegador()}`, onclick: () => window.api.abrirNoNavegador(`https://${P.host}/${item.channel}`) }, ico('external-link')),
@@ -491,10 +508,12 @@
       t.playerBox,
       t.sharedTwitch ? null : t.chatBox,
       el('div', { class: 'lv-pe' }, t.pontosEl, t.ritmoEl, t.faltaEl, t.resgatarEl),
+      t.falarEl = el('div', { class: 'lv-falar', hidden: true }),
     );
     A.tiles.set(id, t);
     applyMute(A, id);
     refreshBadge(A, id);
+    if (window.livesLembrete) window.livesLembrete.pintar(A, id);
     return t;
   }
 
@@ -868,13 +887,11 @@
   }
   const linhaSite = (nome, casas, [texto, cls]) => el('span', { class: 'lv-conta-site' }, el('b', { text: nome }), casas, el('em', { class: cls, text: texto, title: texto }));
 
-  /** Um cartão por conta das lives (escolhe a conta) e um, só de leitura, por conta do PokeIdle que nenhuma delas usa. */
+  /** Um cartão por conta das lives, no máximo 4 (escolhe a conta). As contas do PokeIdle sem live não entram aqui. */
   function renderPills() {
-    const usadas = new Set();
     const cartoes = activeAccounts().map((A) => {
       const info = loginOf(A.i);
       const g = pokeidleDe(A);
-      if (g) usadas.add(g.i);
       const b = g && bonusDe(g);
       const linha = (p, nome, chave) => {
         const blocos = [...A.tiles].filter(([id]) => findItem(A, id)?.p === p).map(([, t]) => t);
@@ -890,13 +907,7 @@
         el('span', { class: 'lv-conta-topo' }, el('b', { text: `Conta ${A.i + 1}` }), el('span', { text: g ? `PokeIdle: ${nomeJogo(g.i)}` : loginTwitch(A) || '' })),
         linha('twitch', 'Twitch', 'tw'), linha('kick', 'Kick', 'kk'));
     });
-    const fora = Object.keys(GT).map(Number).filter((i) => !usadas.has(i) && GT[i] && (GT[i].tw || GT[i].kk)).sort((a, b) => a - b).map((i) => {
-      const b = bonusDe(GT[i]);
-      return el('div', { class: 'lv-conta' },
-        el('span', { class: 'lv-conta-topo' }, el('b', { text: `PokeIdle: ${nomeJogo(i)}` }), el('span', { text: 'sem live', title: 'Nenhuma conta das lives usa a Twitch desta conta do PokeIdle' })),
-        linhaSite('Twitch', null, bonusCurto(b.tw)), linhaSite('Kick', null, bonusCurto(b.kk)));
-    });
-    trocarSeMudou($('#lv-accpills'), [...cartoes, ...fora]);
+    trocarSeMudou($('#lv-accpills'), cartoes);
   }
 
   /** Ao lado dos blocos: só os canais que dão bônus e estão no ar. O resto vira uma linha de contagem. */
@@ -944,6 +955,7 @@
   const MINI_W = 340;   // tamanho dos blocos no modo Twitch econômica (vídeo mínimo)
 
   const TOPO_PE = 76;   // cabeçalho (36) e rodapé (40) do bloco, em lives.css
+  const FALAR = 48;     // fileira de emojis do lembrete, quando ligado (.lv-falar)
 
   /** Posição de cada bloco na grade, que se arruma sozinha. */
   function layout(A) {
@@ -958,7 +970,7 @@
     const gap = 6;
     const compacto = ecoVideo();
     // no modo econômico os blocos têm tamanho fixo e pequeno (menos pixels para desenhar)
-    const chrome = TOPO_PE + (S.showChat ? 46 : 0);
+    const chrome = TOPO_PE + (S.showChat ? 46 : 0) + (S.lembrete.on && lista.some((e) => e.p === 'kick') ? FALAR : 0);
     const miniH = chrome + Math.round((MINI_W * 9) / 16);
     const cols = compacto ? Math.max(1, Math.floor(W / (MINI_W + gap)))
       : Math.max(1, Math.min(autoColumns(lista.length, W, H, chrome), Math.floor(W / 300)));   // mais estreito que isso, o bloco não se lê
@@ -1129,6 +1141,7 @@
     renderLoginRows();
     scheduleLiveChecks();
     renderAbaAtual();
+    if (window.livesLembrete) window.livesLembrete.mostrar();
   }
 
   async function refreshLogin() {
@@ -1393,6 +1406,7 @@
   // o que o resgate dos pontos (lives-resgate.js) usa daqui
   window.__livesInterno = {
     el, AC, activeAccounts, current, findItem, persist, abrirAbaLives, comBonusNoJogo, canaisComBonus, pokeidleDe, loginOf,
+    expandChat, collapseChat, lembrete: S.lembrete, limparLembrete, arrumar: () => activeAccounts().forEach(layout),
     toast: (m) => toast(m), avisoNaTela: (a, b) => avisoNaTela(a, b), renderLoginRows: () => renderLoginRows(),
   };
   function toast(msg) {

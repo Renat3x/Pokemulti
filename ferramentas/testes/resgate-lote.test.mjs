@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 // montar() vive dentro do IIFE da página (que precisa do DOM): o teste tira só o texto da função.
-const src = fs.readFileSync(new URL('../../lives-resgate.js', import.meta.url), 'utf8');
+const src = fs.readFileSync(new URL('../../lives-resgate.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');   // o arquivo pode estar com CRLF
 const corpo = /\n  function montar\(horas, opcoes\) \{[\s\S]*?\n  \}\n/.exec(src);
 assert.ok(corpo, 'montar() não foi achada em lives-resgate.js (renomeada ou mudou de recuo?)');
 const montar = new Function(`${corpo[0]}; return montar;`)();

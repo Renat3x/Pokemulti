@@ -533,6 +533,23 @@ async function buscarWishlist(forcar) {
   return { erro };
 }
 
+// Mercado > Preços: o dólar do dia para mostrar as Gemas em reais. Série pública 1 do Banco Central (dólar comercial, venda), sem cookie e
+// sem nenhum dado das contas; só quando a aba abre com "Mostrar em reais" ligado, no máximo uma vez a cada 12 h (quem guarda é a tela).
+const DOLAR_URL = 'https://api.bcb.gov.br/dados/serie/bcdata.sgs.1/dados/ultimos/1?formato=json';
+ipcMain.handle('dolar-hoje', async (event) => {
+  if (!fromMain(event)) return { erro: 'origem recusada' };
+  try {
+    const r = await fetch(DOLAR_URL, { credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const texto = await r.text();
+    if (texto.length > 10000) throw new Error('resposta grande demais');
+    const linha = JSON.parse(texto)[0];
+    const valor = Number(linha && linha.valor);
+    if (!(valor > 0.5 && valor < 100)) throw new Error('formato inesperado');
+    return { valor, data: String(linha.data || '').slice(0, 10) };
+  } catch (e) { return { erro: String((e && e.message) || e) }; }
+});
+
 // Medidas coletivas da /hunt (desde a 1.0.28 da extensão): o papel do medidas-ponte.js. Lê as medianas e envia o registro anônimo de
 // uma sessão (hunt, mapa, onda, abates/h e condições; sem nick nem conta) ao servidor fixo da extensão, sem cookie. Mesmos campos e limite.
 const MEDIDAS_BASE = 'https://api.hunt-medidas.workers.dev';
@@ -562,9 +579,9 @@ ipcMain.handle('hunt-medidas', async (event, pedido) => {
   }
 });
 
-// Tela PvP: o meta da semana do tracker público do próprio jogo (pokeidle.io/tracker), as 200 espécies mais usadas de uma temporada e faixa de
-// rank. Só leitura, sem cookie e sem nada da conta, e só quando a tela PvP pede. Cada consulta fica guardada 12 h em pvp-meta.json, para não
-// pesar no servidor do jogo: são duas páginas de 100 (uns 70 KB) por temporada e faixa.
+// Tela PvP: o meta da semana do tracker público do próprio jogo (pokeidle.io/tracker), as 400 espécies mais usadas de uma temporada e faixa de
+// rank (as 200 primeiras em `linhas`, as outras em `mais`, para o Em alta e as Promessas). Só leitura, sem cookie e sem nada da conta, e só quando a tela PvP pede. Cada consulta fica guardada 12 h em pvp-meta.json, para não
+// pesar no servidor do jogo: são quatro páginas de 100 (uns 140 KB) por temporada e faixa.
 const PVP_META_API = 'https://pokeidle.io/tracker/api/meta';
 const PVP_FAIXAS = ['todas', 'bronze', 'prata', 'ouro', 'platina', 'diamante', 'mestre'];
 const PVP_META_VALIDADE = 12 * 60 * 60 * 1000;
@@ -606,19 +623,21 @@ async function buscarMetaPvp(temporada, faixa, forcar) {
     }
     const chave = `${alvo}|${fx}`;
     const g = guardado[chave];
-    if (!forcar && g && Date.now() - g.em < PVP_META_VALIDADE) return g;
-    const [a, b] = [await pvpMetaPagina(alvo, fx, 0, 100), await pvpMetaPagina(alvo, fx, 1, 100)];
-    const linhas = [...a.linhas, ...b.linhas].slice(0, 200).map((l) => [
+    if (!forcar && g && Array.isArray(g.mais) && Date.now() - g.em < PVP_META_VALIDADE) return g;
+    const pags = [];
+    for (let p = 0; p < 4; p++) { const x = await pvpMetaPagina(alvo, fx, p, 100); pags.push(x); if (x.linhas.length < 100) break; }
+    const a = pags[0];
+    const todas = pags.flatMap((x) => x.linhas).slice(0, 400).map((l) => [
       n(l.id), String(l.nome || '').slice(0, 60), (Array.isArray(l.tipos) ? l.tipos : []).slice(0, 2).map((t) => String(t).toLowerCase().slice(0, 12)),
       n(l.partidas), n(l.winrate), n(l.danoPorEntrada), n(l.recebidoPorEntrada), n(l.sobrevivencia), n(l.abatesPorEntrada),
     ]).filter((l) => l[0] > 0);
     const dados = {
-      em: Date.now(), temporada: alvo, faixa: fx, amostra: n(a.amostra), total: n(a.total), linhas,
+      em: Date.now(), temporada: alvo, faixa: fx, amostra: n(a.amostra), total: n(a.total), linhas: todas.slice(0, 200), mais: todas.slice(200),
       temporadas: (temporadas || a.temporadas || []).slice(0, 20).map((t) => ({ temporada: String((t && t.temporada) || ''), amostra: n(t && t.amostra) })).filter((t) => /^\d{4}-\d{2}-\d{2}$/.test(t.temporada)),
     };
     guardado[chave] = dados;
-    // fica só o que foi usado por último (até 12 consultas)
-    for (const k of Object.keys(guardado).sort((x, y) => guardado[y].em - guardado[x].em).slice(12)) delete guardado[k];
+    // fica só o que foi usado por último (até 20 consultas: 7 faixas, com a semana anterior)
+    for (const k of Object.keys(guardado).sort((x, y) => guardado[y].em - guardado[x].em).slice(20)) delete guardado[k];
     try { fs.writeFileSync(pvpMetaArquivo(), JSON.stringify(guardado)); } catch (_) { /* fica só na memória */ }
     return dados;
   } catch (e) {
@@ -629,18 +648,23 @@ async function buscarMetaPvp(temporada, faixa, forcar) {
 }
 ipcMain.handle('pvp-meta', (event, temporada, faixa, forcar) => (fromMain(event) ? buscarMetaPvp(String(temporada || ''), String(faixa || ''), forcar === true) : { erro: 'origem recusada' }));
 
-// Buscar jogador (tela PvP): o top 100 da temporada, a busca por nick e as últimas lutas de um treinador, no tracker do jogo. Mesmas regras do
-// meta: só leitura, sem cookie, só quando a tela pede. Cada resposta fica 5 min na memória e só os campos usados passam para a tela.
+// Buscar jogador (tela PvP): o ranking da temporada até o 2.000º, a busca por nick e as últimas lutas de um treinador, no tracker do jogo. Mesmas regras do
+// meta: só leitura, sem cookie, só quando a tela pede. Cada resposta fica na memória (5 min; ranking e lutas, 3 h) e só os campos usados passam para a tela.
 const PVP_TRACKER_API = 'https://pokeidle.io/tracker/api/';
 const pvpTrackerCache = new Map();
 async function buscarTrackerPvp(tipo, valor) {
   const q = valor.trim().slice(0, 30);
-  const url = tipo === 'ranking' ? 'ladder?pagina=0&limite=100'
+  // partida: "nick|data", como o tracker mandou na lista de lutas do jogador
+  const luta = tipo === 'partida' ? valor.match(/^([^|]{1,30})\|([\w:.+-]{10,40})$/) : null;
+  const pagina = Math.min(19, Math.max(0, Math.floor(Number(valor)) || 0));   // ranking: até o 2.000º, de 100 em 100
+  const url = tipo === 'ranking' ? `ladder?pagina=${pagina}&limite=100`
     : tipo === 'busca' && q.length >= 2 ? `busca?q=${encodeURIComponent(q)}`
-      : tipo === 'jogador' && q ? `jogador?nick=${encodeURIComponent(q)}` : '';
+      : tipo === 'jogador' && q ? `jogador?nick=${encodeURIComponent(q)}`
+        : tipo === 'partida' && luta ? `partida?nick=${encodeURIComponent(luta[1])}&em=${encodeURIComponent(luta[2])}` : '';
   if (!url) return { erro: 'pedido inválido' };
   const g = pvpTrackerCache.get(url);
-  if (g && Date.now() - g.em < 5 * 60 * 1000) return g.d;
+  // o ranking e uma luta que já acabou valem mais tempo que a ficha do jogador
+  if (g && Date.now() - g.em < (tipo === 'ranking' || tipo === 'partida' ? 3 * 3600 : 5 * 60) * 1000) return g.d;
   const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
   const s = (v, max = 30) => String(v ?? '').slice(0, max);
   const pks = (l) => (Array.isArray(l) ? l : []).slice(0, 5).map((p) => [n(p && p.id), s(p && p.nome, 60), n(p && p.nivel), p && p.shiny ? 1 : 0]).filter((p) => p[0] > 0);
@@ -655,7 +679,17 @@ async function buscarTrackerPvp(tipo, valor) {
     let d;
     if (tipo === 'ranking') d = { linhas: linhas.map((l) => ({ posicao: n(l.posicao), nick: s(l.nick), pontos: n(l.pontos), winrate: n(l.winrate), rotulo: s(l.rotulo, 20) })).filter((l) => l.nick) };
     else if (tipo === 'busca') d = { linhas: linhas.slice(0, 20).map((l) => ({ nick: s(l.nick), pontos: n(l.pontos) })).filter((l) => l.nick) };
-    else {
+    else if (tipo === 'partida') {
+      // de cada um: a vida no tabuleiro e, se usou, o tipo do Z-Move (ou do TM do inicial)
+      const golpes = Array.isArray(j.golpes) ? j.golpes : [], nomes = Array.isArray(j.tabelaGolpes) ? j.tabelaGolpes : [];
+      const time = (lado, t) => (Array.isArray(t && t.pks) ? t.pks : []).slice(0, 5).map((p, i) => {
+        const g = golpes.find((x) => Array.isArray(x) && x[1] === lado && x[2] === i && nomes[x[4]] && /^(Z-|TM )/.test(String(nomes[x[4]].nome)));
+        const m = g && nomes[g[4]];
+        return { id: n(p && p.id), nome: s(p && p.nome, 60), nivel: n(p && p.nivel), shiny: !!(p && p.shiny), hp: n(p && p.hp), z: m ? { tipo: s(m.tipo, 12).toLowerCase(), inicial: /^TM/.test(String(m.nome)) } : null };
+      });
+      // cada golpe: [ms, lado, quem, alvo, nome, tipo, dano, vida que sobrou, efetividade em %], para a linha do tempo das Últimas lutas
+      d = { eu: time(0, j.eu), ele: time(1, j.ele), ms: n(j.duracaoMs), golpes: golpes.filter((g) => Array.isArray(g) && nomes[g[4]]).slice(0, 3000).map((g) => [n(g[0]), n(g[1]), n(g[2]), n(g[3]), s(nomes[g[4]].nome, 40), s(nomes[g[4]].tipo, 12).toLowerCase(), n(g[5]), n(g[6]), n(g[7])]) };
+    } else {
       const rk = j.rank || {};
       d = {
         nick: s(j.jogador && j.jogador.nick) || q,
@@ -667,7 +701,7 @@ async function buscarTrackerPvp(tipo, valor) {
       };
     }
     pvpTrackerCache.set(url, { em: Date.now(), d });
-    if (pvpTrackerCache.size > 40) pvpTrackerCache.delete(pvpTrackerCache.keys().next().value);
+    if (pvpTrackerCache.size > 120) pvpTrackerCache.delete(pvpTrackerCache.keys().next().value);
     return d;
   } catch (e) { return { erro: String((e && e.message) || e) }; }
 }
@@ -883,6 +917,29 @@ ipcMain.on('open-live-login', (e, platform, account) => {
   // ao fechar a janela de login, a interface confere de novo quem está logado
   w.on('closed', () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('lives-login-changed'); });
   w.loadURL(url);
+});
+
+// Botão Seguir do bloco: o canal numa janela com aquela conta, e quem clica em Seguir é a pessoa. Na Twitch a janela fecha sozinha
+// quando a página passa a mostrar que a conta segue. Devolve true se viu isso acontecer.
+const LIVE_CANAL_URLS = { twitch: 'https://www.twitch.tv/', kick: 'https://kick.com/' };
+ipcMain.handle('lives-abrir-canal', (e, site, canal, conta) => {
+  const base = Object.hasOwn(LIVE_CANAL_URLS, site) ? LIVE_CANAL_URLS[site] : null, idx = accountIndex(conta);
+  if (!fromMain(e) || !base || idx === null || typeof canal !== 'string' || !/^[A-Za-z0-9_-]{1,60}$/.test(canal)) return false;
+  return new Promise((pronto) => {
+    const w = new BrowserWindow({
+      width: 1100, height: 760, autoHideMenuBar: true, title: `Seguir ${canal} — conta ${idx + 1} das lives`,
+      webPreferences: { partition: LIVES_PARTITIONS[idx], contextIsolation: true, sandbox: true, nodeIntegration: false },
+    });
+    w.webContents.setAudioMuted(true);
+    w.on('page-title-updated', (ev) => ev.preventDefault());
+    let segue = false;
+    const olhar = site === 'twitch' ? setInterval(async () => {
+      try { segue = await w.webContents.executeJavaScript(`!!document.querySelector('[data-a-target="unfollow-button"]')`) === true; } catch (_) { /* página trocando */ }
+      if (segue && !w.isDestroyed()) { clearInterval(olhar); setTimeout(() => { if (!w.isDestroyed()) w.close(); }, 1200); }
+    }, 1500) : null;
+    w.on('closed', () => { clearInterval(olhar); pronto(segue); });
+    w.loadURL(base + canal).catch(() => {});
+  });
 });
 
 // Quem está logado em cada conta das lives. Só lê a existência dos cookies de login (a Twitch guarda o nome de
