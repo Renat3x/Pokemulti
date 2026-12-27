@@ -750,9 +750,9 @@
     txt.focus();
   }
 
-  // ---------- as casas de verdade de um jogador, quando uma luta sua já as mostrou (pvp-auto.js guarda) ----------
+  // ---------- as casas de verdade de um jogador, quando uma luta sua já as mostrou (pvp-vistos.js guarda) ----------
   const diaDe = (em) => new Date(em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-  const vistoDe = (nome) => (window.PvpAuto && nome ? window.PvpAuto.vistoDe(String(nome).replace(/ \([\d.]+º\)$/, '')) : null);
+  const vistoDe = (nome) => (window.PvpVistos && nome ? window.PvpVistos.vistoDe(String(nome).replace(/ \([\d.]+º\)$/, '')) : null);
   // só valem para o mesmo time: mudou um pokémon, as casas podem ter mudado também
   function comCasasVistas(nome, pecas) {
     if (pecas.some((p) => Number.isInteger(p.casa))) return { pecas, em: 0 };
@@ -863,23 +863,6 @@
     if (S.gin !== g || g.erro) return;
     await abrirGin(g.tipo || GIN.TIPOS[0], true, !!g.painel);
   }
-  async function salvarNoGinasio(nao) {
-    const g = S.gin; if (!g) return;
-    const nome = M.nomeConta(g.conta), tipo = g.tipo, tit = NOME_TIPO[tipo], meu = doTipoGin(tipo) || {};
-    const time = S.ordem.filter((u) => pk(u) && S.casas[u] != null), casas = Object.fromEntries(time.map((u) => [u, S.casas[u]]));
-    if (!g.info || !g.painel) { nao('O pódio deste ginásio ainda não foi lido.'); return; }
-    if (!g.info.podeRegistrar) { nao(`Os ginásios abrem no nível ${fmt(g.info.nivelMin)} de treinador.`); return; }
-    if (!time.length) { nao('Ponha pelo menos um pokémon do seu lado no tabuleiro.'); return; }
-    const poder = poderMeu(), antes = g.painel.meu ? g.painel.meu.poder : 0;
-    const texto = `${time.map((u) => pk(u).nome).join(', ')}. ${antes ? 'O time que está salvo nesse ginásio é trocado por este' : 'Este passa a ser o seu time nesse ginásio'}, com as casas do tabuleiro.${time.length < TIME_MAX ? ` São só ${time.length} de 5.` : ''}${antes && poder < antes ? ` Ele tem menos poder que o salvo (${fmt(poder)} contra ${fmt(antes)}), e o 2º e o 3º do pódio saem do poder.` : ''}${meu.souLider ? ' Você é o líder: é este time que vai defender o título.' : ''} O app não desafia o líder: isso é com você, no jogo.`;
-    if (!(await window.pimConfirmar({ titulo: `Salvar este time no ginásio de ${tit} de "${nome}"?`, texto, ok: 'Salvar no ginásio' }))) return;
-    const r = await GIN.aplicar(M.refConta(g.conta), { tipo, time, casas });
-    if (!r.ok) { nao(`Motivo: ${r.motivo}.${r.codigo === 'aberto' ? ' Feche ele e tente de novo.' : ''}`); return; }
-    window.pimAviso(`Time salvo no ginásio de ${tit}.`);
-    if (S.gin !== g) return;
-    await lerInfoGin(g, true);
-    if (S.gin === g && g.tipo === tipo && !g.erro) await abrirGin(tipo, true, true);
-  }
   function desenharGin() {
     const g = S.gin, on = !!g, faixa = $('#pv-gin');
     $('#pv-modo').querySelectorAll('[data-modo]').forEach((b) => { const x = (b.dataset.modo === 'gin') === on; b.classList.toggle('on', x); b.setAttribute('aria-pressed', String(x)); });
@@ -887,8 +870,6 @@
     // o que é só do Ranqueado sai de cena
     for (const id of ['#pv-jogador', '#pv-adv-pronto', '#pv-historico', '#pv-fora-abre']) $(id).hidden = on;
     $('#pv-adv-pecas [data-colar]').hidden = on;
-    $('#pv-aplicar').lastChild.textContent = on ? 'Salvar no ginásio' : 'Aplicar no jogo';
-    $('#pv-aplicar').title = on ? 'Guarda no ginásio deste tipo o time e as casas do tabuleiro, como o Salvar time de lá. Não desafia o líder' : 'Guarda no PvP do jogo o time e as casas deste tabuleiro, como o Salvar equipe de lá';
     if (!on) return;
     const sel = $('#pv-gin-tipo'), lst = g.info ? g.info.ginasios : [];
     sel.disabled = !lst.length;
@@ -1366,7 +1347,6 @@
     const v = S.visita, faixa = $('#pv-visita');
     faixa.hidden = !v;
     if (v) faixa.querySelector('span').innerHTML = `Time de <b>${esc(v.nome)}</b>, só para simular.${v.vistas ? ` Casas vistas na luta de ${diaDe(v.vistas)}.` : ''}`;
-    $('#pv-aplicar').hidden = !!v;
     $('#pv-sec-caixa').closest('.pv-sec').hidden = !!v;
     // o que um clique na caixa faz agora
     const troca = S.escolhido != null && S.ordem.includes(S.escolhido) ? pk(S.escolhido) : null;
@@ -1799,7 +1779,7 @@
     S.aba = nome;
     document.querySelectorAll('#pv-abas button').forEach((b) => { const on = b.dataset.aba === nome; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
     document.querySelectorAll('#view-pvp .pv-aba').forEach((s) => { s.hidden = s.dataset.aba !== nome; });
-    if (nome === 'meta') { if (window.PvpSimular) window.PvpSimular.fecharLuta(); mostrarMeta(); } else if (nome === 'auto') { if (window.PvpSimular) window.PvpSimular.fecharLuta(); if (window.PvpAuto) window.PvpAuto.abrir(S.conta); } else if (window.PvpSimular) window.PvpSimular.mudou();
+    if (nome === 'meta') { if (window.PvpSimular) window.PvpSimular.fecharLuta(); mostrarMeta(); } else if (window.PvpSimular) window.PvpSimular.mudou();
   }
 
   function verHunts(busca) {
@@ -2077,7 +2057,6 @@
       nomeAdv: S.adv.nome,
       balanco: S.adv.balanco || 'jogo',
     }),
-    salvarNoGinasio,
     fora: () => FORA,
     nomeGolpe,
     // das Últimas lutas: o time do oponente, com a vida e o Z-Move daquela luta

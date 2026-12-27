@@ -1,10 +1,7 @@
-// Pontos do canal (Twitch e Kick): resgate automático por conta, resgate em lote e o registro dos resgates.
-// - O resgate roda na própria página da live aberta, com o vídeo tocando (window.__pimResgatar, em lives-preload.js): na Kick com as
-//   mesmas chamadas do botão de pontos do chat; na Twitch clicando no botão dos pontos, no bônus e no "Resgatar", como uma pessoa.
-//   Nada de audiência sem vídeo nem de passar pela checagem anti-robô.
-// - Só nos canais oficiais com as recompensas do PokeIdle ativas (o jogo informa) e o maior pacote do bônus que o saldo paga na hora.
-// - Prioridade: primeiro os pontos que a conta já tem em cada canal com os bônus (no ar ou offline), depois os novos das lives abertas.
-// - Se os pontos voltam depois de um resgate (Twitch ou Kick não vinculada no jogo), para naquela conta e avisa.
+// Pontos do canal (Twitch e Kick): o resgate que você manda fazer, a leitura dos saldos e o registro dos resgates. Nada é resgatado sozinho.
+// - O resgate roda na página do canal (window.__pimResgatar, em lives-preload.js): na Kick com as mesmas chamadas do botão de pontos do
+//   chat; na Twitch clicando no botão dos pontos, no bônus e no "Resgatar". Nada de audiência sem vídeo nem de passar pela checagem anti-robô.
+// - Só nos canais oficiais com as recompensas do PokeIdle ativas (o jogo informa), com a sua confirmação.
 // Ideia, regras e textos dos bônus do PokeIdle Deck (MIT, © 2026 Artur Bruno — ver PokeIdleDeck-LICENSE.txt).
 // O registro fica neste computador (localStorage 'pim-lives-resgates-v1'), 7 dias.
 (function () {
@@ -21,10 +18,7 @@
     lure: { nome: '+15% Secret Lure', palavra: 'lure|shiny', custo: 1000 },
   };
   const SITE = { twitch: 'Twitch', kick: 'Kick' };
-  const ESPERA_RECUSA = 30 * 60000;      // resgate recusado: tenta de novo naquele canal em 30 min
-  const JANELA_DEVOLUCAO = 30 * 60000;   // saldo que sobe bem mais do que assistir dá, até 30 min depois do resgate, é devolução
   const fmt = (n) => Number(n).toLocaleString('pt-BR');
-  const custoTxt = (b) => (b.custoKick ? `${fmt(b.custo)} na Twitch, ${fmt(b.custoKick)} na Kick` : fmt(b.custo));
   const dorme = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // ---------------- Registro dos resgates ----------------
@@ -38,7 +32,7 @@
   function registrar(conta, site, canal, texto) {
     reg.unshift({ em: Date.now(), conta, site, canal, texto });
     podar(); salvarReg();
-    if (abaVisivel()) { pintarRegistro(); pintarSituacao(); }
+    if (abaVisivel()) pintarRegistro();
   }
   const abaVisivel = () => !$('.lv-cfg[data-aba="resgates"]').hidden;
 
@@ -139,277 +133,15 @@
   // teste rápido do cálculo (base 10h, pedido 3 h, fim 13h -> 3 h)
   console.assert(horasSomadas({ base: 36e6 }, 36e6 + 3 * 3600000) === 3, 'horasSomadas');
 
-  // ---------------- Resgate automático ----------------
-
   // a Kick vinculada na conta do PokeIdle desta conta das lives ('' se o jogo não informou): a página confere antes de gastar
   const kickVinculada = (A) => { const g = L.pokeidleDe(A); return (g && g.kk && g.kk.vinculado && g.kk.login) || ''; };
 
-  // por conta das lives: em que site parou (pontos voltaram) e, por canal, a espera, o custo e o último resgate
-  const EST = new Map();
-  const estadoDe = (A) => { if (!EST.has(A.i)) EST.set(A.i, { parado: {}, canais: new Map(), varrido: {}, varrendo: {} }); return EST.get(A.i); };
-  const canalDe = (est, site, canal) => {
-    const k = `${site}:${canal}`;
-    if (!est.canais.has(k)) est.canais.set(k, { retryAt: 0, custo: 0, ultimo: null, erro: '' });
-    return est.canais.get(k);
-  };
+  // ---------------- Aba Resgates: o resgate, os pontos de cada canal e o registro ----------------
 
-  /** Os pontos do último resgate neste canal voltaram? O streamer devolve quando a conta não está vinculada no jogo
-   *  (a devolução traz o custo inteiro; a raid, o baú e o assistir dão bem menos em 2 min). Se sim, para o site da conta e devolve o motivo. */
-  function devolveu(A, site, canal, c, pontos) {
-    if (!c.ultimo || typeof pontos !== 'number' || Date.now() - c.ultimo.em >= JANELA_DEVOLUCAO || pontos < c.ultimo.depois + c.ultimo.custo * 0.9) return '';
-    const motivo = `os pontos do resgate voltaram (a ${SITE[site]} está vinculada no jogo?); parei de resgatar na ${SITE[site]} desta conta`;
-    estadoDe(A).parado[site] = motivo;
-    c.ultimo = null;
-    registrar(A.i, site, canal, `${motivo}. Saldo ${fmt(pontos)}. Use Retomar em Lives > Resgates para voltar.`);
-    L.avisoNaTela(`Lives · conta ${A.i + 1}: resgate parado`, `Os pontos do resgate em ${canal} voltaram. Vincule a ${SITE[site]} no jogo e use Retomar em Lives > Resgates.`);
-    return motivo;
-  }
-
-  /** Chamado depois de cada leitura do saldo (a cada 2 min). Devolve true se mudou o texto do bloco. */
-  async function depoisDoSaldo(A, id, t, e) {
-    const site = e.p, canal = e.i.channel;
-    const b = BONUS[A.data.resgate[site]];
-    if (!b) { const mudou = !!t.resgateTxt; t.resgateTxt = ''; return mudou; }
-    const est = estadoDe(A), c = canalDe(est, site, canal);
-    const texto = (s) => { const mudou = t.resgateTxt !== s; t.resgateTxt = s; if (mudou && abaVisivel()) pintarSituacao(); return mudou; };
-    const min = A.data.resgateMin || 0;
-    if (est.parado[site]) return texto(est.parado[site]);
-    if (!L.comBonusNoJogo(site, canal)) return texto('este canal não está com as recompensas do PokeIdle ativas agora');
-    // prioridade: primeiro os pontos que a conta já tem nos canais (varrer, abaixo), depois os novos desta live
-    if (est.varrendo[site]) return texto(`gastando primeiro os pontos que a conta já tem nos canais (${est.varrendo[site]})`);
-    if (!est.varrido[site]) return texto('esperando gastar primeiro os pontos que a conta já tem nos canais');
-    if (site === 'twitch' && !t.account) return texto('a página da Twitch não está logada');
-    if (t.pontos == null) return texto('esperando o saldo');
-    // a conta do PokeIdle com a mesma Twitch não está vinculada: o resgate não viraria bônus
-    if (site === 'twitch') { const g = L.pokeidleDe(A); if (g && g.tw && g.tw.vinculado === false) return texto('a Twitch desta conta não está vinculada no jogo'); }
-    const devol = devolveu(A, site, canal, c, t.pontos);
-    if (devol) return texto(devol);
-    if (Date.now() < c.retryAt) return texto(`esperando para tentar de novo (${c.erro})`);
-    // lê os pacotes do canal uma vez, sem gastar
-    if (!c.opcoes) {
-      const q = await chamar(t.chat, { canal, palavra: b.palavra, gastar: false });
-      if (A.tiles.get(id) !== t) return false;
-      const livres = (Array.isArray(q.opcoes) ? q.opcoes : []).filter((o) => !o.pausado && o.custo > 0);
-      if (!livres.length) return texto(`não li os pacotes do ${b.nome} neste canal (${q.erro || 'nenhum disponível'})`);
-      c.opcoes = livres;
-    }
-    // o maior pacote que o saldo paga agora (pedido de 13/12/2026: o maior, não o de 1 h). Esperar sempre pelo de 10 h travava
-    // o resgate: 5.000 ou 10.000 pontos num canal leva dias (visto em 14/12/2026)
-    const cabe = c.opcoes.filter((o) => t.pontos - o.custo >= min);
-    if (!cabe.length) {
-      const menor = c.opcoes.reduce((x, y) => (y.custo < x.custo ? y : x));
-      return texto(`juntando pontos para o ${b.nome} de ${menor.horas} h (${fmt(t.pontos)} de ${fmt(menor.custo + min)}${min ? `, mantendo ${fmt(min)}` : ''})`);
-    }
-    const maior = cabe.reduce((x, y) => (y.horas > x.horas ? y : x));
-    c.custo = maior.custo; c.horas = maior.horas;
-    const r = await chamar(t.chat, { canal, palavra: b.palavra, horas: c.horas, gastar: true, vinculada: site === 'kick' ? kickVinculada(A) : '' });
-    if (A.tiles.get(id) !== t) return false;
-    if (r.outraConta) {
-      const motivo = `${r.recusado}; parei de resgatar na Kick desta conta`;
-      est.parado[site] = motivo;
-      registrar(A.i, site, canal, `${motivo}. Entre na Kick certa em Lives > Contas e login e use Retomar.`);
-      return texto(motivo);
-    }
-    if (r.custo) c.custo = r.custo;
-    if (r.horas) c.horas = r.horas;
-    if (!r.resgatou && !r.recusado && !r.pausado && typeof r.pontos === 'number' && r.custo && r.pontos < r.custo) {
-      return texto(`juntando pontos para o ${b.nome} de ${r.horas || 1} h (${fmt(r.pontos)} de ${fmt(r.custo)})`);
-    }
-    if (r.resgatou) {
-      c.horas = r.horas || 0;
-      c.ultimo = { em: Date.now(), depois: r.pontos, custo: r.custo };
-      c.erro = '';
-      t.pontos = r.pontos;
-      registrar(A.i, site, canal, `resgatou ${r.titulo} (${fmt(r.custo)} pontos; sobraram ${fmt(r.pontos)}); o jogo soma em alguns minutos`);
-      esperarJogo(A, site, canal, A.data.resgate[site], r.horas || 1);
-      L.toast(`Conta ${A.i + 1}: resgatou ${b.nome}${r.horas ? ` (${r.horas} h)` : ''} em ${canal}`);
-      const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-      return texto(`resgatou ${b.nome}${r.horas ? ` de ${r.horas} h` : ''} às ${hora}`);
-    }
-    // recusa, pausa ou erro: espera 30 min naquele canal (o registro anota só quando o motivo muda)
-    const motivo = r.recusado || (r.pausado ? 'o bônus está pausado no canal' : r.erro) || 'sem resposta';
-    c.retryAt = Date.now() + ESPERA_RECUSA;
-    c.opcoes = null;   // relê os pacotes na próxima (o canal pode ter mudado)
-    if (motivo !== c.erro) registrar(A.i, site, canal, `o resgate de ${r.titulo || b.nome} não passou (${motivo}); tento de novo em 30 min`);
-    c.erro = motivo;
-    return texto(`não passou (${motivo}); tento de novo em 30 min`);
-  }
-
-  // Pontos que a conta já tem: antes de gastar os novos das lives abertas, passa por todos os canais com os bônus do PokeIdle
-  // (no ar ou offline, pela mesma página do lote) e gasta o saldo de cada um, o maior pacote que cabe, até não caber mais.
-  const REVARRER = 60 * 60000;   // shortcut: repassa a cada 1 h (canal fechado quase não ganha pontos); diminuir se pedirem
-  let varrendo = false;
-  async function varrer(A, site) {
-    const est = estadoDe(A), k = A.data.resgate[site], b = BONUS[k], min = A.data.resgateMin || 0;
-    const g = L.pokeidleDe(A);
-    const canais = site === 'twitch' && g && g.tw && g.tw.vinculado === false ? []
-      : L.canaisComBonus().filter((c) => c.p === site && L.comBonusNoJogo(site, c.canal));
-    const vinculada = site === 'kick' ? kickVinculada(A) : '';
-    try {
-      for (const [n, { canal }] of canais.entries()) {
-        est.varrendo[site] = `${n + 1} de ${canais.length}: ${canal}`;
-        if (abaVisivel()) pintarSituacao();
-        const c = canalDe(est, site, canal);
-        for (let vez = 0; vez < 30; vez++) {
-          if (A.data.resgate[site] !== k || est.parado[site] || mLote.dataset.ocupado) return;
-          const q = await chamar(paginaDe(A, site, canal, true), { canal, palavra: b.palavra, gastar: false, vinculada });
-          if (devolveu(A, site, canal, c, q.pontos)) return;
-          const cabe = typeof q.pontos === 'number' ? (Array.isArray(q.opcoes) ? q.opcoes : []).filter((o) => !o.pausado && o.custo > 0 && q.pontos - o.custo >= min) : [];
-          if (!cabe.length) break;
-          const maior = cabe.reduce((x, y) => (y.horas > x.horas ? y : x));
-          const r = await chamar(paginaDe(A, site, canal, true), { canal, palavra: b.palavra, horas: maior.horas, gastar: true, vinculada });
-          if (r.outraConta) {
-            est.parado[site] = `${r.recusado}; parei de resgatar na Kick desta conta`;
-            registrar(A.i, site, canal, `${est.parado[site]}. Entre na Kick certa em Lives > Contas e login e use Retomar.`);
-            return;
-          }
-          if (!r.resgatou) {
-            registrar(A.i, site, canal, `pontos guardados: o resgate de ${r.titulo || b.nome} não passou (${r.recusado || (r.pausado ? 'o bônus está pausado no canal' : r.erro) || 'sem resposta'})`);
-            break;
-          }
-          c.ultimo = { em: Date.now(), depois: r.pontos, custo: r.custo };   // a conferência abaixo (ou o bloco, se aberto) vê se voltaram
-          registrar(A.i, site, canal, `pontos guardados: resgatou ${r.titulo} (${fmt(r.custo)} pontos; sobraram ${fmt(r.pontos)}); o jogo soma em alguns minutos`);
-          esperarJogo(A, site, canal, k, r.horas || maior.horas);
-          L.toast(`Conta ${A.i + 1}: resgatou ${b.nome}${r.horas ? ` (${r.horas} h)` : ''} em ${canal} com os pontos guardados`);
-          await dorme(5000);   // como no lote: resgates seguidos entram todos no jogo
-        }
-      }
-    } finally {
-      delete est.varrendo[site];
-      est.varrido[site] = Date.now();
-      if (abaVisivel()) pintarSituacao();
-    }
-  }
-  // um site de uma conta por vez, para não abrir páginas escondidas demais
-  setInterval(async () => {
-    if (varrendo || mLote.dataset.ocupado) return;
-    for (const A of contasAtivas()) {
-      for (const site of ['twitch', 'kick']) {
-        const est = estadoDe(A);
-        if (!BONUS[A.data.resgate[site]] || est.parado[site] || Date.now() - (est.varrido[site] || 0) < REVARRER) continue;
-        varrendo = true;
-        try { await varrer(A, site); } finally { varrendo = false; }
-        return;
-      }
-    }
-  }, 30000);
-
-  // Depois da passada, os canais que não estão abertos em bloco não passam por depoisDoSaldo: a cada 2 min relê (só leitura)
-  // o saldo de cada um com resgate recente e confere se os pontos voltaram, até fechar a janela de 30 min.
-  let conferindo = false;
-  setInterval(async () => {
-    if (conferindo) return;
-    conferindo = true;
-    try {
-      for (const A of contasAtivas()) {
-        const est = EST.get(A.i);
-        if (!est) continue;
-        for (const [chave, c] of est.canais) {
-          const [site, canal] = chave.split(':');
-          if (!c.ultimo || est.parado[site] || Date.now() - c.ultimo.em >= JANELA_DEVOLUCAO) continue;
-          const aberta = [...A.tiles.keys()].some((id) => { const e = L.findItem(A, id); return e && e.p === site && e.i.channel === canal; });
-          if (aberta) continue;   // o bloco confere a cada leitura do saldo
-          const r = await chamar(paginaDe(A, site, canal, false), { canal, palavra: BONUS.xp.palavra, gastar: false });
-          devolveu(A, site, canal, c, r.pontos);
-        }
-      }
-    } finally { conferindo = false; }
-  }, 2 * 60000);
-
-  /** Baú, raid e momento que a página clicou. */
-  function evento(A, wv, ev) {
-    const nomes = { bau: 'pegou o baú', raid: 'entrou na raid', momento: 'pegou o momento' };
-    if (!ev || !nomes[ev.tipo]) return;
-    for (const [id, t] of A.tiles) {
-      if (t.chat !== wv && t.player !== wv) continue;
-      const e = L.findItem(A, id);
-      if (e) registrar(A.i, e.p, e.i.channel, nomes[ev.tipo]);
-      return;
-    }
-  }
-
-  // ---------------- Aba Resgates: bônus por conta e por site, saldo mínimo, situação e registro ----------------
-
-  async function escolher(A, site, sel) {
-    const novo = sel.value, antes = A.data.resgate[site];
-    if (novo !== 'off' && antes === 'off') {
-      const b = BONUS[novo];
-      const ok = await window.pimConfirmar({
-        titulo: `Resgatar sozinho na ${SITE[site]} da conta ${A.i + 1}?`,
-        texto: `O app gasta os pontos do canal desta conta no ${b.nome} (${custoTxt(b)} pontos por hora), o maior pacote que o saldo paga na hora (10 h, 5 h, 3 h ou 1 h). Primeiro gasta os pontos que a conta já tem em cada canal com os bônus (no ar ou offline); depois, os novos das lives abertas, um por live a cada 2 min enquanto o saldo der; as horas somam no jogo. ` +
-          'Só nos canais oficiais com as recompensas do PokeIdle ativas, com a live tocando. Se os pontos voltarem (site não vinculado no jogo), para e avisa. ' +
-          (site === 'twitch' ? 'Na Twitch o resgate é feito clicando no chat; se não der certo, o motivo vai para o registro abaixo.' : ''),
-        ok: 'Ligar o resgate', cancelar: 'Cancelar',
-      });
-      if (!ok) { sel.value = antes; return; }
-    }
-    A.data.resgate[site] = novo;
-    retomar(A, site);   // escolher de novo volta a resgatar (inclusive depois de parar por devolução)
-    L.persist();
-    L.toast(novo === 'off' ? `Conta ${A.i + 1}: resgate na ${SITE[site]} desligado` : `Conta ${A.i + 1}: resgata ${BONUS[novo].nome} na ${SITE[site]}`);
-  }
-  function retomar(A, site) {
-    const est = EST.get(A.i);
-    if (!est) return;
-    delete est.parado[site];
-    delete est.varrido[site];   // ligar ou retomar passa de novo pelos pontos guardados antes dos novos
-    for (const [k, c] of est.canais) if (k.startsWith(`${site}:`)) { c.ultimo = null; c.retryAt = 0; }
-    pintarSituacao();
-  }
-
-  const linhas = new Map();   // conta -> célula da situação
   function pintarAba(tudo) {
-    const contas = contasAtivas();
-    if (tudo || linhas.size !== contas.length) {
-      linhas.clear();
-      $('#lv-res-linhas').replaceChildren(...contas.map((A) => {
-        const sels = ['twitch', 'kick'].map((site) => {
-          const sel = el('select', { 'aria-label': `Resgate automático na ${SITE[site]}, conta ${A.i + 1}` },
-            el('option', { value: 'off', text: 'Desligado' }),
-            ...Object.entries(BONUS).map(([k, b]) => el('option', { value: k, text: `${b.nome} (${fmt(site === 'kick' && b.custoKick ? b.custoKick : b.custo)}/h)` })));
-          sel.value = A.data.resgate[site];
-          sel.addEventListener('change', () => escolher(A, site, sel));
-          return el('td', {}, sel);
-        });
-        const min = el('input', { type: 'number', min: '0', step: '100', class: 'lv-input lv-qtd', value: String(A.data.resgateMin || 0), 'aria-label': `Pontos a manter em cada canal, conta ${A.i + 1}` });
-        min.addEventListener('change', () => {
-          const v = Math.max(0, Math.min(1e7, Math.floor(Number(min.value) || 0)));
-          min.value = String(v);
-          A.data.resgateMin = v;
-          L.persist();
-        });
-        const sit = el('td', { class: 'lv-res-sit' });
-        linhas.set(A.i, sit);
-        return el('tr', {}, el('th', { scope: 'row', text: `Conta ${A.i + 1}` }), ...sels, el('td', {}, min, el('span', { class: 'lv-muted', text: ' pontos' })), sit);
-      }));
-      pintarRegistro();
-    }
-    pintarSituacao();
+    if (tudo || !regConta.options.length) pintarRegistro();
     pintarCanais();
   }
-  /** Por site ligado: parado (com Retomar) ou o que o bloco mais recente disse. */
-  function pintarSituacao() {
-    const ligados = [contasAtivas().some((A) => A.data.resgate.twitch !== 'off' || A.data.resgate.kick !== 'off') && 'resgate', $('#lv-bau').checked && 'baú da Twitch'].filter(Boolean);
-    $('#lv-autom-titulo').textContent = `Automático: ${ligados.length ? `ligado (${ligados.join(' e ')})` : 'desligado'}`;
-    for (const A of contasAtivas()) {
-      const cel = linhas.get(A.i);
-      if (!cel) continue;
-      const est = EST.get(A.i);
-      const partes = ['twitch', 'kick'].filter((site) => A.data.resgate[site] !== 'off').map((site) => {
-        const parado = est && est.parado[site];
-        if (parado) return el('div', { class: 'lv-erro' }, `${SITE[site]}: parado. `, el('button', { class: 'btn', type: 'button', text: 'Retomar', title: parado, onclick: () => retomar(A, site) }));
-        const txt = [...A.tiles].map(([id, t]) => (L.findItem(A, id)?.p === site ? t.resgateTxt : '')).filter(Boolean);
-        return el('div', { text: `${SITE[site]}: ${txt.length ? txt.join(' · ') : 'nenhuma live aberta deste site'}` });
-      });
-      const novo = partes.length ? partes : [el('span', { class: 'lv-muted', text: 'desligado' })];
-      // mesmo motivo da lista de streamers: não troca o botão Retomar no meio do clique se nada mudou
-      const assinatura = novo.map((n) => n.outerHTML).join('');
-      if (cel.dataset.assinatura === assinatura) continue;
-      cel.dataset.assinatura = assinatura;
-      cel.replaceChildren(...novo);
-    }
-  }
-
   const contasAtivas = () => L.activeAccounts();
 
   // ---------------- Registro e lote, na aba Resgates ----------------
@@ -419,7 +151,7 @@
   const regLista = el('div', { class: 'lv-reg-lista', role: 'log' });
   const regLimpar = el('button', { class: 'btn', type: 'button', text: 'Limpar' });
   $('#lv-reg').append(
-    el('p', { class: 'lv-muted', text: `Cada resgate, baú, raid e momento, com a hora, a conta e o canal. O mais novo em cima; fica ${DIAS} dias, só neste computador.` }),
+    el('p', { class: 'lv-muted', text: `Cada resgate, com a hora, a conta e o canal. O mais novo em cima; fica ${DIAS} dias, só neste computador.` }),
     el('div', { class: 'lv-acc-line' }, el('span', { text: 'Conta' }), regConta, el('span', { class: 'lv-spacer' }), regLimpar),
     regLista);
   function pintarRegistro() {
@@ -431,7 +163,7 @@
       const d = new Date(x.em);
       const quando = `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
       return el('div', { class: 'lv-reg-item' }, el('b', { text: quando }), el('span', { text: `Conta ${x.conta + 1} · ${SITE[x.site] || x.site} · ${x.canal}: ${x.texto}` }));
-    }) : [el('p', { class: 'lv-muted', text: 'Nada ainda. Os resgates, baús, raids e momentos aparecem aqui.' })]));
+    }) : [el('p', { class: 'lv-muted', text: 'Nada ainda. Os resgates aparecem aqui.' })]));
   }
   regConta.addEventListener('change', pintarRegistro);
   regLimpar.addEventListener('click', async () => {
@@ -566,7 +298,7 @@
     L.abrirAbaLives('resgates');
     pintarCanais();
   }
-  // as mesmas travas do resgate automático: sem elas os pontos saem da live e o jogo não dá as horas
+  // sem estas travas os pontos saem da live e o jogo não dá as horas
   function semBonus(x) {
     if (!L.comBonusNoJogo(x.e.p, x.e.i.channel)) return 'o jogo não está contando este canal agora (recompensas do PokeIdle não ativas)';
     if (x.e.p === 'twitch') { const g = L.pokeidleDe(x.A); if (g && g.tw && g.tw.vinculado === false) return 'a Twitch desta conta não está vinculada no jogo'; }
@@ -789,6 +521,6 @@
     return valor;
   }
 
-  window.livesResgate = { depoisDoSaldo, evento, registrar, pacoteMaisBarato, pintarAba, abrirLote };
+  window.livesResgate = { registrar, pacoteMaisBarato, pintarAba, abrirLote };
   L.renderLoginRows();
 })();

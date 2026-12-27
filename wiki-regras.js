@@ -1,4 +1,4 @@
-// Regras da Wiki do PokeIdle usadas por mais de uma tela (Mercado e calculadora), com os números do servidor em 22/12/2026:
+// Regras da Wiki do PokeIdle usadas por mais de uma tela (Mercado e calculadora), com os números do servidor em 27/12/2026:
 // estágio na cadeia de evolução, captura por estágio, pedra que cai, ouro de cada abate, tabela de tipos e a lista de lendários e míticos.
 // Só contas locais, sem rede. Precisa de data/species.js e data/evolution.js carregados antes.
 (() => {

@@ -32,21 +32,19 @@
     responder();
   });
 
-  // Anunciar, editar ou abrir a ficha de um pokémon: responde na hora com as vendas guardadas e, se der para atualizar a espécie, de novo com as novas
+  // Anunciar, editar ou abrir a ficha de um pokémon: responde com as vendas guardadas. Só busca vendas novas quando você clica em "Buscar vendas"
   M.ouvir('selos-ficha', async (conta, d) => {
     const f = d.ficha;
     if (!ligado) { mandar(conta, 'ligar', false); return; }
     if (!f || !(f.especie > 0) || typeof f.nome !== 'string' || !MOEDA[d.moeda]) return;
     await P.preparar([f]);
     const responder = (buscando) => mandar(conta, 'preco', { chave: d.chave, buscando, ...P.sugerir(f, d.moeda) });
-    if (!M.algumaJogando()) { responder(false); return; }
+    if (d.buscar !== true || !M.algumaJogando()) { responder(false); return; }
     responder(true);
-    let deu = false;
-    try { await P.sincronizar(f.nome, d.moeda, !!f.shiny); deu = true; } catch (_) { /* fica com as vendas guardadas */ }
+    try { await P.sincronizar(f.nome, d.moeda, !!f.shiny); } catch (_) { /* fica com as vendas guardadas */ }
     await P.preparar([f]);
     await P.poderNasVendas();
     responder(false);
-    if (deu) P.buscarMercado(d.moeda);   // as outras espécies, em segundo plano e no mesmo ritmo lento: a próxima conta sai melhor
   });
 
   const chave = document.querySelector('#mc-selos');

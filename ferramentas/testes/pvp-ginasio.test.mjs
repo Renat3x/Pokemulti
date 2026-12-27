@@ -63,12 +63,11 @@ const ivs={hp:20,atk:21,def:22,spAtk:23,spDef:24,speed:25};
 const inteiro={id:70,speciesId:6,nome:'Seis',level:3000,shiny:false,ivs,quality:1.2,potencia:1};
 const semIvs={id:71,speciesId:59,nome:'Cinco',level:2000,shiny:false};
 const poder=(k)=>gin.poderNoGinasio(k,especies.get(k.speciesId));
-const enviados=[];let modo='ok',dono={3:'WATER'},pode=true;
+const enviados=[];let dono={3:'WATER'};
 const painel=(tipo)=>({tipo,total:2,desafioCooldownMs:7200000,ranking:[{pos:1,nick:'Lider',poder:900,pokemons:[{...inteiro,poder:poder(inteiro)},{...semIvs,poder:4*poder({...semIvs,ivs:{hp:28,atk:28,def:28,spAtk:28,spDef:28,speed:28},quality:1})}]},{pos:2,nick:'Eu',poder:10,pokemons:[]}],meuTime:{poder:10,pokemons:[{id:1}],casas:{1:7}}});
 class Falso extends EventTarget{constructor(){super();this.readyState=1;}send(t){const m=JSON.parse(t);enviados.push(m);setTimeout(()=>{
-  if(m.t==='ginasio.info')dizer({t:'ginasio',info:{podeRegistrar:pode,nivelMin:150,timeMax:5,pokemonEmGinasio:dono,ginasios:[{tipo:'FIRE',lider:{playerId:5,nick:'Lider',poder:900},souLider:false,meuLugar:2,meuTime:{poder:10,pokemonIds:[1],casas:{1:7}}}]}});
-  if(m.t==='ginasio.painel')dizer({t:'ginasio',painel:painel(m.tipo)});
-  if(m.t==='ginasio.salvar'){if(modo==='mudo')return;if(modo==='recusa')return dizer({t:'ginasio',recusado:true});dizer({t:'ginasio',salvo:{tipo:m.tipo,pokemonIds:m.pokemonIds,casas:modo==='outra'?{...m.casas,1:29}:m.casas}});}},5);}}
+  if(m.t==='ginasio.info')dizer({t:'ginasio',info:{podeRegistrar:true,nivelMin:150,timeMax:5,pokemonEmGinasio:dono,ginasios:[{tipo:'FIRE',lider:{playerId:5,nick:'Lider',poder:900},souLider:false,meuLugar:2,meuTime:{poder:10,pokemonIds:[1],casas:{1:7}}}]}});
+  if(m.t==='ginasio.painel')dizer({t:'ginasio',painel:painel(m.tipo)});},5);}}
 window.WebSocket=Falso;
 (${watch})();
 const s=new WebSocket('wss://'+location.hostname+'/ws');
@@ -77,23 +76,15 @@ s.send('{"t":"x"}');
 const pk=(id,sp)=>({id,speciesId:sp,nome:'pk'+id,level:900,xp:0,slot:null,shiny:false,ivs});
 dizer({t:'welcome',estado:{cheio:true,nick:'Eu',level:500,activeId:1,pokemons:[pk(1,6),pk(2,59),pk(3,59),pk(4,6)]}});
 await dormir(50);
-const A=async(p)=>JSON.parse(await window.__pimGinasio.aplicar({tipo:'fire',...p}));const R={};
-const salvos=()=>enviados.filter(m=>m.t==='ginasio.salvar').length;
+const R={};
 R.info=JSON.parse(await window.__pimGinasio.info(false));
 R.painel=JSON.parse(await window.__pimGinasio.painel('fire',false));
 R.certo=gin.statsNoGinasio(inteiro,especies.get(6));
-R.antes=salvos();
-R.outro=await A({time:[1,3],casas:{1:2,3:9}});R.especie=await A({time:[1,4],casas:{1:2,4:9}});R.vazio=await A({time:[],casas:{}});R.casas=await A({time:[1,2],casas:{1:2,2:2}});R.sumiu=await A({time:[1,99],casas:{1:2,99:3}});
-pode=false;await dormir(3100);R.nivel=await A({time:[1,2],casas:{1:2,2:9}});pode=true;await dormir(3100);
-R.semPedido=salvos();
-const d=document.createElement('div');d.className='tbu';document.body.appendChild(d);R.aberto=await A({time:[1,2],casas:{1:2,2:9}});d.remove();
-R.ok=await A({time:[1,2],casas:{1:2,2:9}});R.pedido=enviados.filter(m=>m.t==='ginasio.salvar').pop();
-modo='recusa';R.recusa=await A({time:[1,2],casas:{1:2,2:9}});modo='mudo';R.mudo=await A({time:[1,2],casas:{1:2,2:9}});modo='outra';R.outra=await A({time:[1,2],casas:{1:2,2:9}});
 dizer({t:'ginasio',desafio:{tipo:'FIRE',venci:true,tomouLideranca:true,lider:{nick:'Lider'},replay:{tabuleiro:1,atores:[{g:1,tr:1,n:'Lider'},{g:0,e:6,n:'S',nv:900,hp:1,mhp:1,cs:3},{g:1,e:59,n:'C',nv:2000,sh:1,hp:5,mhp:9,cs:12}]}}});
 await dormir(30);R.desafio=log[0];
-R.tipos=[...new Set(enviados.map(m=>m.t))];
+R.funcoes=Object.keys(window.__pimGinasio);R.tipos=[...new Set(enviados.map(m=>m.t))];
 return JSON.stringify(R);`;
-test('a conta: lê os ginásios e o pódio, e só salva o que o jogo aceita', async () => {
+test('a conta: lê os ginásios e o pódio, sem salvar nem desafiar', async () => {
   const R = JSON.parse(await naPagina(pagina, { url: 'https://pokeidle.io/' }));
   assert.deepEqual([R.info.ok, R.info.podeRegistrar, R.info.emGinasio, R.info.ginasios], [true, true, { 3: 'water' }, [{ tipo: 'fire', lider: { nick: 'Lider', poder: 900 }, souLider: false, meuLugar: 2, meuPoder: 10 }]]);
   assert.equal(R.painel.ok, true, R.painel.motivo);
@@ -102,11 +93,8 @@ test('a conta: lê os ginásios e o pódio, e só salva o que o jogo aceita', as
   const [a, b] = R.painel.ranking[0].pks;
   assert.deepEqual(a.stats, R.certo); assert.equal(a.est, false); assert.equal(a.casa, null);
   assert.equal(b.est, true); assert.ok(b.stats.hp > 0);
-  assert.equal(R.antes, 0); assert.equal(R.semPedido, 0);
-  assert.deepEqual([R.outro.codigo, R.especie.codigo, R.vazio.codigo, R.casas.codigo, R.sumiu.codigo, R.nivel.codigo, R.aberto.codigo], ['outro', 'especie', 'time', 'casas', 'time', 'nivel', 'aberto']);
-  assert.equal(R.ok.ok, true, R.ok.motivo);
-  assert.deepEqual(R.pedido, { t: 'ginasio.salvar', tipo: 'FIRE', pokemonIds: [1, 2], casas: { 1: 2, 2: 9 } });
-  assert.deepEqual([R.recusa.ok, R.mudo.codigo, R.outra.codigo], [false, 'tempo', 'conferir']);
   assert.deepEqual([R.desafio.ginasio, R.desafio.nick, R.desafio.ele.map((x) => [x.id, x.casa, x.shiny])], ['fire', 'Lider', [[59, 12, true]]]);
-  assert.ok(!R.tipos.includes('ginasio.desafiar'));
+  // só leitura: nenhum pedido que salve time ou desafie, e nada na página que faça isso
+  assert.deepEqual(R.tipos.filter((t) => t.startsWith('ginasio')).sort(), ['ginasio.info', 'ginasio.painel']);
+  assert.deepEqual(R.funcoes, ['info', 'painel']);
 });

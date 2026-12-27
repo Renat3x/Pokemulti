@@ -1,5 +1,5 @@
 // Ginásio no Montar time do PvP: as contas (lugar no pódio, os mais fortes do tipo, quem pode entrar) e a conversa com a página da conta
-// (window.__pimGinasio, webview-preload.js). Não desenha: a faixa e o tabuleiro são do pvp.js. O desafio ao líder continua sendo feito no jogo.
+// (window.__pimGinasio, webview-preload.js). Não desenha: a faixa e o tabuleiro são do pvp.js. Só lê: salvar o time e desafiar o líder são feitos no jogo.
 (function (root) {
   'use strict';
   const TIME_MAX = 5, BONUS = { 1: 25, 2: 10, 3: 5 };
@@ -43,9 +43,8 @@
   }
   const info = (ref, forcar) => chamar(ref, `info(${!!forcar})`);
   const painel = (ref, tipo, forcar) => chamar(ref, `painel(${JSON.stringify(tipo)}, ${!!forcar})`);
-  const aplicar = (ref, pedido) => chamar(ref, `aplicar(${JSON.stringify(pedido)})`);
 
-  const API = { TIPOS, TIME_MAX, motivo, maisFortes, lugar, bonus, espera, info, painel, aplicar };
+  const API = { TIPOS, TIME_MAX, motivo, maisFortes, lugar, bonus, espera, info, painel };
   if (typeof module === 'object' && module.exports) module.exports = API;
   root.PvpGinasio = API;
 })(typeof window !== 'undefined' ? window : globalThis);

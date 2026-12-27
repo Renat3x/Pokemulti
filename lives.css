@@ -284,7 +284,6 @@ button.lv-conta:hover { background: var(--sup-2); }
 .lv-lote-total { padding: 16px; background: var(--sup-2); display: grid; gap: 12px; }
 .lv-lote-total > p { margin: 0; font-size: var(--fs-1); }
 .lv-lote-total > p:empty { display: none; }
-#lv-autom > p { font-size: var(--fs-1); line-height: 1.45; max-width: 76ch; }
 .lv-lote-barra { height: 8px; background: var(--sup-campo); }
 .lv-lote-barra i { display: block; height: 100%; width: 0; background: var(--sol); transition: width .15s; }
 .lv-lote-barra i.demais { background: var(--perigo); }
@@ -340,6 +339,3 @@ button.lv-conta:hover { background: var(--sup-2); }
 .lv-res-tab thead th { color: var(--tinta-2); font-weight: 600; font-size: var(--fs-1); }
 .lv-res-tab tbody tr:last-child > * { border-bottom: 0; }
 .lv-res-tab .lv-qtd { width: 96px; }
-.lv-res-sit { min-width: 240px; color: var(--tinta-2); line-height: 1.45; }
-.lv-res-sit .btn { padding: 2px 8px; margin-left: 4px; }
-.lv-res-sit .lv-erro { color: var(--poente); }

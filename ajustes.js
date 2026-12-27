@@ -50,7 +50,7 @@
   // resumo do PRIVACIDADE.md dentro do próprio app (o arquivo não vem junto do .exe)
   $('aj-privacidade').addEventListener('click', () => window.pimAvisar({
     titulo: 'O que fica guardado, e só neste computador',
-    texto: 'Logins e cookies de cada conta do jogo e das lives (cada uma isolada), nomes das contas, preferências, canais das lives, metas e avisos do Mercado, os valores da recompra, a lista de chefes lida do jogo, números do Farm e o histórico da calculadora. Nada disso é enviado: o app não tem servidor, telemetria nem atualização automática. Para apagar tudo, feche o app e apague a pasta %APPDATA%\\pokeidle-multi.',
+    texto: 'Logins e cookies de cada conta do jogo e das lives (cada uma isolada), nomes das contas, preferências, canais das lives, metas e avisos do Mercado, a lista de chefes lida do jogo, números do Farm e o histórico da calculadora. Nada disso é enviado: o app não tem servidor, telemetria nem atualização automática. Para apagar tudo, feche o app e apague a pasta %APPDATA%\\pokeidle-multi.',
   }));
   // versão do app e aviso de versão nova (desligado em versao.js, só o número aparece)
   function mostrarVersao(v) {

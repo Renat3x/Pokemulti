@@ -46,17 +46,10 @@
   const okItem = (i) => i && typeof i.id === 'string' && typeof i.channel === 'string' && CHANNEL_RE.test(i.channel);
   const cleanItems = (l) => (Array.isArray(l) ? l.filter(okItem).slice(0, 200).map((i) => ({ id: i.id, channel: i.channel, muted: i.muted !== false, star: i.star === true })) : []);
   const cleanStrings = (l) => (Array.isArray(l) ? l.filter((s) => typeof s === 'string').slice(0, 400) : []);
-  const RESGATES = ['xp', 'captura', 'lure'];
-  const umResgate = (v) => (RESGATES.includes(v) ? v : 'off');
-  const cleanResgate = (r) => (typeof r === 'string' ? { twitch: umResgate(r), kick: umResgate(r) } : { twitch: umResgate(r && r.twitch), kick: umResgate(r && r.kick) });
   // dados de cada conta das lives (a versão sem contas guardava tudo no nível de cima: vira a conta 1)
   const cleanAcc = (a) => ({
     kick: cleanItems(a && a.kick), twitch: cleanItems(a && a.twitch),
     ignored: cleanStrings(a && a.ignored),
-    // resgate automático dos pontos do canal nesta conta, por site (lives-resgate.js): desligado de fábrica.
-    // A versão antiga guardava um bônus só para os dois sites: vira o mesmo nos dois
-    resgate: cleanResgate(a && a.resgate),
-    resgateMin: Number.isInteger(a && a.resgateMin) && a.resgateMin > 0 ? Math.min(a.resgateMin, 1e7) : 0,   // saldo mínimo a manter no canal
   });
   const savedAcc = Array.isArray(saved.acc) ? saved.acc
     : [{ kick: saved.kick, twitch: saved.twitch, frames: saved.frames, ignored: saved.ignoredGameChannels }];
@@ -103,8 +96,6 @@
     livesOff: saved.livesOff === true,     // lives desligadas: nenhum bloco, nenhuma consulta, nenhuma página carregada
     entradaOk: saved.entradaOk === true,   // já escolheu abrir as lives mesmo sem entrar em todas as contas: não pergunta de novo
     livePoll: pick(saved.livePoll, [30, 60, 120, 300], 60),
-    bauTwitch: saved.bauV2 === true && saved.bauTwitch === true,   // clicar sozinho no baú da Twitch: desligado de fábrica desde 09/12/2026 (parece bot)
-    bauV2: true,
     lembrete: limparLembrete(saved.lembrete),
     gameChannels: normalizeGameChannels(saved.gameChannels),
     // canais com as recompensas do PokeIdle ativas, na última vez que o jogo informou (null: ainda não se sabe, e aí nada é escondido)
@@ -403,12 +394,6 @@
     try { wv.__ready ? wv.reload() : (wv.src = wv.__pfSrc); } catch (_) { wv.src = wv.__pfSrc; }
   }
 
-  /** Liga ou desliga o clique sozinho no baú da Twitch na página (o preload lê window.__pimSemBau a cada 5 s). */
-  function aplicarBau(wv) {
-    if (!wv || !wv.__ready || wv.__morta || !/twitch\.tv/.test(wv.__pfSrc || '')) return;
-    wv.executeJavaScript(`window.__pimSemBau = ${!S.bauTwitch}`).catch(() => {});
-  }
-
   function makeWebview(A, src, opts = {}) {
     const wv = document.createElement('webview');
     wv.setAttribute('partition', A.partition);
@@ -430,11 +415,8 @@
       wv.__desde = Date.now();
       wv.__visivel = undefined;
       try { wv.setAudioMuted(wv.__muted); } catch (_) { /* ignora */ }
-      aplicarBau(wv);
       if (opts.onReady) opts.onReady(wv);
     });
-    // baú, raid e momento clicados na página: vão para o registro dos resgates
-    wv.addEventListener('ipc-message', (e) => { if (e.channel === 'lives-evento' && window.livesResgate) window.livesResgate.evento(A, wv, e.args[0]); });
     // você mandou uma mensagem digitando no chat: o lembrete daquele chat recomeça
     wv.addEventListener('ipc-message', (e) => { if (e.channel === 'chat-falou' && window.livesLembrete) window.livesLembrete.falou(A, wv); });
     // Página morreu (comum rodando por muito tempo, ou por falta de memória): o bloco é refeito do zero, porque recarregar uma página morta
@@ -1058,7 +1040,7 @@
     const base = da ? `Pontos do canal nesta conta das lives. Já dá para resgatar: ${qual}.` : `Pontos do canal nesta conta das lives. ${qual[0].toUpperCase()}${qual.slice(1)}.`;
     const hora = r.observado >= SEM_PONTOS_MIN ? ` Na última hora: +${r.hora.toLocaleString('pt-BR')}.` : '';
     const aviso = r.parado ? ` O saldo não sobe há ${r.parado} min: veja se o vídeo está tocando e se a conta entrou no site (recarregar o bloco costuma resolver).` : '';
-    t.pontosEl.title = base + hora + aviso + (t.resgateTxt ? ` Resgate automático: ${t.resgateTxt}.` : '');
+    t.pontosEl.title = base + hora + aviso;
   }
   async function lerPontos() {
     for (const A of activeAccounts()) {
@@ -1074,10 +1056,6 @@
           if (window.livesResgate) { const pac = await window.livesResgate.pacoteMaisBarato(t, e); if (pac) t.pacoteMin = pac; }
           if (A.tiles.get(id) === t) mostrarPontos(t, numeroDePontos(txt));
         } catch (_) { /* página trocando */ }
-        // resgate automático (lives-resgate.js): só com o saldo lido e a conta escolhida
-        if (window.livesResgate && A.tiles.get(id) === t) {
-          try { if (await window.livesResgate.depoisDoSaldo(A, id, t, e)) mostrarPontos(t, t.pontos); } catch (_) { /* tenta na próxima leitura */ }
-        }
       }
     }
   }
@@ -1364,22 +1342,15 @@
     }
     $('#lv-ocultos-tirar').addEventListener('click', () => removerCanais(current(), oculto));
     $('#lv-ocultos-ver').addEventListener('click', () => abrirAbaLives('streamers'));
-    $('#lv-bau').checked = S.bauTwitch;
-    $('#lv-bau').addEventListener('change', (e) => {
-      S.bauTwitch = e.target.checked;
-      persist();
-      eachTile((t) => eachView(t).forEach(aplicarBau));
-      toast(S.bauTwitch ? 'Baú da Twitch: clica sozinho' : 'Baú da Twitch desligado'); renderAbaAtual();
-    });
     $('#lv-copiar').addEventListener('click', copiarLista);
   }
 
   // ---------------- Telas (Jogo / Lives / Ajustes), escolhidas na barra lateral ----------------
 
-  // "guia" e "automacao" usam a mesma tela do Mercado, cada um com as suas abas
+  // o "guia" usa a mesma tela do Mercado, com as suas abas
   function setView(v) {
-    S.view = ['lives', 'mercado', 'guia', 'automacao', 'pvp', 'ajustes'].includes(v) ? v : 'pokeidle';
-    const tela = S.view === 'guia' || S.view === 'automacao' ? 'mercado' : S.view;
+    S.view = ['lives', 'mercado', 'guia', 'pvp', 'ajustes'].includes(v) ? v : 'pokeidle';
+    const tela = S.view === 'guia' ? 'mercado' : S.view;
     $('#views').dataset.view = tela;
     // as telas de trás continuam rodando, mas saem do Tab e do leitor de tela
     const TELAS = { pokeidle: '.views > .main', lives: '#view-lives', mercado: '#view-mercado', pvp: '#view-pvp', ajustes: '#view-ajustes' };

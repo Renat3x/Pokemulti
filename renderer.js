@@ -569,8 +569,6 @@ function buildCell(i) {
     zoomMais,
     zoomMenos,
     ultra,
-    itemMenu('shopping-cart', 'Recompra automática', () => { fechar(); if (window.abrirRecompra) window.abrirRecompra(i); }),
-    itemMenu('target', 'Automação da caça', () => { fechar(); if (window.abrirAutomacao) window.abrirAutomacao(i); }),
     document.createElement('hr'),
     itemMenu('logout', 'Sair desta conta (apaga o login)', async () => {
       fechar();

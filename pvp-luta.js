@@ -8,12 +8,14 @@
 // - cada um escolhe, dos golpes fora de recarga, o de mais dano contra o alvo; a Investida (poder 30, 2 s) quando não sobra nenhum;
 //   o Z-Move tem poder 1.800 e 60 s de recarga; as recargas têm o desconto do Speed do jogo;
 // - entre um golpe e outro passam 750 ms ou 1 s (varia por pokémon, o tracker não diz por quê), e o primeiro sai entre 0,75 e 1,5 s;
-// - o alvo é o inimigo mais perto (casas em qualquer direção); fica nele até ele cair; fora do alcance, anda uma casa por vez.
+// - o alvo (Wiki de 27/12/2026 e distanciaDaMira, em pvp-tabuleiro.mjs): quem ele já alcança vem antes de quem o faria andar; depois, o mais
+//   perto, com o passo reto valendo 1 e o na diagonal 1,5; empate: menos passos na diagonal, o alvo que já tinha, sorteio. Troca assim que
+//   outro fica mais perto. O alcance segue em casas (a diagonal vale uma); fora dele, anda uma casa por vez.
 // Passivas (opção passivas: true; shared/pvp-passivas.mjs): as de reforço valem desde o começo; as de ciclo saem no começo (no inimigo
-// mais perto) e a cada ciclo (quando ele usou todos os golpes do moveset desde a última vez; Z-Move e Investida não contam), no alvo de
+// mais perto; Poison e Leech Seed, sempre no mais longe que ainda não tem o efeito) e a cada ciclo (quando ele usou todos os golpes do moveset desde a última vez; Z-Move e Investida não contam), no alvo de
 // agora; o Recover sai quando ele ou um aliado de BST até 500 (sem ser nem ter mega) cai a 50% do HP e só volta depois de um ciclo. Dano de passiva não passa por
 // tipo, defesa nem reforço. Onde o jogo não diz a conta (como os bônus de dano se somam), soma-se, com o piso de 0,5 do jogo.
-// O que NÃO se sabe e aqui é estimado: o passo do andar, o desempate do alvo e os stats exatos do adversário. Só conta: nada aqui fala
+// O que NÃO se sabe e aqui é estimado: o passo do andar e os stats exatos do adversário. Só conta: nada aqui fala
 // com o jogo.
 (function (root) {
   'use strict';
@@ -92,8 +94,8 @@
   // ---------- a luta ----------
   const TICK = 250;
   // escolha: 'dano' (o golpe de mais dano) ou 'peso' (sorteia entre os prontos, pesando a efetividade); ordem: 'sorteio' ou 'fixa' (os dois
-  // times intercalados); desempate do alvo: 'sorteio', 'frente' ou 'vida'. As que valem saem do teste com lutas reais (ferramentas/teste-luta)
-  const PADRAO = { passoMs: 250, tMax: 300000, inicio: [750, 1000, 1250, 1500], passivas: false, escolha: 'dano', ordem: 'sorteio', desempate: 'sorteio' };
+  // times intercalados). As que valem saem do teste com lutas reais (ferramentas/teste-luta)
+  const PADRAO = { passoMs: 250, tMax: 300000, inicio: [750, 1000, 1250, 1500], passivas: false, escolha: 'dano', ordem: 'sorteio' };
 
   // unidade de entrada: { nome, tipos:['fire',...], nivel (o de arena), nivelReal (só para saber os golpes já aprendidos), stats:{hp,atk,def,spAtk,spDef,speed} (no nível de arena), vida (opcional: a do
   // tabuleiro), golpes:[{nome,tipo,cat:0|1,power,cd,learn}], z:{tipo,fisico,inicial}|null, alc, casa, intervalo (750|1000), investidaMs,
@@ -117,6 +119,9 @@
     };
   }
   const dist = (a, b) => Math.max(Math.abs(a.cx - b.cx), Math.abs(a.cy - b.cy));
+  // a distância da mira (só escolhe o alvo): passo reto 1, passo na diagonal 1,5
+  const diagonais = (a, b) => Math.min(Math.abs(a.cx - b.cx), Math.abs(a.cy - b.cy));
+  const mira = (a, b) => dist(a, b) + diagonais(a, b) * 0.5;
   // o tipo da Investida: o primeiro tipo do atacante que acerta o alvo (basicoContra do jogo), senão Normal
   const tipoInvestida = (a, d) => (a.tipos.find((t) => efetividade(t, d.tipos) > 0) || 'normal');
   const elegivel = (x) => x.bst > 0 && x.bst <= BST_MAX;
@@ -208,13 +213,24 @@
     }
     // "mais à frente no lado dele": o lado de baixo (0) avança para cy menor; o de cima (1), para cy maior
     const frente = (x) => (x.lado === 0 ? -x.cy : x.cy);
-    // o alvo da passiva no começo (e quando o alvo de agora caiu): o inimigo vivo mais perto; empate, o mais à frente; depois, sorteio
-    function maisPerto(a, inimigos) {
-      const dMin = Math.min(...inimigos.map((x) => dist(a, x)));
-      const perto = inimigos.filter((x) => dist(a, x) === dMin);
-      const fMax = Math.max(...perto.map(frente));
-      const frenteDeles = perto.filter((x) => frente(x) === fMax);
-      return frenteDeles[Math.floor(sorte() * frenteDeles.length)];
+    // os de menor valor em cada critério, na ordem; o que ainda empatar sai no sorteio
+    function escolher(lista, ...criterios) {
+      let l = lista;
+      for (const c of criterios) {
+        if (l.length === 1) break;
+        const v = l.map(c), m = Math.min(...v);
+        l = l.filter((_, i) => v[i] === m);
+      }
+      return l.length === 1 ? l[0] : l[Math.floor(sorte() * l.length)];
+    }
+    // o alvo do ataque, pela regra do tabuleiro
+    const alvoDoAtaque = (a, inimigos) => escolher(inimigos, (x) => (dist(a, x) <= a.alc ? 0 : 1), (x) => mira(a, x), (x) => diagonais(a, x), (x) => (x === a.alvo ? 0 : 1));
+    // o alvo da passiva no começo (e quando o alvo de agora caiu): o mais perto pela mesma mira, sem olhar o alcance
+    const maisPerto = (a, inimigos) => escolher(inimigos, (x) => mira(a, x), (x) => diagonais(a, x));
+    // Poison e Leech Seed: o mais longe que ainda não tem o efeito; com todos já com ele, o mais longe. A Wiki só diz "mais longe": aqui, pela mira
+    function maisLongeSem(a, inimigos, id) {
+      const sem = inimigos.filter((x) => !x.dots.some((d) => d.id === id));
+      return escolher(sem.length ? sem : inimigos, (x) => -mira(a, x), (x) => diagonais(a, x));
     }
     // dano de passiva: direto na vida, sem tipo, defesa nem reforço
     function danoDePassiva(dono, x, quanto, nome, tq) {
@@ -237,6 +253,7 @@
       let alvo = alvoBase && alvoBase.hp > 0 ? alvoBase : null;
       // Charm: sempre o inimigo mais longe (empate: o mais ao fundo do lado dele)
       if (p.id === 'charm') alvo = inimigos.reduce((m, x) => (dist(a, x) > dist(a, m) || (dist(a, x) === dist(a, m) && frente(x) < frente(m)) ? x : m));
+      else if (p.id === 'poison' || p.id === 'leech_seed') alvo = maisLongeSem(a, inimigos, p.id);
       else if (!alvo) alvo = maisPerto(a, inimigos);
       if (p.id === 'dig') { a.dig = true; ev.push({ t: tq, k: 'pas', l: a.lado, i: a.i, al: a.lado, ai: a.i, nome: p.id }); return; }
       ev.push({ t: tq, k: 'pas', l: a.lado, i: a.i, al: alvo.lado, ai: alvo.i, nome: p.id });
@@ -280,7 +297,7 @@
       }
     }
 
-    // ---- começo: as passivas de ciclo saem no inimigo mais perto ----
+    // ---- começo: as passivas de ciclo saem todas uma vez ----
     if (op.passivas) {
       const ordem = U.slice();
       for (let k = ordem.length - 1; k > 0; k--) { const j = Math.floor(sorte() * (k + 1)); [ordem[k], ordem[j]] = [ordem[j], ordem[k]]; }
@@ -323,11 +340,7 @@
           continue;
         }
         if (t < a.congeladoAte) continue;
-        if (!a.alvo || a.alvo.hp <= 0 || (op.trocaAlvo && dist(a, a.alvo) > a.alc)) {
-          const dMin = Math.min(...inimigos.map((x) => dist(a, x)));
-          const perto = inimigos.filter((x) => dist(a, x) === dMin);
-          a.alvo = op.desempate === 'vida' ? perto.reduce((m, x) => (x.hp < m.hp ? x : m)) : op.desempate === 'frente' ? maisPerto(a, inimigos) : perto[Math.floor(sorte() * perto.length)];
-        }
+        a.alvo = alvoDoAtaque(a, inimigos);
         const d = a.alvo;
         if (dist(a, d) > a.alc) {
           // anda uma casa: a vizinha livre que mais encurta a distância

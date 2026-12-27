@@ -167,7 +167,7 @@
     if (!cat.itemSel) return;
     limpar(alvo);
     const topo = el('div', 'mc-linha');
-    topo.append(info(`Ofertas de ${M.nomeItem(cat.itemSel)}`, 'Menor preço primeiro. "Ir para a oferta" abre o anúncio no jogo; a compra é feita lá.'), botao('Fechar', '', () => { cat.itemSel = 0; desenharOfertas(); }));
+    topo.append(info(`Ofertas de ${M.nomeItem(cat.itemSel)}`, 'Menor preço primeiro. "Ver no jogo" abre a conta e copia o nome; a compra é feita lá.'), botao('Fechar', '', () => { cat.itemSel = 0; desenharOfertas(); }));
     alvo.appendChild(topo);
     const conta = M.contaAtiva();
     const aguardando = ['gold', 'orb'].some((m) => ofertasPendentes[m] && Date.now() - ofertasPendentes[m] < ESPERA_OFERTAS);
@@ -181,7 +181,7 @@
         const det = `${o.qtd > 1 ? `${fmt(o.qtd)} un. · ` : ''}${o.vendedor ? `vendedor ${o.vendedor}` : 'vendedor oculto'}${retido ? ` · libera em ${duracao(o.liberaEm - agoraServidor(conta))}` : ''}`;
         alvo.appendChild(linha(
           info(`${fmt(o.preco)} ${MOEDA[moeda]}${o.qtd > 1 ? ' por unidade' : ''}`, det),
-          botao('Ir para a oferta', 'Abre a oferta no jogo (você compra à mão)', () => M.irParaOferta({ conta, oferta: o.id })),
+          botao('Ver no jogo', 'Abre a conta e copia o nome, para você procurar no Mercado do jogo', () => M.irParaOferta({ conta, nome: M.nomeItem(cat.itemSel) })),
           botao('Criar meta', 'Meta de preço um pouco abaixo desta oferta', () => M.prefillMeta({ itemId: cat.itemSel, moeda, max: Math.max(1, Math.floor(o.preco * 0.9)) })),
         ));
       }
@@ -230,7 +230,7 @@
     const sug = hs && hs.n >= 2 ? ` · sugerido hoje ${fmt(precoSugerido(hs).rapido)}–${fmt(precoSugerido(hs).mercado)}` : '';
     return linha(
       info(nome, `${fmt(o.preco)} ${MOEDA[o.moeda]}${o.qtd > 1 ? ` por unidade · ${fmt(o.qtd)} un.` : ''}${retido}${quando} · você recebe ≈ ${fmt(liquidoDe(o))}${concorrencia}${sug}`),
-      botao('Ver no jogo', `Abre o anúncio no jogo pela ${M.nomeConta(conta)} (para editar ou cancelar)`, () => M.irParaOferta({ conta, oferta: o.id })),
+      botao('Ver no jogo', `Abre a ${M.nomeConta(conta)} e copia o nome, para você achar o anúncio no Mercado do jogo`, () => M.irParaOferta({ conta, nome: o.poke || M.nomeItem(o.itemId) })),
     );
   }
   function desenharMeus() {
@@ -288,7 +288,7 @@
   });
 
   // Pensão da feira: o pokémon anunciado paga 100.000 Coins por dia (1 a 30 dias); no fim do prazo volta ao Depot. Avisa antes (Windows),
-  // lendo os anúncios de cada conta de tempos em tempos (consulta de leitura) enquanto o aviso estiver ligado e houver pokémon anunciado.
+  // pela última leitura dos anúncios: a do botão Atualizar ou a que o jogo recebe quando você abre os seus anúncios nele.
   const CHAVE_PENSAO = 'pim-meus-v1';
   const pensao = (() => { try { const s = JSON.parse(localStorage.getItem(CHAVE_PENSAO)) || {}; return { avisar: s.avisar !== false, horas: [1, 3, 6, 12, 24].includes(s.horas) ? s.horas : 6 }; } catch (_) { return { avisar: true, horas: 6 }; } })();
   const salvarPensao = () => { try { localStorage.setItem(CHAVE_PENSAO, JSON.stringify(pensao)); } catch (_) { /* sem espaço */ } };
@@ -309,12 +309,6 @@
     }
   }
   setInterval(avisarPensao, 60000);
-  // renova a leitura a cada 30 min, conta por conta (só a que tem pokémon anunciado, com o aviso ligado)
-  setInterval(() => {
-    if (!pensao.avisar) return;
-    for (const [conta, lista] of meusPor) if (M.jogando(conta) && lista.some((o) => o.poke && o.aberto !== false)) M.pedir(conta, { tipo: 'meus' });
-  }, 30 * 60000);
-
   // ======================= Farm =======================
   const CHAVE_FARM = 'pim-mercado-farm-v1';
   const HUNT_POR_SLUG = new Map((window.MERCADO_HUNTS || []).filter((h) => h.slug).map((h) => [h.slug, h]));
@@ -652,7 +646,7 @@
       alvo.appendChild(l);
     }
   }
-  // o ritmo e o multiplicador medidos na conta que vigia (Farm + bônus de XP que o servidor informa)
+  // o ritmo e o multiplicador medidos na conta escolhida em Metas (Farm + bônus de XP que o servidor informa)
   function usarRitmoDoFarm() {
     const c = M.contaAtiva();
     const t = c >= 0 && M.farmTaxas ? M.farmTaxas(c) : null;
@@ -794,10 +788,10 @@
     }
     $('#mc-cat-busca').addEventListener('input', (e) => { cat.busca = e.target.value; desenharCatalogo(); });
     $('#mc-cat-atualizar').addEventListener('click', atualizarCatalogo);
-    M.aoAbrir('catalogo', () => { desenharCatalogo(); if (!M.resumo().em) atualizarCatalogo(); });
+    M.aoAbrir('catalogo', () => { desenharCatalogo(); if (!M.resumo().em && M.algumaJogando()) $('#mc-cat-estado').textContent = 'Clique em Atualizar preços para consultar o mercado.'; });
     // meus anúncios
     $('#mc-meus-atualizar').addEventListener('click', atualizarMeus);
-    M.aoAbrir('meus', () => { desenharMeus(); atualizarMeus(); });
+    M.aoAbrir('meus', () => { if (M.algumaJogando()) desenharMeus(); else contaOuAviso($('#mc-meus-lista'), 'meus'); });
     $('#mc-meus-avisar').checked = pensao.avisar;
     $('#mc-meus-horas').value = String(pensao.horas);
     $('#mc-meus-avisar').addEventListener('change', (e) => { pensao.avisar = e.target.checked; salvarPensao(); });

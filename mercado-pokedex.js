@@ -292,8 +292,8 @@
         if (o.shiny) preco.append(el('span', 'chip mc-shiny', 'Shiny'));
         if (o.v && o.v.tipo in CLASSE) { const c = el('span', `chip ${CLASSE[o.v.tipo]}`, o.v.rotulo); c.title = M.explicarVeredito(o.v, moeda); preco.append(c); }
         info.append(preco, el('small', 'lv-muted', [o.level ? `Nv ${fmt(o.level)}` : '', o.potencia ? `P${o.potencia}` : '', o.nota ? `nota ${num2(o.nota)}` : '', o.zmove ? 'Z-Move' : '', o.aoe ? 'AoE' : '', o.vendedor].filter(Boolean).join(' · ')));
-        const ir = el('button', 'btn', 'Ir para a oferta'); ir.type = 'button'; ir.title = 'Abre a oferta no jogo (você compra à mão)';
-        ir.addEventListener('click', () => M.irParaOferta({ conta: venda.conta, oferta: o.id }));
+        const ir = el('button', 'btn', 'Ver no jogo'); ir.type = 'button'; ir.title = 'Abre a conta e copia o nome, para você procurar no Mercado do jogo';
+        ir.addEventListener('click', () => M.irParaOferta({ conta: venda.conta, nome: o.poke }));
         linha.append(info, ir); alvo.appendChild(linha);
       }
       if (lista.length > POR_MOEDA) dizer(`E mais ${fmt(lista.length - POR_MOEDA)} em ${M.MOEDA[moeda]}, mais caros.`);

@@ -126,7 +126,7 @@
     else if (bomPvp) { titulo = 'Melhor no PvP'; sub = `${LABEL[G.stat]} de ${fi(G.valor)}: passa na régua do PvP; para caçar há opções melhores.`; }
     else if (bomPve) { titulo = 'Melhor no PvE'; sub = 'Bate forte: rende na hunt e no boss, mas o stat principal fica abaixo do bom para o PvP.'; }
     else if (G.n || pPve >= 55) { titulo = 'Uso limitado'; sub = G.n && pPve >= 55 ? 'Serve de reserva no PvP e na hunt.' : G.n ? 'Serve de reserva no PvP; para caçar há opções melhores.' : 'Serve para caçar enquanto não aparece coisa melhor; no PvP fica para trás.'; }
-    else { titulo = 'Fraco nos dois'; sub = 'Nem a espécie nem o nascimento ajudam: bom para oferenda ou venda.'; }
+    else { titulo = 'Fraco nos dois'; sub = 'Nem a espécie nem o nascimento ajudam: bom para venda.'; }
 
     // ---------- PvP ----------
     const pvp = [];

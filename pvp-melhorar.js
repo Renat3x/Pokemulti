@@ -190,7 +190,7 @@
           <div class="pv-mel-acoes"><button type="button" class="btn pr" data-x="procurar">Procurar</button></div>`;
         return;
       }
-      const deQuem = d.adv.length ? `<div class="pv-auto-contra pv-mel-quem"><span id="pv-mel-quem">Melhores casas para</span><div class="seg" role="group" aria-labelledby="pv-mel-quem">${[['meu', d.visita ? 'O seu lado' : 'Seu time'], ['ele', 'Adversário']].map(([k, n]) => `<button type="button" data-de="${k}" class="${k === st.casasDe ? 'on' : ''}" aria-pressed="${k === st.casasDe}">${n}</button>`).join('')}</div></div>` : '';
+      const deQuem = d.adv.length ? `<div class="pv-mel-contra pv-mel-quem"><span id="pv-mel-quem">Melhores casas para</span><div class="seg" role="group" aria-labelledby="pv-mel-quem">${[['meu', d.visita ? 'O seu lado' : 'Seu time'], ['ele', 'Adversário']].map(([k, n]) => `<button type="button" data-de="${k}" class="${k === st.casasDe ? 'on' : ''}" aria-pressed="${k === st.casasDe}">${n}</button>`).join('')}</div></div>` : '';
       if (st.casasDe === 'ele') {
         op.innerHTML = `${deQuem}<p class="pv-mel-desc">Procura as casas com que o adversário mais venceria o seu lado, do jeito que ele está no tabuleiro. Mostra o seu pior caso, para você se preparar.</p>
           <div class="pv-mel-acoes"><button type="button" class="btn pr" data-x="procurar">Procurar as melhores casas dele</button></div>`;

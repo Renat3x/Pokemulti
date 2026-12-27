@@ -62,3 +62,32 @@ test('a vida e o Z-Move do tracker valem no lugar da estimativa', () => {
   assert.equal(v[1][0].stats.hp, real.stats.hp);
   assert.notEqual(v[1][0].stats.spAtk, real.stats.spAtk);
 });
+
+// ---- a regra do alvo (Wiki de 27/12/2026) ----
+const peca = (casa, x = {}) => ({ ...adv({ hp: 90000 }), nome: 'P', passiva: null, z: null, alc: 1, casa, ...x });
+// quem leva o primeiro golpe do lado 0, em 40 sorteios
+const primeiros = (eu, eles) => {
+  const cont = {};
+  for (let seed = 1; seed <= 40; seed++) {
+    const r = PL.simular([eu, eles], { seed, passivas: true });
+    const g = r.eventos.find((v) => v.k === 'golpe' && v.l === 0);
+    cont[g.ai] = (cont[g.ai] || 0) + 1;
+  }
+  return cont;
+};
+test('o alvo é quem está de frente: a diagonal pesa 1,5', () => {
+  // a fileira da frente dos dois lados se encosta; o de baixo vê três inimigos lado a lado, o do meio bem na frente dele
+  const meio = 14, casaEm = (cx) => cx - 12, casaDele = (cx) => 29 - cx - 12;
+  const c = primeiros([peca(casaEm(meio))], [peca(casaDele(meio - 1)), peca(casaDele(meio)), peca(casaDele(meio + 1))]);
+  assert.deepEqual(Object.keys(c), ['1']);
+});
+test('dois Poison se espalham, do mais longe para o mais perto', () => {
+  const eu = [peca(2, { passiva: 'poison' }), peca(3, { passiva: 'poison' })];
+  const eles = [peca(2), peca(17), peca(27)];
+  for (let seed = 1; seed <= 20; seed++) {
+    const r = PL.simular([eu, eles], { seed, passivas: true });
+    const alvos = r.eventos.filter((v) => v.k === 'pas' && v.nome === 'poison' && v.t === 0).map((v) => v.ai);
+    assert.deepEqual([...alvos].sort(), [1, 2]);
+    assert.equal(alvos[0], 2);
+  }
+});

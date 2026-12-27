@@ -1,7 +1,8 @@
-// Aba Mercado: avisa quando aparece, no mercado do jogo, uma oferta dentro da meta que você definiu (preço máximo de um item,
-// ou um pokémon por espécie / shiny / faixas de nível, potência, qualidade, nota, BST e IVs). SÓ CONSULTA: o app nunca compra, vende, cancela nem oferece nada.
-// As ofertas vêm do webview da conta escolhida (webview-preload.js), que lê o que o próprio jogo recebe e, a cada intervalo,
-// faz as mesmas três consultas de leitura da tela do mercado dele. Metas e avisos ficam só neste computador (localStorage).
+// Aba Mercado: mostra as ofertas do mercado do jogo que batem com as metas que você definiu (preço máximo de um item, ou um pokémon por
+// espécie / shiny / faixas de nível, potência, qualidade, nota, BST e IVs). SÓ CONSULTA, e só quando você clica em "Verificar agora" (desde
+// 27/12/2026 os Termos do jogo proíbem automação de fora). O app nunca compra, vende, cancela nem oferece nada.
+// As ofertas vêm do webview da conta escolhida (webview-preload.js), que também lê as que o próprio jogo recebe enquanto você olha o mercado
+// dele. Metas e avisos ficam só neste computador (localStorage).
 (() => {
   'use strict';
   const CHAVE = 'pim-mercado-v1';
@@ -9,8 +10,7 @@
   const MAX_ACHADOS = 60;
   const MAX_VISTOS = 400;
   const ESPACO_PEDIDOS_MS = 700;   // intervalo entre uma consulta e outra ao jogo
-  const MAX_DETALHES = 6;          // itens consultados em detalhe por varredura
-  const PAUSA_MS = 3 * 60 * 1000;  // depois de "Ir para o jogo", o monitor espera para não mexer na tela do mercado do jogo
+  const MAX_DETALHES = 6;          // itens consultados em detalhe por verificação
   const $ = (s) => document.querySelector(s);
   const NOME_ITEM = new Map((window.MERCADO_ITENS || []).map(([id, nome]) => [id, nome]));   // [id, nome, categoria]
   const PRECO_BOLA = new Map();     // id da pokébola → { nome, preco em ouro } (catálogo de bolas do welcome)
@@ -85,12 +85,7 @@
     try { s = JSON.parse(localStorage.getItem(CHAVE)) || {}; } catch (_) { /* começa do zero */ }
     return {
       conta: Math.round(num(s.conta, 0, 3, 0)),
-      // anúncio novo (e o de preço mudado) fica 2 min retido: a cada 30 s o app já vê todos bem antes de liberarem. Os 8 s de antes viram 15.
-      intervalo: [15, 30, 60].includes(s.intervalo) ? s.intervalo : s.intervalo === 8 ? 15 : 30,
       som: s.som !== false,
-      ligado: s.ligado !== false,
-      // com o Mercado da Comunidade aberto no jogo da conta que vigia, o monitor não consulta (a resposta redesenharia a lista do jogo)
-      respeitar: s.respeitar !== false,
       metas: (Array.isArray(s.metas) ? s.metas : []).map(metaValida).filter(Boolean).slice(0, MAX_METAS),
       achados: (Array.isArray(s.achados) ? s.achados : []).filter((a) => a && typeof a.texto === 'string').slice(0, MAX_ACHADOS),
       vistos: (Array.isArray(s.vistos) ? s.vistos : []).filter(Number.isFinite).slice(-MAX_VISTOS),
@@ -130,46 +125,41 @@
   let fila = [];
   let drenando = false;
   let semConexao = false;
-  let ultimaVarredura = 0;
+  let ultimaVerificacao = 0;
+  let verificando = '';            // o que está fazendo agora, para a linha de estado
+  let detalharAte = 0;             // só a resposta de um clique seu pede os vendedores dos itens
   let resumo = { em: 0, mapa: {} };
-  let pausadoAte = 0;
-  let mercadoDoJogoAberto = null;   // { conta, em }: a conta recusou uma consulta do monitor porque o Mercado do jogo estava aberto
-  let rodizio = 0;   // posição do rodízio das consultas quando passam do limite por varredura
   let ultimoErro = null;   // última recusa do servidor a uma consulta (mostrada por 1 minuto)
 
-  // `manual`: pedido de um clique seu (catálogo, meus anúncios...); a varredura automática não o descarta
-  function pedir(conta, pedido, manual = false) {
-    fila.push({ conta, pedido, manual });
+  function pedir(conta, pedido) {
+    fila.push({ conta, pedido });
     if (!drenando) { drenando = true; setTimeout(drenar, 0); }
   }
   async function drenar() {
     const item = fila.shift();
-    if (!item) { drenando = false; return; }
+    if (!item) { drenando = false; desenharEstado(); return; }
     const ref = refConta(item.conta);
     if (ref) {
-      try {
-        // as consultas do monitor (não as de um clique seu) esperam se o Mercado do jogo estiver aberto nesta conta: a conta recusa e avisa
-        const opcoes = { naoAtrapalhar: !item.manual && S.respeitar };
-        const ok = await ref.wv.executeJavaScript(`window.__pimMercadoPedir ? window.__pimMercadoPedir(${JSON.stringify(item.pedido)}, ${JSON.stringify(opcoes)}) : false`);
-        if (ok === 'mercado-aberto') {
-          mercadoDoJogoAberto = { conta: item.conta, em: Date.now() };
-          fila = fila.filter((x) => x.manual || x.conta !== item.conta);   // o resto desta varredura também espera
-          desenharEstado();
-        } else {
-          if (!item.manual && mercadoDoJogoAberto && mercadoDoJogoAberto.conta === item.conta) { mercadoDoJogoAberto = null; desenharEstado(); }
-          semConexao = !ok;
-        }
-      } catch (_) { semConexao = true; }
+      try { semConexao = !(await ref.wv.executeJavaScript(`window.__pimMercadoPedir ? window.__pimMercadoPedir(${JSON.stringify(item.pedido)}) : false`)); } catch (_) { semConexao = true; }
     }
     setTimeout(drenar, ESPACO_PEDIDOS_MS);
   }
 
-  function varrer() {
+  // uma passada pelas metas ativas, por clique em "Verificar agora"
+  async function verificar() {
     const conta = contaAtiva();
     const ativas = S.metas.filter((m) => m.ativa);
-    if (!S.ligado || !ativas.length || conta < 0 || Date.now() < pausadoAte) { desenharEstado(); return; }
-    fila = fila.filter((x) => x.manual);
-    ultimaVarredura = Date.now();
+    if (verificando || !ativas.length || conta < 0 || !jogando(conta)) { desenharEstado(); return; }
+    try {
+      // "abaixo do mercado" compara com as vendas da espécie: põe elas em dia antes de ler as ofertas
+      for (const m of ativas) {
+        if (m.tipo !== 'pokemon' || !m.desconto || !m.especie || !window.MercadoPrecos) continue;
+        verificando = `Lendo as vendas de ${m.especie}…`; desenharEstado();
+        try { await window.MercadoPrecos.sincronizar(m.especie, m.moeda, m.shiny); } catch (_) { /* compara com as vendas já guardadas */ }
+      }
+    } finally { verificando = ''; }
+    ultimaVerificacao = Date.now();
+    detalharAte = Date.now() + 60000;
     if (ativas.some((m) => m.tipo === 'item')) pedir(conta, { tipo: 'resumo' });
     const pokes = ativas.filter((m) => m.tipo === 'pokemon');
     const moedasPoke = [...new Set(pokes.map((m) => m.moeda))];
@@ -181,10 +171,8 @@
       for (const moeda of moedasPoke) add({ tipo: 'pokemon', ordem: 'menor_preco', moeda });
       for (const m of pokes) {
         // meta com desconto: a boa oferta pode não estar entre as mais baratas, então olha também as mais recentes com os mesmos filtros.
-        // As vendas da espécie são postas em dia antes (de 30 em 30 min, na fila lenta da aba Preços).
         if (m.desconto) {
           add({ tipo: 'pokemon', ordem: 'recentes', moeda: m.moeda, busca: m.especie, soShiny: m.shiny, semOutland: m.semOutland, faixas: m.faixas });
-          if (m.especie && window.MercadoPrecos && algumaJogando() && !(S.respeitar && mercadoDoJogoAberto)) window.MercadoPrecos.sincronizar(m.especie, m.moeda, m.shiny).catch(() => {});
         }
         // com faixas, um pedido só com todos os filtros da meta: a primeira página já traz os mais baratos que servem
         if (Object.keys(m.faixas).length) {
@@ -196,11 +184,7 @@
         // o próprio servidor tira os pokémon de Outland (#2001+) da lista, para eles não ocuparem as páginas que a consulta lê
         if (m.semOutland) { add({ tipo: 'pokemon', ordem: 'menor_preco', moeda: m.moeda, semOutland: true }); add({ tipo: 'pokemon', ordem: 'recentes', moeda: m.moeda, semOutland: true }); }
       }
-      // no máximo 10 consultas por varredura; se houver mais, o conjunto gira (cada varredura pega as próximas), e nenhuma meta fica sem consulta
-      const todos = [...pedidos.values()];
-      let escolhidos = todos;
-      if (todos.length > 10) { const ini = rodizio % todos.length; escolhidos = Array.from({ length: 10 }, (_, k) => todos[(ini + k) % todos.length]); rodizio += 10; }
-      for (const p of escolhidos) pedir(conta, p);
+      for (const p of pedidos.values()) pedir(conta, p);
     }
     desenharEstado();
   }
@@ -296,14 +280,15 @@
       resumo = { em: Date.now(), mapa: dados.resumo };
       registrarHistorico(dados.resumo);
       avaliarQuedas();
-      // só detalha (pede a lista de vendedores) os itens cujo menor preço já está dentro da meta
+      // depois do seu clique, detalha (pede a lista de vendedores) só os itens cujo menor preço já está dentro da meta
       const ativa = contaAtiva();
       let n = 0;
       for (const m of S.metas) {
-        if (!m.ativa || m.tipo !== 'item' || n >= MAX_DETALHES || ativa < 0) continue;
+        if (!m.ativa || m.tipo !== 'item' || n >= MAX_DETALHES || ativa < 0 || Date.now() > detalharAte) continue;
         const menor = menorPreco(m.itemId, m.moeda);
         if (menor > 0 && menor <= m.max) { pedir(ativa, { tipo: 'item', itemId: m.itemId, moeda: m.moeda }); n++; }
       }
+      detalharAte = 0;
       desenharMetas();
     } else if (dados.tipo === 'ofertas' && Array.isArray(dados.ofertas)) {
       avaliar(conta, dados.ofertas);
@@ -355,7 +340,7 @@
       const falta = o.liberaEm ? o.liberaEm - agoraServidor(conta) : 0;
       const retencao = falta > 1000 ? ` · libera em ${Math.ceil(falta / 1000)} s` : '';
       const texto = `${nome}${unid} por ${fmt(o.preco)} ${MOEDA[o.moeda]}${v ? precoVeredito(v, o.moeda) : ''}${o.vendedor ? ` · vendedor ${o.vendedor}` : ''}${retencao}`;
-      const achado = { t: Date.now(), conta, oferta: o.id, texto, meta: meta.tipo === 'item' ? nomeItem(meta.itemId) : descricaoPokemon(meta), ...(o.poke && o.shiny ? { shiny: true } : {}), ...(v ? { veredito: v.tipo, rotulo: v.rotulo } : {}) };
+      const achado = { t: Date.now(), conta, oferta: o.id, nome: o.poke || nomeItem(o.itemId), texto, meta: meta.tipo === 'item' ? nomeItem(meta.itemId) : descricaoPokemon(meta), ...(o.poke && o.shiny ? { shiny: true } : {}), ...(v ? { veredito: v.tipo, rotulo: v.rotulo } : {}) };
       novos.push(achado);
       if (falta > 1000 && falta < 10 * 60 * 1000) retidos.push({ achado, falta });
     }
@@ -390,7 +375,7 @@
     if (S.som) bipe();
     if (vistaAtual() !== 'mercado') $('#mc-dot').hidden = false;
   }
-  // a tela à vista pela barra lateral (o Guia e a Automação ocupam a mesma área do Mercado, mas a meta só aparece na aba do Mercado)
+  // a tela à vista pela barra lateral (o Guia ocupa a mesma área do Mercado, mas a meta só aparece na aba do Mercado)
   const vistaAtual = () => { const b = document.querySelector('.rail-btn.on[data-view]'); return b ? b.dataset.view : ''; };
 
   // ---------------- tela ----------------
@@ -420,22 +405,19 @@
     const conta = contaAtiva();
     const ativas = S.metas.filter((m) => m.ativa).length;
     let msg;
-    if (!S.metas.length) msg = 'Sem metas ainda. Crie a primeira em Nova meta: o monitor liga sozinho.';
-    else if (!S.ligado) msg = 'Monitor desligado.';
+    if (!S.metas.length) msg = 'Sem metas ainda. Crie a primeira em Nova meta.';
     else if (!ativas) msg = 'Todas as metas estão pausadas.';
-    else if (conta < 0 || !jogando(conta)) msg = 'Nenhuma conta jogando. Entre em uma conta no Jogo para vigiar o mercado.';
-    else if (Date.now() < pausadoAte) msg = `Pausado para você ver a oferta no jogo (volta sozinho em ${Math.ceil((pausadoAte - Date.now()) / 1000)} s).`;
-    else if (S.respeitar && mercadoDoJogoAberto && mercadoDoJogoAberto.conta === conta && Date.now() - mercadoDoJogoAberto.em < S.intervalo * 2000 + 5000) {
-      msg = `Pausado: o Mercado está aberto no jogo da ${nomeConta(conta)}, e o app não consulta para a lista dele não mudar. Volta sozinho quando você fechar o Mercado.`;
-    }
+    else if (conta < 0 || !jogando(conta)) msg = 'Nenhuma conta jogando. Entre em uma conta no Jogo para consultar o mercado.';
+    else if (verificando) msg = verificando;
+    else if (fila.length || drenando) msg = `Consultando pela ${nomeConta(conta)}…`;
     else if (semConexao) msg = `${nomeConta(conta)}: sem conexão com o jogo (entre na conta e espere carregar).`;
     else {
-      const seg = ultimaVarredura ? Math.round((Date.now() - ultimaVarredura) / 1000) : null;
-      msg = `Vigiando pela ${nomeConta(conta)} · ${ativas} meta${ativas > 1 ? 's' : ''} ativa${ativas > 1 ? 's' : ''}${seg === null ? '' : ` · última consulta há ${seg} s`}`;
+      const min = ultimaVerificacao ? Math.floor((Date.now() - ultimaVerificacao) / 60000) : null;
+      msg = `${ativas} meta${ativas > 1 ? 's' : ''} ativa${ativas > 1 ? 's' : ''} · ${min === null ? 'clique em Verificar agora para consultar o mercado' : min ? `última consulta há ${min} min` : 'consultado agora há pouco'}`;
     }
     if (ultimoErro && Date.now() - ultimoErro.t < 60000) msg += ` · o jogo recusou uma consulta: ${ultimoErro.msg}`;
     if (alvo.textContent !== msg) alvo.textContent = msg;
-    $('#mc-retomar').hidden = !(S.ligado && Date.now() < pausadoAte);
+    $('#mc-verificar').disabled = !ativas || conta < 0 || !jogando(conta) || !!verificando || drenando;
     marcarDependencia();
   }
 
@@ -455,30 +437,15 @@
     if (voltou && aberta && aberta.dataset.conta !== undefined) abrirAba(aberta.dataset.aba);
   }
 
-  // "Ir para o jogo": abre a conta e pede ao PRÓPRIO jogo para mostrar aquela oferta (o mesmo que clicar no link de um anúncio
-  // do alto-falante no chat dele). Quem compra é você, à mão. O monitor pausa um tempo para as consultas dele não trocarem a
-  // tela do mercado do jogo enquanto você olha a oferta.
+  // "Ver no jogo": abre a conta e copia o nome, para você procurar no Mercado de lá. O app não clica em nada dentro do jogo.
   function irParaOferta(a) {
-    pausadoAte = Date.now() + PAUSA_MS;
-    fila = fila.filter((x) => x.manual);
     const conta = refConta(a.conta) ? a.conta : contaAtiva();
     if (typeof window.livesSetView === 'function') window.livesSetView('pokeidle');
     if (conta >= 0 && typeof setFocus === 'function') setFocus(conta);
-    const id = Number(a.oferta);
-    const ref = conta >= 0 ? refConta(conta) : null;
-    if (!ref || !Number.isSafeInteger(id) || id <= 0) { desenharEstado(); return; }
-    ref.wv.executeJavaScript(`(() => {
-      const box = document.querySelector('#chat-msgs');
-      if (!box) return false;
-      const link = document.createElement('span');
-      link.className = 'm-anuncio-link';
-      link.dataset.anuncio = '${id}';
-      box.appendChild(link);
-      link.click();
-      link.remove();
-      return true;
-    })()`).catch(() => {});
-    desenharEstado();
+    const dizer = (t) => { if (window.__livesInterno) window.__livesInterno.toast(t); };
+    const nome = String(a.nome || '');
+    if (!nome) { dizer('Procure a oferta no Mercado do jogo'); return; }
+    navigator.clipboard.writeText(nome).then(() => dizer(`"${nome}" copiado: cole na busca do Mercado do jogo`), () => dizer(`Procure "${nome}" no Mercado do jogo`));
   }
 
   function desenharContas() {
@@ -536,7 +503,7 @@
       sw.addEventListener('change', () => { m.ativa = sw.checked; salvar(); desenharMetas(); desenharEstado(); });
       const del = el('button', 'btn mc-x'); del.type = 'button'; del.title = 'Apagar esta meta';
       const ic = el('i', 'ic ic-trash'); ic.setAttribute('aria-hidden', 'true'); del.appendChild(ic);
-      del.addEventListener('click', () => { S.metas = S.metas.filter((x) => x !== m); if (!S.metas.length) ligar(false); salvar(); desenharMetas(); desenharEstado(); });
+      del.addEventListener('click', () => { S.metas = S.metas.filter((x) => x !== m); salvar(); desenharMetas(); desenharEstado(); });
       // meta de item que não vai mais à vitrine: sem interruptor (ligar não faria nada), só apagar
       if (m.tipo === 'item' && FORA_DO_MERCADO.has(m.itemId)) linha.append(info, del);
       else linha.append(info, sw, del);
@@ -549,7 +516,7 @@
     const caixa = $('#mc-achados');
     limpar(caixa);
     $('#mc-limpar').hidden = !S.achados.length;
-    if (!S.achados.length) { caixa.appendChild(vazioComSprite(53, 'Nada encontrado ainda', 'Quando uma oferta bater com uma meta, ela aparece aqui e o app avisa.')); return; }
+    if (!S.achados.length) { caixa.appendChild(vazioComSprite(53, 'Nada encontrado ainda', 'Clique em Verificar agora: a oferta que bater com uma meta aparece aqui.')); return; }
     // só os 5 mais recentes na tela (a lista já vem do mais novo para o mais antigo)
     for (const a of S.achados.slice(0, ACHADOS_NA_TELA)) {
       const shiny = achadoShiny(a);
@@ -567,8 +534,8 @@
       info.appendChild(el('small', 'lv-muted', `${new Date(a.t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · meta: ${a.meta} · vista pela ${nomeConta(a.conta)}`));
       linha.appendChild(info);
       if (!a.queda) {
-        const ir = el('button', 'btn', 'Ir para a oferta'); ir.type = 'button';
-        ir.title = 'Abre a oferta no jogo para você comprar à mão (o app nunca compra sozinho) e pausa o monitor por 3 minutos';
+        const ir = el('button', 'btn', 'Ver no jogo'); ir.type = 'button';
+        ir.title = 'Abre a conta e copia o nome, para você procurar no Mercado do jogo';
         ir.addEventListener('click', () => irParaOferta(a));
         linha.appendChild(ir);
       }
@@ -650,38 +617,26 @@
       if (meta && !meta.especie && !meta.shiny && !meta.semOutland && !Object.keys(meta.faixas).length) return erro('Para pokémon, defina ao menos um filtro: espécie, shiny, uma faixa (nível, nota…) ou ignorar Outland.');
     }
     if (!meta) return erro('Confira os valores da meta.');
-    if (!S.metas.length) ligar(true);   // a primeira meta liga o monitor
     S.metas.push(meta);
     salvar();
     $('#mc-max').value = ''; $('#mc-desconto').value = '';
     mostrarPrecoTotal();
     desenharMetas(); desenharEstado();
-    varrer();
   }
-
-  // sem metas não há o que vigiar: o interruptor Monitorar fica desligado até a primeira meta
-  function ligar(on) { S.ligado = on; $('#mc-ligado').checked = on; }
 
   // ---------------- ligações ----------------
   function iniciar() {
-    if (!S.metas.length) S.ligado = false;
     const lista = $('#mc-itens');
     for (const nome of NOME_ITEM.values()) { const o = document.createElement('option'); o.value = nome; lista.appendChild(o); }
     desenharContas();
-    $('#mc-conta').addEventListener('change', (e) => { S.conta = Number(e.target.value); salvar(); desenharEstado(); varrer(); });
-    $('#mc-intervalo').value = String(S.intervalo);
-    $('#mc-intervalo').addEventListener('change', (e) => { S.intervalo = Number(e.target.value); salvar(); reagendar(); });
-    $('#mc-respeitar').checked = S.respeitar;
-    $('#mc-respeitar').addEventListener('change', (e) => { S.respeitar = e.target.checked; if (!S.respeitar) mercadoDoJogoAberto = null; salvar(); desenharEstado(); });
+    $('#mc-conta').addEventListener('change', (e) => { S.conta = Number(e.target.value); salvar(); desenharEstado(); });
     $('#mc-som').checked = S.som;
     $('#mc-som').addEventListener('change', (e) => { S.som = e.target.checked; salvar(); if (S.som) bipe(); });
-    $('#mc-ligado').checked = S.ligado;
-    $('#mc-ligado').addEventListener('change', (e) => { S.ligado = e.target.checked; salvar(); desenharEstado(); if (S.ligado) varrer(); });
     document.querySelectorAll('#mc-tipo button').forEach((b) => b.addEventListener('click', () => mostrarTipo(b.dataset.t)));
     $('#mc-form').addEventListener('submit', adicionar);
     $('#mc-max').addEventListener('input', mostrarPrecoTotal);
     $('#mc-escala').addEventListener('change', mostrarPrecoTotal);
-    $('#mc-retomar').addEventListener('click', () => { pausadoAte = 0; desenharEstado(); varrer(); });
+    $('#mc-verificar').addEventListener('click', verificar);
     // limpar os encontrados: some na hora, com "Desfazer" por alguns segundos
     $('#mc-limpar').addEventListener('click', () => {
       const antes = S.achados.slice();
@@ -692,25 +647,18 @@
     montarFaixas();
     mostrarTipo('item');
     desenharMetas(); desenharAchados(); desenharEstado();
-    reagendar();
     setInterval(desenharEstado, 1000);
   }
-  let timer = null;
-  function reagendar() { clearInterval(timer); timer = setInterval(varrer, S.intervalo * 1000); }
 
   // chamado quando a tela Mercado abre
-  // (de volta à aba, o monitor retoma na hora)
   window.mercadoAbriu = () => {
     if (vistaAtual() === 'mercado') $('#mc-dot').hidden = true;
-    const estavaPausado = Date.now() < pausadoAte;
-    pausadoAte = 0;
     desenharContas(); desenharMetas(); desenharEstado();
-    if (estavaPausado) varrer();
   };
 
   // ---------------- seções (abas) ----------------
   const aoAbrirAba = {};
-  const ultimaAba = { mercado: 'metas', guia: 'farm', automacao: 'automacao' };
+  const ultimaAba = { mercado: 'metas', guia: 'farm' };
   function abrirAba(nome) {
     document.querySelectorAll('#mc-abas button').forEach((b) => {
       const on = b.dataset.aba === nome;
@@ -724,10 +672,9 @@
   }
   const GRUPOS = {
     mercado: ['Mercado', 'Metas de preço, preços da comunidade e os seus anúncios. Na comunidade é só consulta: comprar e vender é sempre no jogo.'],
-    guia: ['Guia', 'O que suas contas rendem, onde caçar, o Bestiário, a Pokédex, o Altar e a agenda do jogo. Tudo calculado neste computador.'],
-    automacao: ['Automação', 'O que o app faz sozinho em cada conta. Tudo vem desligado de fábrica; o Mercado da Comunidade continua só consulta.'],
+    guia: ['Guia', 'O que suas contas rendem, onde caçar, o Bestiário, a Pokédex e a agenda do jogo. Tudo calculado neste computador.'],
   };
-  // Mercado, Guia e Automação dividem a tela: cada um mostra só as suas abas e volta para a última aba usada nele
+  // Mercado e Guia dividem a tela: cada um mostra só as suas abas e volta para a última aba usada nele
   window.mercadoGrupo = (grupo) => {
     const g = GRUPOS[grupo] ? grupo : 'mercado';
     const tela = $('#view-mercado');
@@ -774,8 +721,7 @@
   }
   window.Mercado = {
     formulas: { taxaPokemonGema },
-    pedir: (conta, pedido) => pedir(conta, pedido, true),
-    ouvir, contaAtiva, refConta, nomeConta, irParaOferta, algumaJogando, jogando, semConta, prefillMeta, prefillMetaPokemon, explicarVeredito, menorPreco, nomeItem, historico,
+    pedir, ouvir, contaAtiva, refConta, nomeConta, irParaOferta, algumaJogando, jogando, semConta, prefillMeta, prefillMetaPokemon, explicarVeredito, menorPreco, nomeItem, historico,
     precoBola: (id) => (PRECO_BOLA.get(id) || {}).preco || 0, nomeBola: (id) => (PRECO_BOLA.get(id) || {}).nome || `Ball #${id}`,
     huntsDoJogo: () => HUNTS_JOGO, saldo: (c) => saldos[c],
     // itens que o Catálogo mostra: a lista embutida + o que está à venda agora e a lista ainda não conhece. Dos nomes que o jogo informa, só
@@ -808,5 +754,4 @@
   abrirAba('metas');
 
   iniciar();
-  setTimeout(varrer, 6000);   // primeira consulta logo depois de o jogo carregar
 })();

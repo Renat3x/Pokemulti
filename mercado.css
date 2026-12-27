@@ -61,9 +61,6 @@
 .mc-form + .mc-form { margin-top: 12px; }
 /* Catálogo: o painel de Histórico/Ofertas fica acima da lista; ao rolar até ele, sobra um respiro no topo */
 .mc-cat-painel { scroll-margin-top: 16px; }
-#rc-corpo { margin-top: 14px; }
-.rc-titulo { margin: 0; font-size: var(--fs-3); font-weight: 600; }
-.rc-estoque { margin: 0; font-size: var(--fs-2); }
 div.mc-estado:empty { display: none; }
 .mc-campos { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; }
 .mc-campos[hidden] { display: none; }
@@ -105,9 +102,6 @@ div.mc-estado:empty { display: none; }
 /* faixas mín./máx. da meta de pokémon: nome à esquerda, os dois campos à direita */
 .mc-faixas { display: flex; flex-direction: column; gap: 8px; }
 .mc-campo.mc-faixa { display: grid; grid-template-columns: minmax(0, 1fr) 96px auto 96px; align-items: center; gap: 8px; }
-/* Altar: lendário que o Auto Selecionar pegaria (ele some para sempre se for oferecido) */
-.mc-altar-alerta { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; padding: 12px 16px; border-color: var(--perigo); line-height: 1.45; }
-.mc-altar-alerta b { color: var(--perigo); }
 .mc-vazio-farm { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; font-size: var(--fs-3); line-height: 1.45; }
 .mc-vazio-farm .mc-sprite { width: 96px; height: 96px; margin: -10px 0; }
 /* dentro de uma lista (Suas metas, Encontrados): sem moldura própria, o card da lista já é a moldura */
@@ -248,17 +242,6 @@ div.mc-estado:empty { display: none; }
 .vl-nota { margin: 8px 2px 0; font-size: var(--fs-1); line-height: 1.45; }
 @media (max-width: 820px) { .vl-lados { grid-template-columns: minmax(0, 1fr); } }
 
-/* Automação (layout novo): matriz automações × contas */
-.au-matriz { display: grid; grid-template-columns: minmax(200px, 1.4fr) repeat(var(--au-n, 1), minmax(0, 1fr)); padding: 0; margin-bottom: 14px; }
-.au-matriz > * { padding: 12px 14px; border-bottom: 1px solid var(--filete); }
-.au-canto { color: var(--tinta-2); font-size: var(--fs-1); align-self: end; }
-.au-conta { background: transparent; border: 0; border-left: 1px solid var(--filete); color: var(--tinta-2); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
-.au-conta:hover { color: var(--tinta); background: var(--sup-2); }
-.au-conta[aria-pressed="true"] { color: var(--sol); background: var(--sel); box-shadow: inset 0 -2px 0 var(--sol); }
-.au-linha-cab { display: flex; flex-direction: column; gap: 2px; }
-.au-linha-cab small { color: var(--tinta-2); font-size: var(--fs-1); }
-.au-cel { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; border-left: 1px solid var(--filete); cursor: pointer; }
-.au-cel small { color: var(--tinta-2); font-size: var(--fs-1); }
 /* Guia > Farm (layout novo): os números numa faixa só, separados por filete */
 .mc-cartoes-grade:not(.pr-faixas) { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 2px; }
 .mc-cartoes-grade:not(.pr-faixas) .mc-cartao { background: var(--sup-1); border: 0; clip-path: none; }
@@ -286,13 +269,11 @@ div.mc-estado:empty { display: none; }
 /* cartões de resumo (Meus anúncios, drops, preços) com números em Google Sans */
 .mc-boss-grade .card b, .mc-cartao b { font-family: var(--fonte-titulo); }
 
-/* ---------- Metas: monitor numa faixa, encontrados e metas na coluna principal, nova meta à direita ---------- */
+/* ---------- Metas: a consulta numa faixa, encontrados e metas na coluna principal, nova meta à direita ---------- */
 .mc-monitor { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-top: 20px; padding: 10px 16px; }
 .mc-monitor .mc-campo:not(.mc-sw) { flex-direction: row; align-items: center; gap: 8px; }
 .mc-monitor .mc-campo select { height: 34px; }
-.mc-monitor .mc-liga { font-weight: 600; color: var(--tinta); }
 .mc-monitor .mc-estado { order: 9; flex: 1 0 100%; margin: -4px 0 0; min-width: 0; }
-.mc-monitor .mc-estado:has(#mc-estado:empty):has(#mc-retomar[hidden]) { display: none; }
 .mc-aba[data-aba="metas"] > .lx { margin-top: 4px; }
 .mc-aba[data-aba="metas"] .lx-a { position: sticky; top: 72px; }
 @media (max-width: 900px) { .lx.lx-dir { grid-template-columns: minmax(0, 1fr); } .mc-aba[data-aba="metas"] .lx-a { position: static; } }
@@ -311,43 +292,7 @@ div.mc-estado:empty { display: none; }
 @keyframes pr-pulo { from { transform: translateY(2px); } to { transform: translateY(-5px); } }
 @media (prefers-reduced-motion: reduce) { .pr-carga span, .pr-carga img { animation: none; } }
 
-/* ---------- Automação > Casa ---------- */
-.cs-contas { margin-bottom: 12px; }
-.cs-card { display: flex; flex-direction: column; gap: 12px; max-width: 860px; }
-.cs-topo { display: flex; align-items: center; gap: 12px; }
-.cs-topo h3 { margin: 0; font-size: var(--fs-5); font-weight: 600; }
-.cs-selo { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-2); background: var(--sup-campo); color: var(--tinta-2); }
-.cs-selo .ic { width: 22px; height: 22px; }
-.cs-liga { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: var(--fs-2); color: var(--tinta-2); }
-.cs-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-.cs-cab b, .cs-rotulo { font-size: var(--fs-2); font-weight: 600; }
-.cs-cab small { font-size: var(--fs-1); color: var(--tinta-2); }
-.cs-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 8px; }
-.cs-casa { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 8px; min-width: 0; border: 1px solid var(--filete-forte); border-radius: var(--r-2);
-  background: var(--sup-campo); color: var(--tinta); font: inherit; font-size: var(--fs-2); text-align: center; cursor: pointer; transition: background-color .15s, border-color .15s; }
-.cs-casa:hover { background: var(--sup-2); }
-.cs-casa[aria-pressed="true"] { background: var(--sel); border-color: var(--sol); }
-.cs-casa > .ic { width: 22px; height: 22px; color: var(--cs-rar, var(--tinta-2)); }
-.cs-casa b { font-weight: 600; }
-.cs-casa small { font-size: var(--fs-1); color: var(--tinta-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-/* a cor do ícone é a raridade da casa, como no jogo */
-.cs-casa.rar-incomum { --cs-rar: #4ad991; }
-.cs-casa.rar-rara { --cs-rar: #5aa9f5; }
-.cs-casa.rar-mitica { --cs-rar: #b67af0; }
-.cs-casa.rar-lendaria { --cs-rar: #f2c14e; }
-.cs-pks { flex: 1; display: flex; justify-content: center; gap: 8px; width: 100%; }
-.cs-pk { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 92px; }
-.cs-pk img { width: 48px; height: 48px; object-fit: contain; image-rendering: pixelated; }
-.cs-estado { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-1); font-weight: 600; color: var(--tinta-2); }
-.cs-estado .ic { width: 14px; height: 14px; }
-.cs-casa[aria-pressed="true"] .cs-estado { color: var(--sol); }
-.cs-sai { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.mc-campo.cs-nivel { flex-direction: row; align-items: center; gap: 8px; }
-.mc-campo.cs-nivel input { width: 110px; }
-.cs-opcao { display: flex; align-items: center; gap: 12px; font-size: var(--fs-2); cursor: pointer; }
-.cs-opcao small { font-size: inherit; color: var(--tinta-2); }
-.cs-nota, .cs-aviso { margin: 0; font-size: var(--fs-2); }
-.cs-aviso { color: var(--poente); }
+
 
 /* ---------- Guia > Pokédex: grade de espécies à esquerda, ficha à direita ---------- */
 .mc-dex { display: grid; grid-template-columns: minmax(0, 1fr) 460px; gap: 18px; align-items: start; margin-top: 12px; }

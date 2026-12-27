@@ -564,9 +564,7 @@
   // (a Coleção do jogo é a lista de pokémon travados: automation.pokemonTravado)
   const lugarDe = (p, ativo, colecao) => (p.slot != null || p.id === ativo ? 'equipe' : colecao.has(p.id) ? 'colecao' : 'depot');
 
-  // Veredito de um anúncio, só com as vendas já guardadas (não consulta nada na hora). Sem base suficiente devolve "sem" e agenda a
-  // busca daquela espécie em segundo plano (no máximo uma por minuto; a mesma espécie, só de 30 em 30 min).
-  let ultimoFundo = 0;
+  // Veredito de um anúncio, só com as vendas já guardadas (não consulta nada na hora). Sem base suficiente devolve "sem".
   let porEspecie = null;            // vendas separadas por espécie, refeitas quando chega venda nova
   const avaliadas = new Map();      // "anúncio|preço|moeda" -> veredito, enquanto as vendas são as mesmas
   const vendasMudaram = () => { porEspecie = null; listaTudo = null; avaliadas.clear(); };
@@ -614,10 +612,6 @@
       }
       v = Motor.veredito(o.preco, est);
       avaliadas.set(chave, v);
-    }
-    if (v.tipo === 'sem' && o.poke && Date.now() - ultimoFundo > 60000 && M.algumaJogando()) {
-      const b = buscas.get(chaveBusca(o.poke, o.moeda, o.shiny));
-      if (!b || Date.now() - b.em >= RITMO.refrescoMs) { ultimoFundo = Date.now(); sincronizar(o.poke, o.moeda, !!o.shiny).catch(() => {}); }
     }
     return v;
   }
@@ -866,21 +860,18 @@
     reestimar(lote.itens);
     pintarLote();
     desenharCache();
-    buscarMercado(moedaNormal);
   }
 
-  // Vendas de TODAS as espécies (a Tabela de preços sem busca), em segundo plano e na mesma fila lenta: é a base das espécies parecidas.
-  // Cada rodada (até MERCADO_PAGINAS páginas) põe em dia as páginas novas e usa o resto para continuar das antigas, de onde a última
-  // parou, até chegar nos 14 dias. Enquanto faltar página antiga, uma rodada puxa a seguinte 1 min depois; completo, volta a 1 rodada
-  // a cada 30 min, só das novas.
-  const MERCADO_PAGINAS = 60;
+  // Vendas de TODAS as espécies (a Tabela de preços sem busca), na mesma fila lenta: é a base das espécies parecidas. Só pelo botão "Buscar
+  // vendas do mercado": cada clique põe em dia as páginas novas e usa o resto das MERCADO_PAGINAS para continuar das antigas, de onde o
+  // último clique parou, até chegar nos 14 dias.
+  const MERCADO_PAGINAS = 20;
   let mercadoBusca = null;      // { moeda, pagina } enquanto busca
-  let mercadoTimer = null;
   async function buscarMercado(moeda = 'orb') {
     if (mercadoBusca || !M.algumaJogando()) return;
-    clearTimeout(mercadoTimer); mercadoTimer = null;
     mercadoBusca = { moeda, pagina: 0 };
-    let continuar = false;
+    $('#pr-mercado').disabled = true;
+    let fim = '';
     try {
       await pronto;
       const r = await sincronizar('', moeda, false, (pag) => { mercadoBusca.pagina = pag; desenharCacheLogo(); }, MERCADO_PAGINAS, true);
@@ -889,10 +880,11 @@
         if (lote && lote.fim) { reestimar(lote.itens); pintarLote(); }
       }
       const b = buscas.get(`|${moeda}|0`);
-      continuar = !r.recente && !!b && !b.completo;
-    } catch (_) { /* fica com as vendas guardadas; a próxima abertura da aba tenta de novo */ }
+      fim = r.recente ? 'As vendas do mercado já foram buscadas há menos de 30 min.' : b && b.completo ? 'Vendas do mercado em dia: os 14 dias estão guardados.' : `Mais ${fmt(r.novas)} vendas guardadas. Ainda faltam vendas antigas: clique de novo para continuar.`;
+    } catch (e) { fim = `Não deu para buscar: ${e.message}.`; }
+    $('#pr-mercado').disabled = !M.algumaJogando();
+    estado(fim);
     mercadoBusca = null;
-    if (continuar) mercadoTimer = setTimeout(() => { mercadoTimer = null; buscarMercado(moeda); }, 60000);
     desenharCache();
   }
   let loteTimer = null;
@@ -1184,10 +1176,11 @@
     $('#pr-shiny').addEventListener('change', (e) => { if (e.target.checked) $('#pr-moeda').value = 'orb'; });
     $('#pr-ficha').addEventListener('input', () => { clearTimeout(fichaTimer); fichaTimer = setTimeout(colarFicha, 400); });
     $('#pr-limpar').addEventListener('click', apagarCache);
-    M.aoAbrir('precos', () => { desenharCache(); if (!meus.length && M.algumaJogando()) lerMeus(); buscarMercado('orb'); });
+    $('#pr-mercado').addEventListener('click', () => buscarMercado($('#pr-moeda').value === 'gold' ? 'gold' : 'orb'));
+    M.aoAbrir('precos', () => { desenharCache(); if (!meus.length && M.algumaJogando()) lerMeus(); });
     if (raiz.GemasReais) raiz.GemasReais.aoMudar(() => { pintarLote(); if (ultimoResultado && !$('#pr-resultado').hidden) desenharResultado(...ultimoResultado); });
     desenharCache();
   }
   iniciar();
-  raiz.MercadoPrecos = { Motor, avaliarOferta, sugerir, preparar, poderNasVendas, buscarMercado, pronto, sincronizar, estimar: (alvo, moeda) => Motor.estimar(alvo, todas(), { moeda, agora: agoraRedondo(), ...descontos(moeda) }) };
+  raiz.MercadoPrecos = { Motor, avaliarOferta, sugerir, preparar, poderNasVendas, pronto, sincronizar, estimar: (alvo, moeda) => Motor.estimar(alvo, todas(), { moeda, agora: agoraRedondo(), ...descontos(moeda) }) };
 })(typeof window !== 'undefined' ? window : globalThis);

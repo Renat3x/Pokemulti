@@ -24,8 +24,7 @@
       <button type="button" class="rail-btn on" data-view="pokeidle" title="Jogo: as contas do PokeIdle (Ctrl+1 a Ctrl+4 ampliam uma conta)"><i class="ic ic-device-gamepad-2" aria-hidden="true"></i><span>Jogo</span></button>
       <button type="button" class="rail-btn" data-view="lives" title="Lives da Twitch e da Kick, com o bônus de stream"><i class="ic ic-broadcast" aria-hidden="true"></i><span>Lives</span><b class="rail-dot" id="lv-dot" hidden role="img" aria-label="(tem live no ar com bônus que alguma conta ainda não pegou)" title="Tem live oficial no ar com bônus que alguma conta ainda não pegou"></b></button>
       <button type="button" class="rail-btn" data-view="mercado" title="Mercado: metas de preço, catálogo, preços de pokémon e anúncios (só consulta)"><i class="ic ic-shopping-cart" aria-hidden="true"></i><span>Mercado</span><b class="rail-dot" id="mc-dot" hidden role="img" aria-label="(meta de preço encontrada)" title="Uma meta de preço foi encontrada: veja em Metas e avisos"></b></button>
-      <button type="button" class="rail-btn" data-view="guia" title="Guia: farm da sessão, hunts e chefes, Bestiário, Pokédex, altar de oferendas e agenda"><i class="ic ic-map" aria-hidden="true"></i><span>Guia</span></button>
-      <button type="button" class="rail-btn" data-view="automacao" title="Automação: caça automática, poção pelo risco, recompra no NPC e casa, conta por conta"><i class="ic ic-bolt" aria-hidden="true"></i><span>Automação</span></button>
+      <button type="button" class="rail-btn" data-view="guia" title="Guia: farm da sessão, hunts e chefes, Bestiário, Pokédex e agenda"><i class="ic ic-map" aria-hidden="true"></i><span>Guia</span></button>
       <button type="button" class="rail-btn" data-view="pvp" title="PvP: monte o time do tabuleiro com os seus pokémon e veja o meta da semana"><i class="ic ic-swords" aria-hidden="true"></i><span>PvP</span></button>
       <span class="rail-sp"></span>
       <button type="button" class="rail-btn" id="sair-tela-cheia" title="Sair da tela cheia (Esc ou F11)" hidden><i class="ic ic-arrows-minimize" aria-hidden="true"></i><span>Sair da<br />tela cheia</span></button>
@@ -152,13 +151,6 @@
                   <!-- o lote é a tela (montado em lives-resgate.js) -->
                   <section id="lv-lote" class="lv-lote" aria-label="Resgatar horas de bônus"></section>
                   <details id="lv-todos" class="lv-adv" open><summary>Pontos em todos os canais</summary></details>
-                  <details id="lv-autom" class="lv-adv">
-                    <summary id="lv-autom-titulo">Automático: desligado</summary>
-                    <p class="lv-aviso">Estas opções agem no chat sem você. A Twitch e a Kick podem tratar isso como bot: use por sua conta.</p>
-                    <p class="lv-muted">O resgate gasta os pontos do canal no bônus escolhido, sempre o pacote mais barato, só nos canais com as recompensas do PokeIdle ativas e com a live tocando. Se os pontos voltarem (site não vinculado no jogo), para naquele site da conta e avisa aqui.</p>
-                    <div class="lv-cfg-card"><table class="lv-res-tab"><thead><tr><th scope="col">Conta</th><th scope="col">Twitch</th><th scope="col">Kick</th><th scope="col" title="O resgate automático não deixa o saldo do canal ficar abaixo disto">Manter no canal</th><th scope="col">Situação</th></tr></thead><tbody id="lv-res-linhas"></tbody></table></div>
-                    <label class="lv-field"><input type="checkbox" class="sw" id="lv-bau" /> <span>Pegar o baú da Twitch sozinho<small>Clica no baú de pontos do chat quando ele aparece, em todas as contas. A raid e o momento são sempre automáticos.</small></span></label>
-                  </details>
                 </div>
                 <aside id="lv-reg" class="lv-cfg-card lv-reg" aria-label="Registro dos resgates"><h3>Registro</h3></aside>
               </div>
@@ -235,7 +227,7 @@
         </section>
 
         <!-- Mercado: metas de preço e aviso quando uma oferta bate (na comunidade, só consulta) -->
-        <!-- A mesma tela serve o Mercado (metas, catálogo, preços, anúncios), o Guia (farm, hunts e chefes, altar, agenda) e a Automação (caça, recompra):
+        <!-- A mesma tela serve o Mercado (metas, catálogo, preços, anúncios), o Guia (farm, hunts e chefes, agenda):
              data-grupo escolhe quais abas aparecem -->
         <section id="view-mercado" class="mercado-view" aria-label="Mercado" data-grupo="mercado">
           <!-- faixa do topo: título e "para que serve" mudam com o grupo (Mercado ou Guia); as abas ficam na borda de baixo -->
@@ -251,28 +243,18 @@
               <button type="button" role="tab" data-aba="bestiario" data-grupo="guia" data-conta>Bestiário</button>
               <button type="button" role="tab" data-aba="pokedex" data-grupo="guia">Pokédex</button>
               <button type="button" role="tab" data-aba="wishlist" data-grupo="guia">Shiny WishList</button>
-              <button type="button" role="tab" data-aba="altar" data-grupo="guia" data-conta>Altar de oferendas</button>
               <button type="button" role="tab" data-aba="agenda" data-grupo="guia">Agenda</button>
-              <button type="button" role="tab" data-aba="automacao" data-grupo="automacao" data-conta>Caça</button>
-              <button type="button" role="tab" data-aba="recompra" data-grupo="automacao" data-conta>Recompra</button>
-              <button type="button" role="tab" data-aba="casa" data-grupo="automacao" data-conta>Casa</button>
             </nav>
           </header>
           <div class="aj-wrap">
             <div class="mc-aba" data-aba="metas">
-            <!-- monitor numa faixa só: liga/desliga e o estado primeiro, os ajustes ao lado -->
-            <div class="card mc-monitor" role="group" aria-label="Monitor do mercado">
-              <label class="mc-campo mc-sw mc-liga">Monitorar <input id="mc-ligado" class="sw" type="checkbox" /></label>
-              <div class="mc-estado lv-muted"><span id="mc-estado" role="status"></span> <button id="mc-retomar" class="btn mc-limpar" type="button" hidden>Retomar agora</button></div>
+            <!-- a consulta numa faixa só: o botão e o estado primeiro, os ajustes ao lado -->
+            <div class="card mc-monitor" role="group" aria-label="Consulta ao mercado">
+              <button id="mc-verificar" class="btn pr" type="button" title="Consulta o Mercado do jogo uma vez, para as metas ativas"><i class="ic ic-refresh" aria-hidden="true"></i> Verificar agora</button>
+              <div class="mc-estado lv-muted"><span id="mc-estado" role="status"></span></div>
               <span class="lv-spacer"></span>
-              <label class="mc-campo">Conta <select id="mc-conta" aria-label="Conta que vigia o mercado"></select></label>
-              <label class="mc-campo" title="Anúncio novo fica 2 minutos retido antes de poder ser comprado: com 30 s o app vê cada um bem antes de liberar, sem pesar no jogo">A cada
-                <select id="mc-intervalo" aria-label="Intervalo de verificação do mercado">
-                  <option value="15">15 s</option><option value="30">30 s</option><option value="60">1 min</option>
-                </select>
-              </label>
+              <label class="mc-campo">Conta <select id="mc-conta" aria-label="Conta que consulta o mercado"></select></label>
               <label class="mc-campo mc-sw">Som no aviso <input id="mc-som" class="sw" type="checkbox" /></label>
-              <label class="mc-campo mc-sw" title="Com o Mercado da Comunidade aberto no jogo da conta que vigia, o monitor não consulta: cada consulta faz o jogo redesenhar a lista que você está olhando. Volta sozinho quando você fecha o Mercado do jogo">Pausar com o Mercado do jogo aberto <input id="mc-respeitar" class="sw" type="checkbox" /></label>
               <label class="mc-campo mc-sw" title="Dentro do Mercado do jogo, mostra em cada pokémon se o preço está bom ou caro e, ao anunciar ou abrir a ficha de um pokémon, a faixa de preço pelas vendas dos últimos 14 dias. O app só mostra: comprar e anunciar é sempre com você">Preço justo no Mercado e na ficha <input id="mc-selos" class="sw" type="checkbox" /></label>
             </div>
 
@@ -284,7 +266,7 @@
             <h2 class="aj-sec">Suas metas</h2>
             <div id="mc-metas" class="card mc-lista"></div>
 
-            <p class="lv-muted mc-nota">Só consulta: no Mercado da Comunidade o app nunca compra, vende nem cancela nada. Quando uma oferta bate com a meta, avisa (notificação do Windows, som e ponto na barra lateral) e você compra à mão no jogo. Uma conta aberta do jogo faz as consultas ao mercado. Anúncio novo fica 2 minutos retido: o app avisa de novo quando a compra libera, e quem pede nos 3 primeiros segundos entra num sorteio igual para todos (ser rápido não ajuda).</p>
+            <p class="lv-muted mc-nota">Só consulta: no Mercado da Comunidade o app nunca compra, vende nem cancela nada. O mercado só é consultado quando você clica em Verificar agora, pela conta escolhida acima. Quando uma oferta bate com a meta, avisa (notificação do Windows, som e ponto na barra lateral) e você compra à mão no jogo. Anúncio novo fica 2 minutos retido: o app avisa de novo quando a compra libera, e quem pede nos 3 primeiros segundos entra num sorteio igual para todos (ser rápido não ajuda).</p>
               </div>
               <div class="lx-a">
             <h2 class="aj-sec">Nova meta</h2>
@@ -387,7 +369,7 @@
                 <div id="pr-lote-resumo" class="card mc-form pr-lote-resumo" role="status"></div>
                 <div id="pr-lote-lista" class="card mc-lista"></div>
               </div>
-              <h2 class="aj-sec">Vendas guardadas <button id="pr-limpar" class="btn mc-limpar" type="button">Apagar vendas guardadas</button></h2>
+              <h2 class="aj-sec">Vendas guardadas <button id="pr-mercado" data-conta class="btn mc-limpar" type="button" title="Lê na Tabela de preços do jogo até 20 páginas de vendas de todas as espécies, na moeda escolhida acima. Leva cerca de 2 minutos; clique de novo para continuar">Buscar vendas do mercado</button> <button id="pr-limpar" class="btn mc-limpar" type="button">Apagar vendas guardadas</button></h2>
               <div id="pr-cache" class="lv-muted mc-estado"></div>
               <p class="lv-muted mc-nota">Estimativa feita pelo app com as vendas já concluídas dos últimos 14 dias (a Tabela de preços do jogo): mesmo shiny e mesma moeda, pesando família, poder, nota, nível e quão recente foi a venda. Vendas de outras espécies entram com menos peso, o valor do Z-Move e do AoE é descontado de cada venda, e o desvio das últimas vendas é corrigido. "Vender rápido" fica abaixo de 3 em cada 4 vendas parecidas e "Esperar" acima. Só consulta, devagar (uma página a cada 1,5 s, no máximo 12 por minuto) e para se o jogo pedir calma. As vendas ficam só neste computador, sem nicks. Para anunciar, use o Mercado do jogo.</p>
             </div>
@@ -470,27 +452,6 @@
               <p class="lv-muted mc-nota">Medido com as batalhas que o próprio jogo mostra a cada conta e salvo neste computador. Por hora conta só o tempo caçando. Custos a preço de loja; tokens de boss ficam sem preço. "XP/h sem bônus" tira os multiplicadores (boost, VIP, guild, lives). 10 fragmentos fabricam o item raro.</p>
             </div>
 
-            <!-- Recompra: pokébolas, revives e poções no Market do NPC, por conta (mercado-recompra.js) -->
-            <div class="mc-aba" data-aba="recompra" hidden>
-              <h2 class="aj-sec">Recompra automática</h2>
-              <p class="lv-muted mc-nota">Quando o estoque fica abaixo de "Recomprar abaixo de", o app compra no Market do NPC até chegar em "Manter", sem deixar o ouro passar do mínimo. A ordem é pokébola, depois poção, depois revive, e cada compra leva o que falta de uma vez. Se o ouro não der para tudo, junta ouro até comprar pelo menos 1/4 do que falta, em vez de comprar de pouco em pouco; só um item zerado compra o que der. Gasta ouro de verdade: confira os valores e comece por uma conta. O Mercado da Comunidade continua só consulta.</p>
-              <div id="rc-corpo"></div>
-            </div>
-
-            <!-- Automação: caça automática e poção pelo risco, por conta (mercado-automacao.js) -->
-            <div class="mc-aba" data-aba="automacao" hidden>
-              <h2 class="aj-sec">Automação da caça</h2>
-              <p class="lv-muted mc-nota">Duas ajudas, desligadas de fábrica e ligadas conta por conta. Cada uma manda ao jogo o mesmo pedido que um botão dele manda. Os Termos do jogo permitem automação.</p>
-              <div id="au-corpo"></div>
-            </div>
-
-            <!-- Casa: os postos de XP Share das casas em uso, por conta (mercado-casa.js) -->
-            <div class="mc-aba" data-aba="casa" hidden>
-              <h2 class="aj-sec">Casa automática</h2>
-              <p class="lv-muted mc-nota">Quando o pokémon da casa termina, o app põe o próximo do Depot ou da Coleção: o que falta menos XP entra primeiro. A equipe não entra na fila. Quem sai fica na Coleção.</p>
-              <div id="cs-corpo"></div>
-            </div>
-
             <!-- Bestiário (só leitura): o bônus de dano por tipagem de cada conta e o que falta para o próximo degrau (mercado-bestiario.js) -->
             <div class="mc-aba" data-aba="bestiario" hidden>
               <h2 class="aj-sec">Bestiário <button id="mc-bst-atualizar" data-conta class="btn mc-limpar" type="button" title="Lê de novo a Pokédex da conta">Atualizar</button></h2>
@@ -550,16 +511,6 @@
               <p class="lv-muted mc-nota">A lista é a pública do pokeidleguide.io (a mesma do botão da /hunt), buscada só quando você abre esta aba ou clica em Atualizar, sem nenhum dado das suas contas. A nota de cada shiny é calculada na própria conta, com a régua do jogo.</p>
             </div>
 
-            <!-- Altar de oferendas (só leitura): quem o Auto Selecionar pegaria e que pedras devem sair -->
-            <div class="mc-aba" data-aba="altar" hidden>
-              <h2 class="aj-sec">Altar de oferendas <button id="mc-altar-ir" data-conta class="btn pr mc-limpar" type="button" title="Abre a conta e vai direto para Mochila → Oferenda do jogo (só navega; você escolhe e confirma lá)"><i class="ic ic-chevron-right" aria-hidden="true"></i> Ir para a Oferenda</button> <button id="mc-altar-atualizar" data-conta class="btn mc-limpar" type="button">Ler o Depot</button></h2>
-              <div id="mc-altar-estado" class="lv-muted mc-estado"></div>
-              <div class="card mc-form"><div class="mc-campos">
-                <label class="mc-campo">Nota mínima (a do seu Auto Coleção)<input id="mc-altar-nota" type="text" inputmode="decimal" placeholder="Ex.: 3,5" /></label>
-              </div></div>
-              <div id="mc-altar-corpo"></div>
-            </div>
-
             <!-- Agenda: os eventos fixos do jogo e os lembretes (mercado-agenda.js) -->
             <div class="mc-aba" data-aba="agenda" hidden>
               <h2 class="aj-sec">Lembretes</h2>
@@ -606,7 +557,7 @@
                   <div class="mc-campos">
                     <label class="mc-campo">Meu ritmo (abates por hora)<input id="mc-h-kph" type="text" inputmode="numeric" placeholder="Ex.: 1.800" title="Com o ritmo, cada hunt mostra o XP/h e os Coins/h estimados" /></label>
                     <label class="mc-campo">Multiplicador de XP<input id="mc-h-mult" type="text" inputmode="decimal" placeholder="Ex.: 2,25" title="Boost, VIP, guild, lives... multiplicados" /></label>
-                    <button id="mc-h-farm" class="btn" type="button" title="Usa o ritmo de abates medido no Farm e o multiplicador de XP que o servidor informa para a conta que vigia">Usar o ritmo medido no Farm</button>
+                    <button id="mc-h-farm" class="btn" type="button" title="Usa o ritmo de abates medido no Farm e o multiplicador de XP que o servidor informa para a conta escolhida em Metas">Usar o ritmo medido no Farm</button>
                   </div>
                 </details>
                 <div id="mc-h-contagem" class="lv-muted mc-estado"></div>
@@ -649,7 +600,6 @@
             <div class="tt-titulo"><h1 title="Monte o time do tabuleiro com os seus pokémon e veja o meta da semana. O app sugere; a luta de verdade você testa no Treinamento do jogo.">PvP</h1></div>
             <nav class="mc-abas" id="pv-abas" role="tablist" aria-label="Seções do PvP">
               <button type="button" role="tab" data-aba="montar" class="on" aria-selected="true">Montar time</button>
-              <button type="button" role="tab" data-aba="auto" aria-selected="false" tabindex="-1">Automático</button>
               <button type="button" role="tab" data-aba="meta" aria-selected="false" tabindex="-1">Meta da semana</button>
             </nav>
             <form class="pv-topo-adv" id="pv-topo-adv" role="search"><input class="pv-campo" id="pv-topo-q" type="search" maxlength="30" placeholder="Adversário: nick, posição ou elo" aria-label="Procurar adversário por nick, posição ou elo" autocomplete="off" /><button type="submit" class="btn">Procurar</button></form>
@@ -691,7 +641,6 @@
                     <div class="pv-mesa-ctl">
                       <span id="pv-form"></span>
                       <button type="button" class="btn pv-mini" id="pv-do-jogo" hidden title="Traz o time e as casas que estão salvos no PvP do jogo nesta conta"><i class="ic ic-download" aria-hidden="true"></i>Time do jogo</button>
-                      <button type="button" class="btn pv-mini" id="pv-aplicar" title="Guarda no PvP do jogo o time e as casas deste tabuleiro, como o Salvar equipe de lá"><i class="ic ic-upload" aria-hidden="true"></i>Aplicar no jogo</button>
                       <button type="button" class="btn pv-mini" id="pv-historico" title="As suas últimas lutas do Ranqueado, em linha do tempo"><i class="ic ic-history" aria-hidden="true"></i>Últimas lutas</button>
                     </div>
                   </div>
@@ -811,11 +760,6 @@
                 </div>
               </div>
               <div class="pv-sem-conta" id="pv-sem-conta" hidden></div>
-            </section>
-
-            <!-- Automático: as casas mudam sozinhas entre uma luta e outra, contra os adversários prováveis (pvp-auto.js) -->
-            <section class="pv-aba" data-aba="auto" aria-label="Automático" hidden>
-              <div class="pv-meta"><div class="pv-meta-inner pv-auto" id="pv-auto"></div></div>
             </section>
 
             <section class="pv-aba" data-aba="meta" aria-label="Meta da semana" hidden>
@@ -966,7 +910,7 @@
               <label class="aj-linha" id="aj-versao-linha" hidden><span>Avisar quando sair versão nova<small>Pergunta ao GitHub, ao abrir o app e a cada 12 horas, qual é a última versão publicada. Só avisa: baixar e trocar o programa é com você.</small></span><input id="cfg-versao" class="sw" type="checkbox" /></label>
             </div>
             <div class="card aj-sobre">
-              <p>Aplicação desenvolvida por <b>Renatex</b>. Extensão /hunt desenvolvida por <b>Liang</b>. Modelo de calculadora desenvolvido pelo <b>Guia PokeIdle</b> da guild <b>HardToCapture</b>. A recompra, a lista de bloqueio das lives e outras ideias vêm do <b>PokeIdle Deck</b>, de <b>Artur Bruno</b> (MIT), usados com a permissão dele.</p>
+              <p>Aplicação desenvolvida por <b>Renatex</b>. Extensão /hunt desenvolvida por <b>Liang</b>. Modelo de calculadora desenvolvido pelo <b>Guia PokeIdle</b> da guild <b>HardToCapture</b>. A lista de bloqueio das lives e outras ideias vêm do <b>PokeIdle Deck</b>, de <b>Artur Bruno</b> (MIT), usados com a permissão dele.</p>
               <p>Jogo: <b>PokeIdle.io</b>. Pokémon © Nintendo / Game Freak / Creatures / The Pokémon Company. Projeto de fã, sem vínculo oficial.</p>
               <p><b>Uso pessoal.</b> O app não coleta nem envia nenhuma informação a ninguém: o que ele guarda (logins, preferências, histórico) fica só neste computador. Licença: <b>GNU AGPL-3.0</b> (arquivo LICENSE); extensão /hunt, dados da Rotom Sniper e demais componentes de terceiros mantêm os termos dos seus donos.</p>
               <p class="lv-muted">Nada sai do seu computador além do que o jogo e os sites das lives já trocam com você. <button type="button" class="linkbtn" id="aj-privacidade">Ver o que fica guardado</button></p>
@@ -1019,14 +963,10 @@
   <script src="mercado.js"></script>
   <script src="mercado-abas.js"></script>
   <script src="mercado-agenda.js"></script>
-  <script src="mercado-altar.js"></script>
 <script src="mercado-bestiario.js"></script>
 <script src="mercado-pokedex.js"></script>
 <script src="mercado-wishlist.js"></script>
 <script src="mercado-vale.js"></script>
-  <script src="mercado-recompra.js"></script>
-  <script src="mercado-automacao.js"></script>
-  <script src="mercado-casa.js"></script>
   <script src="mercado-nivel.js"></script>
   <script src="mercado-reais.js"></script>
   <script src="mercado-precos.js"></script>
@@ -1039,9 +979,8 @@
   <script src="pvp-estrategia.js"></script>
   <script src="pvp-ultimas.js"></script>
   <script src="pvp-melhorar.js"></script>
-  <script src="pvp-provaveis.js"></script>
   <script src="pvp-meta.js"></script>
-  <script src="pvp-auto.js"></script>
+  <script src="pvp-vistos.js"></script>
   <script src="pvp-historico.js"></script>
   <script src="app-extras.js"></script>
 </body>

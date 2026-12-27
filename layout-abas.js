@@ -5,7 +5,6 @@
   // seletor do conteúdo da aba · quantos blocos do começo vão para a coluna de controles · se ela fica à direita
   const ABAS = [
     ['.mc-aba[data-aba="precos"] > [data-sub="preco"]', 2, false],
-    ['.mc-aba[data-aba="altar"]', 3, false],
     ['.mc-aba[data-aba="agenda"]', 2, true],
     ['.mc-aba[data-aba="hunts"] > [data-sub="criaturas"]', 2, false],
     ['.mc-aba[data-aba="hunts"] > [data-sub="chefes"]', 2, false],

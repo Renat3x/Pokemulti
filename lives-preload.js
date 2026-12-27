@@ -170,34 +170,6 @@ function player() {
   }, 1500);
 }
 
-/** Chat da Twitch: clica sozinho no baú de pontos, no "entrar" da raid e no "resgatar" do momento, como uma pessoa faria.
- *  Cada clique vira uma linha no registro dos resgates (o app recebe pelo postMessage abaixo). */
-function twitchChat() {
-  const avisar = (ev) => window.postMessage({ __pimEvento: ev }, '*');
-  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-  const jaClicados = new WeakSet();
-  // o texto em volta do botão (até 5 níveis acima): diz se é o aviso da raid ou o do momento
-  const emVolta = (b) => { let e = b; for (let k = 0; k < 5 && e.parentElement; k++) e = e.parentElement; return norm(e.textContent); };
-  const ehBau = (b) => !!(b.querySelector('.claimable-bonus__icon') || b.closest('.claimable-bonus') || /^(claim bonus|resgatar bônus)$/i.test(b.getAttribute('aria-label') || ''));
-  setInterval(() => {
-    if (!/\/popout\//.test(location.pathname) && !document.documentElement.classList.contains('pf-twitch-shared')) return;
-    const icon = document.querySelector('.claimable-bonus__icon');
-    const b = icon ? icon.closest('button')
-      : document.querySelector('button[aria-label="Claim Bonus"], button[aria-label="Resgatar bônus"]');
-    // window.__pimSemBau: o app desligou o baú (aba Resgates); a raid e o momento continuam
-    if (b && !window.__pimSemBau && !jaClicados.has(b)) { jaClicados.add(b); b.click(); avisar({ tipo: 'bau' }); }
-    for (const x of document.querySelectorAll('button')) {
-      if (jaClicados.has(x) || ehBau(x) || !x.getClientRects().length) continue;
-      const txt = norm(x.textContent) || norm(x.getAttribute('aria-label'));
-      if (/^(entrar|participar|juntar-se|join)( (agora|now|na raid|à raid|raid))?$/i.test(txt) && /\braid\b|reide/i.test(emVolta(x))) {
-        jaClicados.add(x); x.click(); avisar({ tipo: 'raid' });
-      } else if (/^(resgatar|claim|pegar)$/i.test(txt) && /moment/i.test(emVolta(x))) {
-        jaClicados.add(x); x.click(); avisar({ tipo: 'momento' });
-      }
-    }
-  }, 5000);
-}
-
 /** Pontos do canal: lê os bônus do PokeIdle do canal e resgata um, pela própria página logada.
  *  Kick: as mesmas chamadas que o botão de pontos do chat faz. Twitch: a lista dos bônus é lida da API do site (só leitura) e o
  *  resgate é feito clicando no botão dos pontos, no bônus e no "Resgatar", como uma pessoa; nada de passar pela checagem
@@ -223,7 +195,7 @@ function resgatePagina() {
     return ok.map((r) => { const m = r.titulo.match(/\((\d{1,3})\s*h\)/i); return { ...r, horas: m ? Number(m[1]) : Math.max(1, Math.round(r.custo / base)) }; })
       .sort((a, b) => a.custo - b.custo);
   };
-  // sem horas pedidas: o mais barato (o de 1 h), que é o do resgate automático
+  // sem horas pedidas: o mais barato (o de 1 h)
   const escolher = (lista, palavra, horas) => { const p = pacotes(lista, palavra); return (horas ? p.find((r) => r.horas === horas) : p[0]) || null; };
   const opcoesDe = (lista, palavra) => pacotes(lista, palavra).map((r) => ({ horas: r.horas, custo: r.custo, pausado: !!r.pausado }));
   const semPacote = (horas) => (horas ? `o canal não tem o pacote de ${horas} h desse bônus` : 'o canal não tem esse bônus do PokeIdle');
@@ -768,18 +740,10 @@ const isChat = /\/popout\//.test(location.pathname) && /chat/.test(location.path
 inject(keepAlive);
 if (isChat || host === 'player.kick.com' || host === 'www.twitch.tv') inject(semDispositivos);
 
-// raid, momento e baú clicados na página: vão para o registro dos resgates do app
-window.addEventListener('message', (e) => {
-  if (e.source === window && e.data && typeof e.data.__pimEvento === 'object' && ['bau', 'raid', 'momento'].includes(e.data.__pimEvento.tipo)) {
-    ipcRenderer.sendToHost('lives-evento', { tipo: e.data.__pimEvento.tipo });
-  }
-});
-
 if (isChat) {
   inject(compactChat);
   inject(resgatePagina);
   if (/twitch\.tv$/.test(host)) {
-    inject(twitchChat);
     reportarContaTwitch();
   }
   if (/kick\.com$/.test(host)) {
@@ -799,7 +763,6 @@ if (isChat) {
     inject(resgatePagina);
     inject(compactChat);
     inject(twitchLayout);
-    inject(twitchChat);
     window.addEventListener('message', (e) => {
       if (e.source === window && typeof e.data?.__pfTwitchChatReady === 'boolean') ipcRenderer.sendToHost('twitch-chat-ready', e.data.__pfTwitchChatReady);
     });

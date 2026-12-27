@@ -1,4 +1,4 @@
-// Passivas do PvP (Wiki do PokeIdle, 12/12/2026, e shared/pvp-passivas.mjs do jogo): 18 passivas, uma por tipo, numa lista fixa de
+// Passivas do PvP (Wiki do PokeIdle, 27/12/2026, e shared/pvp-passivas.mjs do jogo): 18 passivas, uma por tipo, numa lista fixa de
 // espécies de BST até 500. Valem no Treinamento e no Amistoso desde o lançamento e no Ranqueado, nos torneios e no Ginásio desde 29/11/2026.
 // A lista daqui é a reserva, com os nomes como a Wiki escreve. Quando uma conta lê o catálogo do jogo (window.__pimPvpCatalogo), vale a
 // passiva que o jogo dá a cada espécie (usarJogo): o jogo muda a lista quando muda o moveset, e o app acompanha sem atualizar.
@@ -10,10 +10,10 @@ window.PVP_PASSIVAS = (() => {
     intim: { ic: '🐉', nome: 'Intimidate', tipo: 'dragon', quando: 'reforço', efeito: 'O time inteiro toma 10% menos dano dos ataques inimigos (golpe, Z-Move e Investida), a luta toda, mesmo depois de ele cair. Só vale se ele for o único Dragão do time (megas contam).' },
     iron: { ic: '🔩', nome: 'Iron Defense', tipo: 'steel', quando: 'reforço', efeito: '+35% de DEF e SP.DEF, a luta toda.' },
     burn: { ic: '🔥', nome: 'Burn', tipo: 'fire', quando: 'ciclo', efeito: 'O alvo perde 4% do HP máximo por segundo durante 5 s (20%). Pega em qualquer tipo; outro Burn só renova o prazo.' },
-    poison: { ic: '☠️', nome: 'Poison', tipo: 'poison', quando: 'ciclo', efeito: 'O alvo perde 1,5% do HP máximo por segundo durante 12 s (18%). Pega em qualquer tipo, até Veneno e Aço; outro Poison só renova o prazo.' },
+    poison: { ic: '☠️', nome: 'Poison', tipo: 'poison', quando: 'ciclo', efeito: 'O inimigo mais longe que ainda não está envenenado perde 1,5% do HP máximo por segundo durante 12 s (18%). Dois Poison se espalham. Pega em qualquer tipo, até Veneno e Aço; com todos envenenados, renova o prazo no mais longe.' },
     freeze: { ic: '❄️', nome: 'Freeze', tipo: 'ice', quando: 'ciclo', efeito: 'Por 2,5 s o alvo não ataca nem anda, as recargas dele param e ele toma 20% a mais de dano de todo ataque.' },
     para: { ic: '🌩️', nome: 'Paralyze', tipo: 'electric', quando: 'ciclo', efeito: 'Recargas do alvo atrasam 3 s; por 12 s ficam 30% mais lentas e cada ataque (Z-Move e Investida inclusive) tem 25% de chance de falhar. Já paralisado, só renova os 12 s.' },
-    leech: { ic: '🌱', nome: 'Leech Seed', tipo: 'grass', quando: 'ciclo', efeito: 'Drena 1,5% do HP máximo do alvo por segundo por 10 s e cura quem plantou no mesmo tanto, até 15% do HP dele por semente.' },
+    leech: { ic: '🌱', nome: 'Leech Seed', tipo: 'grass', quando: 'ciclo', efeito: 'Planta no inimigo mais longe que ainda não tem semente: drena 1,5% do HP máximo dele por segundo por 10 s e cura quem plantou no mesmo tanto, até 15% do HP de quem plantou por semente.' },
     dig: { ic: '🕳️', nome: 'Dig', tipo: 'ground', quando: 'ciclo', efeito: 'Desvia do próximo golpe de 600 que receber (o Z-Move não; golpe menor acerta).' },
     conf: { ic: '💫', nome: 'Confusion', tipo: 'psychic', quando: 'ciclo', efeito: 'O próximo golpe de até 600 do alvo acerta o aliado mais perto dele (sozinho, ele mesmo); o dano e o abate contam para quem confundiu.' },
     fear: { ic: '👻', nome: 'Fear', tipo: 'ghost', quando: 'ciclo', efeito: 'Por 4 s o alvo recua uma casa por vez, sem atacar, com as recargas paradas.' },

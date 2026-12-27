@@ -551,3 +551,16 @@ Ideias das extensões Radar de Mercado e Smart Market (só as ideias; o código 
 
 - ✅ **Pontos em todos os canais** (`lives-resgate.js`): um quadro para a Twitch e outro para a Kick, cada um com o total e o seu botão de ler só aquele site.
 - ✅ **Campo Site no resgate**: a lista de canais mostra só os daquele site. O Resgatar de cada linha e de cada bloco já escolhe o site certo.
+
+## 1.2.64 (27/12/2026): Wiki e Termos de 27/12, app só de leitura e cálculo
+
+- ⛔ **Automação de fora do jogo proibida** (Termos, seção 5): saíram a tela Automação (caça, rota, poção, recompra, casa), o PvP Automático, o Aplicar no jogo, o Salvar no ginásio, a vigia do Mercado e as buscas de preço em segundo plano, o clique em oferta dentro do jogo e o preenchimento do preço ao anunciar.
+- ⛔ **Lives**: saíram o resgate automático e os cliques sozinhos em baú, raid e momento. O resgate manual fica.
+- ✅ **Verificar agora** (Mercado > Metas) e **Buscar vendas**: consultas de leitura, só por clique.
+- ✅ **Trava** (`ferramentas/testes/so-leitura.test.mjs`): falha se o app voltar a mandar ao jogo algo que não seja consulta.
+- ⛔ **Oferenda saiu do jogo**: o Altar de oferendas do Guia foi retirado.
+- ✅ **Alcance no PvP** (`data/pokedex.js`, gerado de novo): 192 espécies passaram a ter o alcance escolhido pela equipe do jogo.
+- ✅ **Alvo no PvP** (`pvp-luta.js`): passo na diagonal vale 1,5, quem já está no alcance vem antes e o alvo troca assim que outro fica mais perto.
+- ✅ **Poison e Leech Seed** (`pvp-luta.js`, `data/pvp-passivas.js`): vão no inimigo mais longe que ainda não tem o efeito.
+- 🔎 Rotação dos prêmios dos chefes conferida com a tabela de 27/12: igual.
+- 🔎 As lutas guardadas em `ferramentas/teste-luta/dados` são da regra antiga: não servem para medir o acerto da nova.
