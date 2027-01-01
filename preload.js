@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('api', {
   // tela cheia (F11): o botão de sair
   sairTelaCheia: () => ipcRenderer.send('sair-tela-cheia'),
   onTelaCheia: (cb) => ipcRenderer.on('tela-cheia', (_e, sim) => cb(sim === true)),
+  // a janela foi para a bandeja, foi minimizada ou voltou
+  onJanelaVisivel: (cb) => ipcRenderer.on('janela-visivel', (_e, sim) => cb(sim === true)),
   // aba Lives
   liveStatus: (platform, channels) => ipcRenderer.invoke('live-status', platform, channels),
   liveStatusDiag: () => ipcRenderer.invoke('live-status-diag'),

@@ -21,6 +21,12 @@ test('nenhum relógio da interface consulta o jogo', () => {
   }
 });
 
+test('o que vigia as contas fora da tela não clica no jogo', () => {
+  const r = ler('renderer.js'), i = r.indexOf('async function vigiarForaDaTela');
+  assert.ok(i > 0);
+  assert.ok(!/ultraScript|economiaScript|aplicarUltra|aplicarEconomia|\.click\(/.test(r.slice(i, r.indexOf('setInterval(vigiarForaDaTela', i))));
+});
+
 test('todo script da tela existe e vai no .exe', () => {
   const files = JSON.parse(ler('package.json')).build.files;
   for (const [, s] of ler('index.html').matchAll(/<script src="([^"]+)"/g)) {

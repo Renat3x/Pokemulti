@@ -176,7 +176,7 @@ async function aplicarUltra(i) {
 }
 window.definirUltra = (i, liga) => {
   state.cells[i].ultra = !!liga;
-  state.cells[i].autoUltra = false;   // a escolha à mão vale mais que o ULTRA automático de fora da tela
+  delete state.cells[i].autoUltra;   // marca de versões até a 1.2.64
   if (cells[i]) cells[i].ultraFeito = true;
   save();
   aplicarUltra(i);
@@ -185,8 +185,6 @@ window.definirUltra = (i, liga) => {
 // o ULTRA mudou dentro do próprio jogo (o "Voltar ao jogo" da caixa ou as Configurações dele): o app passa a mostrar e guardar o que o jogo já faz
 window.sincronizarUltra = (i, liga) => {
   const c = state.cells[i];
-  // ULTRA ligado pelo app com a conta fora da tela: não vira escolha do jogador; sair dele (pelo app ou pelo jogo) só apaga a marca
-  if (c && c.autoUltra) { if (!liga) { c.autoUltra = false; save(); } return; }
   if (!c || !!c.ultra === liga) return;
   c.ultra = liga;
   if (cells[i]) cells[i].ultraFeito = true;
@@ -263,7 +261,17 @@ function vigiarConta(i, wv) {
     clearTimeout(ref.cargaTimer);
     ref.cargaTimer = null;
     marcarEstadoConta(i, '');
+    // a página respondeu, mas um arquivo do jogo pode não chegar nunca: ela fica em 0% sem erro nenhum. Sem o dom-ready no prazo, abre de novo
+    // (45 s, 1 min e meio, 3 min... até 5 min). O jogo ainda não começou, então não há luta a perder.
+    clearTimeout(ref.presaTimer);
+    ref.presaTimer = setTimeout(() => {
+      if (ref.wv !== wv) return;
+      ref.presas = (ref.presas || 0) + 1;
+      novoQuadro(i);
+      marcarEstadoConta(i, 'recarregando');
+    }, Math.min(300, 45 * 2 ** (ref.presas || 0)) * 1000);
   });
+  wv.addEventListener('dom-ready', () => { if (ref.wv === wv) { clearTimeout(ref.presaTimer); ref.presas = 0; } });
 }
 
 // Zoom do jogo: o de cada conta, mas a conta ampliada nunca fica abaixo de 100% (o zoom pequeno é para caber 4 na tela); ao voltar, volta o dela.
@@ -323,9 +331,14 @@ function ensureWebview(i) {
   vigiarConta(i, wv);
   wv.addEventListener('dom-ready', () => {
     aplicarZoom(i);
+    pausarForaDaTela();
     wv.setAudioMuted(c.muted);
     // só na primeira carga desta conta aberta: se você desligar a economia dentro do jogo, os próximos carregamentos não a religam à força
     if (c.economia && !ref.ecoFeito) { ref.ecoFeito = true; aplicarEconomia(i, true); }
+    // versão até a 1.2.64: a conta que o ULTRA automático deixou no ULTRA volta ao normal uma vez, sem clicar em nada
+    if (c.autoUltra && !c.ultra) {
+      wv.executeJavaScript("localStorage.setItem('cfg-ultra', '0')").then(() => { delete c.autoUltra; save(); wv.reload(); }).catch(() => { /* sem página do jogo: tenta na próxima carga */ });
+    }
     if (c.ultra && !ref.ultraFeito) { ref.ultraFeito = true; aplicarUltra(i); }
   });
   // Canais oficiais da Twitch/Kick e bônus de stream que o próprio jogo informa (só mensagens de estado, nunca o chat): a tela
@@ -361,7 +374,7 @@ function removeWebview(i) {
 const ESTADOS_CONTA = {
   '': ['Aguardando', 'Carregando o jogo'],
   login: ['Na tela de entrada', 'Esta conta não entrou no jogo. Parada aqui ela gasta memória à toa: entre nela ou feche a conta'],
-  recarregando: ['Recarregando', 'A página do jogo caiu e está abrindo de novo sozinha'],
+  recarregando: ['Recarregando', 'A página do jogo caiu ou parou no carregamento e está abrindo de novo sozinha'],
   travada: ['Travada', 'A página do jogo parou de responder. Se não voltar em 1 min e meio, ela recarrega sozinha'],
   semrede: ['Sem conexão', 'Não deu para abrir o jogo (sem internet ou site fora do ar). O app tenta de novo sozinho'],
   parada: ['Parada', 'A página do jogo caiu várias vezes em 10 min, então o app parou de recarregar. Use Recarregar no menu da conta'],
@@ -743,15 +756,26 @@ function setFocus(i) {
 if (Number.isInteger(state.focus) && state.focus >= 0) setFocus(state.focus);
 
 // ---------- Contas fora da tela (ideias do Hubzy; opções em Ajustes > Contas e jogo) ----------
-// ULTRA automático: a conta que passa 2 min sem aparecer entra no ULTRA e sai dele assim que volta à tela. Não mexe em quem escolheu o ULTRA
-// à mão. c.autoUltra marca o ULTRA que o app ligou e fica salvo, para o app saber desligá-lo depois de reaberto.
 // Recarga periódica: a conta fora da tela recarrega a cada N minutos (solta a memória que a página junta em horas), nunca numa luta protegida.
-window.pimDesempenho = { ultraFora: false, recargaMin: 0 };   // preenchido por ajustes.js
-const FORA_MS = 2 * 60000;
+window.pimDesempenho = { recargaMin: 0 };   // preenchido por ajustes.js
+let janelaVisivel = true;   // avisado pelo main.js
 function naTela(i) {
-  if (document.visibilityState !== 'visible' || views.dataset.view !== 'pokeidle') return false;
+  if (!janelaVisivel || views.dataset.view !== 'pokeidle') return false;
   return !grid.dataset.focus || grid.dataset.focus === String(i);
 }
+// Só a conta que está na tela desenha: as outras (uma ampliada, outra tela aberta, o app minimizado ou na bandeja) caem para 1 quadro por segundo e seguem
+// jogando. Só muda o ritmo do desenho (limitarRitmo, no webview-preload): nada é clicado, gravado nem recarregado no jogo.
+function pausarForaDaTela() {
+  for (let i = 0; i < state.layout; i++) {
+    const wv = cells[i] && cells[i].wv;
+    if (!wv) continue;
+    try { wv.executeJavaScript(`window.__pimFora = ${!naTela(i)}; 1`).catch(() => { /* carregando: o dom-ready manda de novo */ }); } catch (_) { /* ainda sem página */ }
+  }
+}
+if (window.api && window.api.onJanelaVisivel) window.api.onJanelaVisivel((sim) => { janelaVisivel = sim; pausarForaDaTela(); });
+new MutationObserver(pausarForaDaTela).observe(views, { attributes: true, attributeFilter: ['data-view'] });
+new MutationObserver(pausarForaDaTela).observe(grid, { attributes: true, attributeFilter: ['data-focus'] });
+
 let vigiandoFora = false;
 async function vigiarForaDaTela() {
   if (vigiandoFora) return;
@@ -759,19 +783,8 @@ async function vigiarForaDaTela() {
   try {
     const d = window.pimDesempenho;
     for (let i = 0; i < state.layout; i++) {
-      const ref = cells[i], c = state.cells[i], wv = ref && ref.wv, agora = Date.now();
-      if (!wv) continue;
-      if (naTela(i)) {
-        ref.foraDesde = null;
-        if (c.autoUltra && await wv.executeJavaScript(ultraScript(false)).catch(() => false)) { c.autoUltra = false; save(); }
-        continue;
-      }
-      ref.foraDesde = ref.foraDesde || agora;
-      if (d.ultraFora && !c.ultra && !c.autoUltra && agora - ref.foraDesde >= FORA_MS) {
-        c.autoUltra = true;
-        save();
-        wv.executeJavaScript(ultraScript(true)).catch(() => { /* carregando: a página nova já abre com a chave gravada */ });
-      }
+      const ref = cells[i], wv = ref && ref.wv, agora = Date.now();
+      if (!wv || naTela(i)) continue;
       if (d.recargaMin && agora - ref.carregadaEm >= d.recargaMin * 60000 && !(await lutaDe(i)) && ref.wv === wv) {
         ref.carregadaEm = agora;
         wv.reload();
@@ -780,10 +793,6 @@ async function vigiarForaDaTela() {
   } finally { vigiandoFora = false; }
 }
 setInterval(vigiarForaDaTela, 15000);
-// voltou à tela (ampliar, trocar de tela, abrir a janela): sai do ULTRA automático na hora
-document.addEventListener('visibilitychange', vigiarForaDaTela);
-new MutationObserver(vigiarForaDaTela).observe(views, { attributes: true, attributeFilter: ['data-view'] });
-new MutationObserver(vigiarForaDaTela).observe(grid, { attributes: true, attributeFilter: ['data-focus'] });
 
 // Atalhos (com o foco na janela do app, fora do jogo): Ctrl+1 a Ctrl+4 ampliam/restauram aquela conta; Ctrl+0 mostra todas
 document.addEventListener('keydown', (e) => {

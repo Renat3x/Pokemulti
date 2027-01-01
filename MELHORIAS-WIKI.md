@@ -564,3 +564,24 @@ Ideias das extensões Radar de Mercado e Smart Market (só as ideias; o código 
 - ✅ **Poison e Leech Seed** (`pvp-luta.js`, `data/pvp-passivas.js`): vão no inimigo mais longe que ainda não tem o efeito.
 - 🔎 Rotação dos prêmios dos chefes conferida com a tabela de 27/12: igual.
 - 🔎 As lutas guardadas em `ferramentas/teste-luta/dados` são da regra antiga: não servem para medir o acerto da nova.
+
+## 1.2.65 (28/12/2026): Termos revisados em 28/12
+
+- ⛔ **ULTRA automático nas contas fora da tela** (`renderer.js`, Ajustes): saiu, porque clicava nas Configurações do jogo sem ninguém mandar. O ULTRA e a Economia à mão ficam. A conta que ele deixou no ULTRA volta ao normal na primeira abertura.
+- ✅ **Trava** (`so-leitura.test.mjs`): falha se um relógio do `renderer.js` voltar a mexer no ULTRA.
+
+## 1.2.66 (29/12/2026): economia por foco
+
+- ✅ **Só a conta na tela desenha** (`renderer.js`, `limitarRitmo` no `webview-preload.js`): ideia do `/multi` oficial. As contas fora da tela caem para 1 quadro por segundo, sem clicar, gravar nem recarregar nada no jogo.
+
+## 1.2.67 (29/12/2026)
+
+- ✅ **Conta presa em 0%** (`renderer.js`): se um arquivo do jogo não chega, a página ficava parada sem erro. Sem terminar de carregar em 45 s, o app abre a conta de novo (o prazo dobra a cada tentativa, até 5 min).
+
+## 1.2.68 (31/12/2026)
+
+- ✅ **Animações sem fim paradas** (`pararAnimacoesSemFim` no `webview-preload.js`): com "Menos animações no jogo" ligado, as animações infinitas do jogo que o "reduzir movimento" deixava rodando são canceladas. As que terminam ficam, e nada é clicado nem gravado.
+
+## 1.2.69 (01/01/2027)
+
+- ✅ **Acessibilidade do Chromium desligada** (`main.js`): quando outro programa do Windows lia a janela, cada conta passava a descrever ao processo principal tudo o que mudava na tela, sem parar. Leitores de tela deixam de ler o conteúdo do app.

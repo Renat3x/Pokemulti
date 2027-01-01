@@ -13,9 +13,8 @@
     $('cfg-menos-anim').checked = s.menosAnimacoes;
     $('cfg-quadros').value = String(s.quadrosMapa || 60);
     $('cfg-sprites').value = String(s.spritesMs || 220);
-    $('cfg-ultra-fora').checked = s.ultraFora;
     $('cfg-recarga').value = String(s.recargaMin || 0);
-    window.pimDesempenho = { ultraFora: s.ultraFora, recargaMin: s.recargaMin || 0 };   // lido pelo renderer.js
+    window.pimDesempenho = { recargaMin: s.recargaMin || 0 };   // lido pelo renderer.js
     $('cfg-navegador').value = s.navegador || 'edge';
     const chrome = document.querySelector('#cfg-navegador option[value="chrome"]');
     if (chrome && !s.temChrome) chrome.textContent = 'Chrome (não encontrado: abre no padrão)';
@@ -29,8 +28,7 @@
       trayOnClose: $('cfg-tray').checked,
       autoStart: $('cfg-auto').checked,
       startHidden: $('cfg-hidden').checked,
-      menosAnimacoes: $('cfg-menos-anim').checked,
-      ultraFora: $('cfg-ultra-fora').checked
+      menosAnimacoes: $('cfg-menos-anim').checked
     });
     if (s) carregar();
   }
@@ -46,7 +44,7 @@
     try { await window.api.setSettings({ navegador: e.target.value }); } catch (_) { /* fica só nesta sessão */ }
     if (window.livesDefinirNavegador) window.livesDefinirNavegador(e.target.value);
   });
-  ['cfg-tray', 'cfg-auto', 'cfg-hidden', 'cfg-menos-anim', 'cfg-ultra-fora'].forEach((id) => $(id).addEventListener('change', salvar));
+  ['cfg-tray', 'cfg-auto', 'cfg-hidden', 'cfg-menos-anim'].forEach((id) => $(id).addEventListener('change', salvar));
   // resumo do PRIVACIDADE.md dentro do próprio app (o arquivo não vem junto do .exe)
   $('aj-privacidade').addEventListener('click', () => window.pimAvisar({
     titulo: 'O que fica guardado, e só neste computador',

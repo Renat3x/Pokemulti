@@ -1416,6 +1416,7 @@ function watchGame() {
 // - o mapa da caça é desenhado em requestAnimationFrame: com limite, o próximo quadro espera a sua vez;
 // - cada sprite animado é um setInterval de 220 ms (sprites.mjs): com um passo maior, ele pula as trocas no meio.
 // Os outros relógios do jogo não mudam. window.__pimFps e window.__pimSpriteMs mudam na hora pelos Ajustes.
+// - window.__pimFora (renderer.js): a conta não está na tela, e o desenho cai para 1 quadro por segundo.
 // Ideia do PokeIdle Deck (MIT, © 2026 Artur Bruno — ver PokeIdleDeck-LICENSE.txt).
 function limitarRitmo(fps, spriteMs) {
   if (window !== window.top || window.__pimRitmo) return;
@@ -1427,7 +1428,7 @@ function limitarRitmo(fps, spriteMs) {
   const raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window);
   const pendentes = new Map();
   let proximo = 1, vez = 0, ultimoT = -1;
-  const limite = () => { const f = +window.__pimFps || 0; return f > 0 && f < 60 ? f : 0; };
+  const limite = () => { if (window.__pimFora) return 1; const f = +window.__pimFps || 0; return f > 0 && f < 60 ? f : 0; };
   const quadro = (id, cb) => raf((t) => {
     if (!pendentes.delete(id)) return;
     const f = limite();
@@ -1459,12 +1460,28 @@ function limitarRitmo(fps, spriteMs) {
     let ultimo = 0;
     return si(function () {
       // ficou mais devagar depois de criado: pula as trocas até dar o tempo novo
-      const quer = passo();
+      const quer = window.__pimFora ? 2000 : passo();
       if (quer > base + 5) { const agora = performance.now(); if (agora - ultimo < quer - 5) return undefined; ultimo = agora; }
       window.__pimTrocas++;
       return fn.apply(this, arguments);
     }, base, ...resto);
   };
+}
+
+// "Menos animações no jogo" (Ajustes): o "reduzir movimento" do sistema só desliga parte das animações do jogo; as outras rodam sem
+// parar e fazem a página se redesenhar o tempo todo. Aqui as que não têm fim são canceladas, como um `animation: none`; as que
+// terminam ficam, porque o jogo espera o fim delas. Só o desenho muda: nada é clicado nem gravado.
+// shortcut: desligar o ajuste não religa as já canceladas; elas voltam quando o jogo as recria ou ao recarregar a conta.
+function pararAnimacoesSemFim(ligado) {
+  if (window !== window.top || window.__pimPararAnim) return;
+  const parar = (animacoes) => {
+    if (!window.__pimMenosAnim) return;
+    for (const a of animacoes) if (a.animationName && a.effect && a.effect.getTiming().iterations === Infinity) a.cancel();
+  };
+  window.__pimPararAnim = (liga) => { window.__pimMenosAnim = liga; parar(document.getAnimations()); };
+  // subtree: inclui o ::before e o ::after, que avisam pelo elemento dono
+  document.addEventListener('animationstart', (e) => parar(e.target.getAnimations({ subtree: true })), true);
+  window.__pimPararAnim(ligado);
 }
 
 // Preload dos quadrantes (webviews). Roda antes dos scripts da página e injeta a
@@ -1515,6 +1532,7 @@ if (location.protocol === 'https:' && location.hostname === 'pokeidle.io' && win
     const src = ipcRenderer.sendSync('hunt-sources');
     const ritmo = (src && src.ritmo) || {};
     webFrame.executeJavaScript(`(${limitarRitmo.toString()})(${Number(ritmo.fps) || 60}, ${Number(ritmo.spriteMs) || 220})`).catch(() => {});
+    webFrame.executeJavaScript(`(${pararAnimacoesSemFim.toString()})(${ritmo.menosAnim === true})`).catch(() => {});
     if (src && typeof src.js === 'string') {
       webFrame.executeJavaScript(src.js).catch((e) => console.error('[hunt]', e));
       if (src.css) webFrame.insertCSS(src.css);

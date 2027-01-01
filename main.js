@@ -144,6 +144,8 @@ app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,In
 // memória nova do JavaScript menor (1 MB): cada página guarda bem menos lixo; custa coletas mais frequentes, mas curtas. Ideia do Hubzy.
 app.commandLine.appendSwitch('js-flags', '--max-semi-space-size=1');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Outro programa do Windows lendo a janela ligava a acessibilidade do Chromium: cada conta passava a mandar MB/s de texto ao processo principal. Custo: leitor de tela não lê o app.
+app.commandLine.appendSwitch('disable-renderer-accessibility');
 // As páginas do mesmo site numa sessão dividem um processo: as lives de uma conta não carregam o site inteiro uma vez por live.
 // Cada conta (do jogo e das lives) é uma sessão, e sessões nunca dividem processo: uma conta do jogo não fica junto de outra nem das lives.
 app.commandLine.appendSwitch('process-per-site');
@@ -157,7 +159,7 @@ let mainContentsId = null;
 // de dados do usuário; nada disso sai do computador.
 // ---------------------------------------------------------------------------
 const SETTINGS_FILE = path.join(app.getPath('userData'), 'settings.json');
-const SETTINGS_PADRAO = { trayOnClose: false, autoStart: false, startHidden: false, menosAnimacoes: true, limpezaHoras: 6, navegador: 'edge', quadrosMapa: 15, spritesMs: 660, avisarVersao: true, ultraFora: false, recargaMin: 0 };
+const SETTINGS_PADRAO = { trayOnClose: false, autoStart: false, startHidden: false, menosAnimacoes: true, limpezaHoras: 6, navegador: 'edge', quadrosMapa: 15, spritesMs: 660, avisarVersao: true, recargaMin: 0 };
 // quantas vezes por segundo o mapa da caça é desenhado (60 = sem limite) e de quanto em quanto tempo os sprites trocam de quadro
 // (220 = o do jogo). A caça roda no servidor: só a pintura fica mais lenta. Ideia e valores de fábrica do PokeIdle Deck (MIT).
 const QUADROS_OK = [60, 30, 20, 15, 10];
@@ -349,6 +351,11 @@ function createWindow() {
   mainWindow.webContents.on('before-input-event', escSai);
   mainWindow.webContents.on('did-attach-webview', (_e, wc) => wc.on('before-input-event', escSai));
 
+  // Minimizada ou na bandeja: com o freio de segundo plano desligado, a página se diz sempre visível, então quem avisa é a janela
+  const avisarVisivel = () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('janela-visivel', mainWindow.isVisible() && !mainWindow.isMinimized()); };
+  for (const ev of ['show', 'hide', 'minimize', 'restore']) mainWindow.on(ev, avisarVisivel);
+  mainWindow.webContents.on('did-finish-load', avisarVisivel);
+
   // A janela principal (a interface do app) nunca navega para outro lugar
   mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
 
@@ -499,7 +506,7 @@ function loadHuntSources() {
 ipcMain.on('hunt-sources', (event) => {
   let host = '';
   try { host = new URL(event.senderFrame.url).hostname; } catch (_) {}
-  event.returnValue = host === 'pokeidle.io' ? { ...loadHuntSources(), ritmo: { fps: settings.quadrosMapa, spriteMs: settings.spritesMs } } : { js: '', css: '' };
+  event.returnValue = host === 'pokeidle.io' ? { ...loadHuntSources(), ritmo: { fps: settings.quadrosMapa, spriteMs: settings.spritesMs, menosAnim: settings.menosAnimacoes } } : { js: '', css: '' };
 });
 
 // Shiny WishList da /hunt (botão no painel "Onde caçar?"): na extensão, quem busca a lista é o wishlist-ponte.js, fora da
@@ -728,9 +735,9 @@ ipcMain.handle('set-settings', (event, novo) => {
   return { ...settings, packaged: app.isPackaged, ultimaLimpeza, temChrome: !!caminhoChrome() };
 });
 
-// Quadros do mapa e sprites: as contas abertas pegam o valor novo na hora (o limitador fica no webview-preload)
+// Quadros do mapa, sprites e animações sem fim: as contas abertas pegam o valor novo na hora (o limitador fica no webview-preload)
 function aplicarRitmo() {
-  const js = `window.__pimFps = ${settings.quadrosMapa}; window.__pimSpriteMs = ${settings.spritesMs}; 1`;
+  const js = `window.__pimFps = ${settings.quadrosMapa}; window.__pimSpriteMs = ${settings.spritesMs}; window.__pimPararAnim && window.__pimPararAnim(${settings.menosAnimacoes}); 1`;
   const contas = ACCOUNT_IDS.map((id) => session.fromPartition(partitionName(id)));
   for (const w of webContents.getAllWebContents()) {
     if (w.isDestroyed() || w.getType() !== 'webview' || !contas.includes(w.session)) continue;
